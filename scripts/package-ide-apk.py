@@ -100,6 +100,11 @@ def rewrite_text_tree(root, pairs):
 def stage_toolchain(dst):
     shutil.copytree(f"{ROOT}/dist/toolchain-set/usr", f"{dst}/usr", symlinks=True)
     os.makedirs(f"{dst}/usr/tmp", exist_ok=True)
+    # What Termux's openjdk-17 postinst does (update-alternatives): put the JDK tools on PATH.
+    jbin = f"{dst}/usr/lib/jvm/java-17-openjdk/bin"
+    for t in sorted(os.listdir(jbin)):
+        if not os.path.lexists(f"{dst}/usr/bin/{t}"):
+            os.symlink(f"../lib/jvm/java-17-openjdk/bin/{t}", f"{dst}/usr/bin/{t}")
 
 
 def stage_qt(dst):

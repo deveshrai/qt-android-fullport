@@ -82,8 +82,8 @@ def cmd_push():
             t.add(f"{QTSRC}/{rel}", arcname=f"src/{rel}")
         t.add(f"{ROOT}/samples/build-sample.sh", arcname="build-sample.sh")
     with open(tmp, "rb") as f:
-        subprocess.run([ADB, "exec-in", "run-as", "io.qtide", "sh", "-c",
-                        f"mkdir -p {DEV_SAMPLES} && cat > {DEV_SAMPLES}/src.tar.gz"], stdin=f, check=True)
+        subprocess.run([ADB, "shell", f"run-as io.qtide sh -c 'mkdir -p {DEV_SAMPLES} && cat > {DEV_SAMPLES}/src.tar.gz'"],
+                       stdin=f, check=True)
     r = qtide(f"cd {DEV_SAMPLES} && rm -rf src && tar xzf src.tar.gz && rm src.tar.gz && chmod +x build-sample.sh && ls src")
     print(r.stdout, r.stderr[-2000:])
 
@@ -123,6 +123,9 @@ def cmd_run(only):
             pkg = re.search(r"package: name='([^']+)'", sh([os.path.expanduser("~/Library/Android/sdk/build-tools/37.0.0/aapt2"), "dump", "badging", local]).stdout)
             pkg = pkg.group(1) if pkg else "?"
             inst = sh([ADB, "install", "-r", "-g", local])
+            if "INSTALL_FAILED_UPDATE_INCOMPATIBLE" in inst.stdout + inst.stderr:
+                sh([ADB, "uninstall", pkg])  # left over from another signing key
+                inst = sh([ADB, "install", "-r", "-g", local])
             if "Success" not in inst.stdout:
                 status, detail = "INSTALL_FAIL", (inst.stdout + inst.stderr).strip()[-200:]
             else:

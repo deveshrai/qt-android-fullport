@@ -144,10 +144,10 @@ index 8b66cb09..6f640e3e 100644
      // Make sure we honor the system's proxy settings
 diff --git a/src/app/qtide_android.cpp b/src/app/qtide_android.cpp
 new file mode 100644
-index 00000000..b53f736b
+index 00000000..d446fa13
 --- /dev/null
 +++ b/src/app/qtide_android.cpp
-@@ -0,0 +1,205 @@
+@@ -0,0 +1,239 @@
 +// Copyright (C) 2026 qt-android-fullport contributors
 +// SPDX-License-Identifier: GPL-3.0-only WITH Qt-GPL-exception-1.0
 +
@@ -313,6 +313,39 @@ index 00000000..b53f736b
 +    }
 +}
 +
++// Gradle must use the on-device aapt2: AGP otherwise downloads Google's linux-x86_64 build.
++// Merge our keys into $GRADLE_USER_HOME/gradle.properties, keeping whatever the user set.
++static void writeGradleDefaults()
++{
++    const QString path = files("home/.gradle/gradle.properties");
++    QDir().mkpath(QFileInfo(path).path());
++    QStringList lines;
++    QFile in(path);
++    if (in.open(QIODevice::ReadOnly | QIODevice::Text))
++        lines = QString::fromUtf8(in.readAll()).split('\n', Qt::SkipEmptyParts);
++    in.close();
++    const QList<QPair<QString, QString>> defaults = {
++        {"android.aapt2FromMavenOverride", files("usr/bin/aapt2")},
++        {"org.gradle.jvmargs", "-Xmx1536m -Dfile.encoding=UTF-8"},
++        {"org.gradle.daemon", "true"},
++    };
++    bool changed = false;
++    for (const auto &[key, value] : defaults) {
++        const bool present = std::any_of(lines.cbegin(), lines.cend(), [&key](const QString &l) {
++            return l.trimmed().startsWith(key + '=');
++        });
++        if (!present) {
++            lines.append(key + '=' + value);
++            changed = true;
++        }
++    }
++    if (!changed)
++        return;
++    QFile out(path);
++    if (out.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text))
++        out.write((lines.join('\n') + '\n').toUtf8());
++}
++
 +bool ensureInstalled()
 +{
 +    const QString appData = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
@@ -349,6 +382,7 @@ index 00000000..b53f736b
 +    for (const char *dir : {"home", "home/projects", "usr/tmp"})
 +        QDir().mkpath(files(QString::fromLatin1(dir)));
 +    linkPlugins();
++    writeGradleDefaults();
 +    return true;
 +}
 +

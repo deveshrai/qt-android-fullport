@@ -69,6 +69,11 @@
   "filename": "pool/main/c/curl/curl_8.24.0-1_aarch64.deb",
   "sha256": "cce9ea69a61eef29e6343200f40a85d1a2192f7f62022a5327e21c03f79fe2c2"
  },
+ "dash": {
+  "version": "0.5.13.6",
+  "filename": "pool/main/d/dash/dash_0.5.13.6_aarch64.deb",
+  "sha256": "92c970951a9e9720ad604398a0ee927830885ecfd47f4a77243934e268ce4bf7"
+ },
  "diffutils": {
   "version": "3.12-2",
   "filename": "pool/main/d/diffutils/diffutils_3.12-2_aarch64.deb",
@@ -260,14 +265,14 @@
   "sha256": "ae33e7b21e0636be8686b9b13a20e31267f047f69cb26b4befd70c9a9bae221e"
  },
  "libnghttp3": {
-  "version": "1.19.0",
-  "filename": "pool/main/libn/libnghttp3/libnghttp3_1.19.0_aarch64.deb",
-  "sha256": "8bb6fa31f9281cd48047ec9a571cadf153538f5b38f0203ad7a4e221344b14a6"
+  "version": "1.20.0",
+  "filename": "pool/main/libn/libnghttp3/libnghttp3_1.20.0_aarch64.deb",
+  "sha256": "92a887d0df5ad3a725dd79d6c7c24319ca47b8e1c3d33539136bccaac17b4cfa"
  },
  "libngtcp2": {
-  "version": "1.26.0-1",
-  "filename": "pool/main/libn/libngtcp2/libngtcp2_1.26.0-1_aarch64.deb",
-  "sha256": "b6323bea0e0c758092ebfda42fca02da224acd36ac220f50b3a8403a4624b705"
+  "version": "1.27.0",
+  "filename": "pool/main/libn/libngtcp2/libngtcp2_1.27.0_aarch64.deb",
+  "sha256": "30a30e1ad4d539fb9c2d9885bb22577c10014b9feceff8d3068e1641fb2bf5fd"
  },
  "libpng": {
   "version": "1.6.59",

@@ -39,6 +39,8 @@ if(CMAKE_HOST_SYSTEM_NAME STREQUAL Android OR
    (CMAKE_HOST_SYSTEM_NAME STREQUAL Linux AND CMAKE_HOST_SYSTEM_PROCESSOR MATCHES "aarch64|arm64"))
   set(ANDROID_HOST_TAG linux-aarch64)
   set(CMAKE_ANDROID_NDK_TOOLCHAIN_HOST_TAG linux-aarch64)
+  # The compilers are wrapper scripts, so CMake cannot sniff the ELF format from them.
+  set(CMAKE_EXECUTABLE_FORMAT ELF)
 elseif(CMAKE_HOST_SYSTEM_NAME STREQUAL Linux)
   set(ANDROID_HOST_TAG linux-x86_64)''',1)
 open(p,'w').write(s)

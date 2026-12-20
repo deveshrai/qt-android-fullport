@@ -149,6 +149,12 @@ def relocate(usr, pairs):
             if not any(old in buf for old, _ in pairs):
                 continue
             is_text = b"\0" not in buf[:8192]
+            # NUL padding is only safe where strings are NUL-terminated: ELF files and ar
+            # archives of ELF objects. Other binary formats (the JDK's jimage, class files,
+            # .pyc) store length-prefixed strings and would be corrupted; leave them alone.
+            if not is_text and not buf.startswith((b"\x7fELF", b"!<arch>\n")):
+                stats.setdefault("skipped", []).append(os.path.relpath(p, usr))
+                continue
             for old, new in pairs:
                 if old in buf:
                     if is_text:

@@ -23,7 +23,7 @@ home_to = "/data/data/io.qtide/files/home"
 # What the IDE needs; dependencies are added automatically.
 install = [
   # shell and core utilities for the integrated terminal and build scripts
-  "bash", "coreutils", "grep", "sed", "gawk", "findutils", "diffutils", "tar", "gzip",
+  "bash", "dash", "coreutils", "grep", "sed", "gawk", "findutils", "diffutils", "tar", "gzip",
   "xz-utils", "unzip", "zip", "which", "less", "ncurses-utils", "procps", "file",
   "termux-exec",
   # C/C++ toolchain (Termux clang includes clangd, clang-format, clang-tidy)
