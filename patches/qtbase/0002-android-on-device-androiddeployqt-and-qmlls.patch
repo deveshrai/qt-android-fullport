@@ -1,0 +1,25 @@
+--- a/qtbase/cmake/QtAppHelpers.cmake
++++ b/qtbase/cmake/QtAppHelpers.cmake
+@@ -70,6 +70,11 @@
+             TARGET_VERSION
+     )
+ 
++    # qt-android-fullport: command-line apps (e.g. qmlls) listed in QT_ANDROID_NATIVE_APPS are
++    # built as real executables so they can run on an Android device acting as a dev host.
++    if(ANDROID AND QT_FORCE_BUILD_TOOLS AND "${target}" IN_LIST QT_ANDROID_NATIVE_APPS)
++        set(__qt_internal_create_native_executable TRUE)
++    endif()
+     qt_internal_add_executable("${target}"
+         QT_APP
+         DELAY_RC
+--- a/qtbase/src/tools/configure.cmake
++++ b/qtbase/src/tools/configure.cmake
+@@ -9,7 +9,7 @@
+     SECTION "Deployment"
+     LABEL "Android deployment tool"
+     PURPOSE "The Android deployment tool automates the process of creating Android packages."
+-    CONDITION NOT CMAKE_CROSSCOMPILING AND QT_FEATURE_regularexpression AND QT_FEATURE_settings)
++    CONDITION (NOT CMAKE_CROSSCOMPILING OR (ANDROID AND QT_FORCE_BUILD_TOOLS)) AND QT_FEATURE_regularexpression AND QT_FEATURE_settings)
+ 
+ qt_feature("macdeployqt" PRIVATE
+     SECTION "Deployment"

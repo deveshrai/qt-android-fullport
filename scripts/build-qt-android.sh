@@ -32,7 +32,7 @@ mkdir -p "$BLD" && cd "$BLD"
   -submodules "$MODULES" \
   -release -optimize-size -no-warnings-are-errors \
   -nomake tests -nomake examples \
-  -- -DQT_FORCE_BUILD_TOOLS=ON -DQT_ALLOW_DOWNLOAD=ON \
+  -- -DQT_FORCE_BUILD_TOOLS=ON -DQT_ALLOW_DOWNLOAD=ON -DQT_ANDROID_NATIVE_APPS=qmlls -DFEATURE_androiddeployqt=ON \
      -DFEATURE_designer=OFF -DFEATURE_assistant=OFF -DFEATURE_linguist=ON
 cmake --build . --parallel
 cmake --install .
