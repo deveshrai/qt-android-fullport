@@ -14,7 +14,7 @@ export JAVA_HOME="${JAVA_HOME:-/Applications/Android Studio.app/Contents/jbr/Con
 SRC="$ROOT/sources/qt"
 BLD="$ROOT/build/qt-android"
 OUT="$ROOT/dist/qt/$QT_VER/android_arm64_v8a"
-MODULES="qtbase,qtshadertools,qtdeclarative,qtsvg,qttools,qt5compat,qtimageformats"
+MODULES="qtbase,qttasktree,qtshadertools,qtdeclarative,qtsvg,qttools,qt5compat,qtimageformats"
 
 mkdir -p "$BLD" && cd "$BLD"
 "$SRC/configure" \
