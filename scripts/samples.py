@@ -5,6 +5,7 @@
     scripts/samples.py push            copy sources + samples/build-sample.sh into io.qtide's $HOME
     scripts/samples.py build [names]   build on-device (resumable; samples/results-build.tsv)
     scripts/samples.py run [names]     install, launch and check each built APK (results-run.tsv)
+    scripts/samples.py all [names]     build, then run each example and delete its APK on the device
     scripts/samples.py report          write docs/SAMPLES.md
 
 Builds run in the app's own context (run-as io.qtide) with QtIDE's environment.
@@ -96,8 +97,10 @@ def cmd_push():
     print(r.stdout, r.stderr[-2000:])
 
 
-def cmd_build(only):
+def cmd_build(only, run=False):
+    """run=True: install/launch each APK right after it builds, then delete it on the device."""
     done = read_tsv(BUILD_TSV)
+    runs = read_tsv(RUN_TSV)
     todo = [(n, rel) for n, rel in load_list() if (not only or n in only) and (only or n not in done)]
     print(f"building {len(todo)} examples on the device")
     for i, (n, rel) in enumerate(todo, 1):
@@ -113,54 +116,66 @@ def cmd_build(only):
             for row in done.values():
                 f.write("\t".join(row) + "\n")
         print(f"[{i}/{len(todo)}] {n}: {status} ({secs}s) {detail if status != 'OK' else ''}", flush=True)
+        if run and status == "OK":
+            for apk in sorted(set(detail.split(","))):
+                try:
+                    run_apk(apk, runs)
+                finally:
+                    qtide(f"rm -f {apk}")
+
+
+def run_apk(apk, runs):
+    """Pull one APK the device built, install it, launch it, check it, uninstall it."""
+    label = os.path.basename(apk)[:-4]
+    local = f"{ROOT}/build/sample-apks/{label}.apk"
+    os.makedirs(os.path.dirname(local), exist_ok=True)
+    os.makedirs(SHOTS, exist_ok=True)
+    with open(local, "wb") as f:
+        subprocess.run([ADB, "exec-out", "run-as", "io.qtide", "cat", apk], stdout=f, check=True)
+    pkg = re.search(r"package: name='([^']+)'", sh([os.path.expanduser("~/Library/Android/sdk/build-tools/37.0.0/aapt2"), "dump", "badging", local]).stdout)
+    pkg = pkg.group(1) if pkg else "?"
+    inst = sh([ADB, "install", "-r", "-g", local])
+    if "INSTALL_FAILED_UPDATE_INCOMPATIBLE" in inst.stdout + inst.stderr:
+        sh([ADB, "uninstall", pkg])  # left over from another signing key
+        inst = sh([ADB, "install", "-r", "-g", local])
+    if "Success" not in inst.stdout:
+        status, detail = "INSTALL_FAIL", (inst.stdout + inst.stderr).strip()[-200:]
+    else:
+        sh([ADB, "logcat", "-c", "-b", "all"])
+        sh([ADB, "shell", "monkey", "-p", pkg, "-c", "android.intent.category.LAUNCHER", "1"])
+        time.sleep(8)
+        alive = sh([ADB, "shell", "pidof", pkg]).stdout.strip()
+        crash = sh([ADB, "logcat", "-d", "-b", "crash"]).stdout
+        anr = "ANR in " + pkg in sh([ADB, "logcat", "-d", "-b", "system"]).stdout
+        fatal = re.search(rf"(Fatal signal.*\({re.escape(pkg)}\)|FATAL EXCEPTION.*\n.*Process: {re.escape(pkg)})", crash)
+        with open(f"{SHOTS}/{label}.png", "wb") as f:
+            subprocess.run([ADB, "exec-out", "screencap", "-p"], stdout=f)
+        if fatal:
+            status, detail = "CRASH", fatal.group(0).splitlines()[0][:200]
+        elif anr:
+            status, detail = "ANR", ""
+        elif alive:
+            status, detail = "RUNNING", ""
+        else:  # console examples finish by themselves
+            status, detail = "EXITED", "no crash"
+        sh([ADB, "shell", "am", "force-stop", pkg])
+        sh([ADB, "uninstall", pkg])
+    os.remove(local)
+    runs[label] = [label, status, pkg, detail]
+    with open(RUN_TSV, "w") as f:
+        for r in runs.values():
+            f.write("\t".join(r) + "\n")
+    print(f"    run {label}: {status} {detail}", flush=True)
 
 
 def cmd_run(only):
     builds = read_tsv(BUILD_TSV)
     runs = read_tsv(RUN_TSV)
-    os.makedirs(SHOTS, exist_ok=True)
     for n, row in builds.items():
         if row[1] != "OK" or (only and n not in only) or (not only and n in runs):
             continue
-        for apk in row[3].split(","):
-            label = os.path.basename(apk)[:-4]
-            local = f"{ROOT}/build/sample-apks/{label}.apk"
-            os.makedirs(os.path.dirname(local), exist_ok=True)
-            with open(local, "wb") as f:
-                subprocess.run([ADB, "exec-out", "run-as", "io.qtide", "cat", apk], stdout=f, check=True)
-            pkg = re.search(r"package: name='([^']+)'", sh([os.path.expanduser("~/Library/Android/sdk/build-tools/37.0.0/aapt2"), "dump", "badging", local]).stdout)
-            pkg = pkg.group(1) if pkg else "?"
-            inst = sh([ADB, "install", "-r", "-g", local])
-            if "INSTALL_FAILED_UPDATE_INCOMPATIBLE" in inst.stdout + inst.stderr:
-                sh([ADB, "uninstall", pkg])  # left over from another signing key
-                inst = sh([ADB, "install", "-r", "-g", local])
-            if "Success" not in inst.stdout:
-                status, detail = "INSTALL_FAIL", (inst.stdout + inst.stderr).strip()[-200:]
-            else:
-                sh([ADB, "logcat", "-c", "-b", "all"])
-                sh([ADB, "shell", "monkey", "-p", pkg, "-c", "android.intent.category.LAUNCHER", "1"])
-                time.sleep(8)
-                alive = sh([ADB, "shell", "pidof", pkg]).stdout.strip()
-                crash = sh([ADB, "logcat", "-d", "-b", "crash"]).stdout
-                anr = "ANR in " + pkg in sh([ADB, "logcat", "-d", "-b", "system"]).stdout
-                fatal = re.search(rf"(Fatal signal.*\({re.escape(pkg)}\)|FATAL EXCEPTION.*\n.*Process: {re.escape(pkg)})", crash)
-                with open(f"{SHOTS}/{label}.png", "wb") as f:
-                    subprocess.run([ADB, "exec-out", "screencap", "-p"], stdout=f)
-                if fatal:
-                    status, detail = "CRASH", fatal.group(0).splitlines()[0][:200]
-                elif anr:
-                    status, detail = "ANR", ""
-                elif alive:
-                    status, detail = "RUNNING", ""
-                else:  # console examples finish by themselves
-                    status, detail = "EXITED", "no crash"
-                sh([ADB, "shell", "am", "force-stop", pkg])
-                sh([ADB, "uninstall", pkg])
-            runs[label] = [label, status, pkg, detail]
-            with open(RUN_TSV, "w") as f:
-                for r in runs.values():
-                    f.write("\t".join(r) + "\n")
-            print(f"{label}: {status} {detail}", flush=True)
+        for apk in sorted(set(row[3].split(","))):
+            run_apk(apk, runs)
 
 
 def cmd_report():
@@ -193,4 +208,4 @@ if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else "list"
     rest = set(sys.argv[2:])
     {"list": cmd_list, "push": cmd_push, "report": cmd_report}.get(cmd, lambda: None)() if cmd in ("list", "push", "report") \
-        else {"build": cmd_build, "run": cmd_run}[cmd](rest)
+        else {"build": cmd_build, "run": cmd_run, "all": lambda r: cmd_build(r, run=True)}[cmd](rest)

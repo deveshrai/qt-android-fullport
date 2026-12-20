@@ -127,6 +127,17 @@ def stage_qt(dst):
     for sub in ("doc", "examples"):   # the "docs" component
         shutil.rmtree(f"{q}/{sub}", ignore_errors=True)
         os.symlink(f"../../../qt-docs/{sub}", f"{q}/{sub}")
+    # cmake --install leaves Qt's ELF files with symbols: strip them (this also keeps the apps
+    # QtIDE builds small, since they bundle these libraries).
+    strip = f"{MAC_NDK}/toolchains/llvm/prebuilt/darwin-x86_64/bin/llvm-strip"
+    elfs = []
+    for dirpath, _, files in os.walk(q):
+        for n in files:
+            p = os.path.join(dirpath, n)
+            if not os.path.islink(p) and (n.endswith(".so") or "/bin/" in p or "/libexec/" in p) and is_elf(p):
+                elfs.append(p)
+    for i in range(0, len(elfs), 200):
+        subprocess.run([strip, "--strip-unneeded", *elfs[i:i + 200]], check=True)
     for sub in ("bin", "libexec"):
         for n in os.listdir(f"{q}/{sub}"):
             p = f"{q}/{sub}/{n}"
