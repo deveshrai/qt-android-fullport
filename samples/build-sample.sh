@@ -23,6 +23,7 @@ fi
     -DCMAKE_TOOLCHAIN_FILE="$QT_ANDROID/lib/cmake/Qt6/qt.toolchain.cmake" \
     -DQT_HOST_PATH="$QT_ANDROID" -DANDROID_SDK_ROOT="$ANDROID_SDK_ROOT" \
     -DANDROID_NDK_ROOT="$ANDROID_NDK_ROOT" \
+    -DQT_USE_TARGET_ANDROID_BUILD_DIR=ON \
     -DQT_CHAINLOAD_TOOLCHAIN_FILE="$ANDROID_NDK_ROOT/build/cmake/android.toolchain.cmake"
 } > "$LOG" 2>&1
 if [ $? -ne 0 ]; then

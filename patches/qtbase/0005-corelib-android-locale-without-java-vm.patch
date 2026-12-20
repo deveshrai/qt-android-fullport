@@ -1,0 +1,21 @@
+--- a/qtbase/src/corelib/text/qlocale_android.cpp
++++ b/qtbase/src/corelib/text/qlocale_android.cpp
+@@ -145,7 +145,8 @@
+ QLocale QSystemLocale::fallbackLocale() const
+ {
+     QSystemLocaleData *d = qSystemLocaleData();
+-    if (!d)
++    // qt-android-fullport: Qt command-line tools run on the device without a Java VM.
++    if (!d || !QtAndroidPrivate::javaVM())
+         return QLocale(QLocale::C);
+ 
+     const LocaleInfo info = d->snapshot();
+@@ -156,7 +157,7 @@
+ {
+     Q_UNUSED(in);
+     QSystemLocaleData *d = qSystemLocaleData();
+-    if (!d)
++    if (!d || !QtAndroidPrivate::javaVM())
+         return QVariant();
+ 
+     if (type == LocaleChanged) {
