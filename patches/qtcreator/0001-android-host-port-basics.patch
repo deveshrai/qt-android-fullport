@@ -1,0 +1,164 @@
+diff --git a/cmake/QtCreatorAPI.cmake b/cmake/QtCreatorAPI.cmake
+index a5eaa16b..918f4aed 100644
+--- a/cmake/QtCreatorAPI.cmake
++++ b/cmake/QtCreatorAPI.cmake
+@@ -834,6 +834,7 @@ endfunction()
+ 
+ function(add_qtc_executable name)
+   set(opt_args
++    ANDROID_APP
+     SKIP_INSTALL
+     SKIP_TRANSLATION
+     ALLOW_ASCII_CASTS
+@@ -923,7 +924,12 @@ function(add_qtc_executable name)
+     set(TEST_DEFINES WITH_TESTS SRCDIR="${CMAKE_CURRENT_SOURCE_DIR}")
+   endif()
+ 
+-  add_executable("${name}" ${_arg_SOURCES})
++  if (ANDROID AND _arg_ANDROID_APP)
++    # qt-android-fullport: the GUI app is a .so started by Qt's Java launcher, packaged as APK.
++    qt_add_executable("${name}" ${_arg_SOURCES})
++  else()
++    add_executable("${name}" ${_arg_SOURCES})
++  endif()
+ 
+   if (WITH_SANITIZE)
+     qtc_enable_sanitize("${name}" ${SANITIZE_FLAGS})
+diff --git a/src/app/CMakeLists.txt b/src/app/CMakeLists.txt
+index c9c1b327..65ba40cf 100644
+--- a/src/app/CMakeLists.txt
++++ b/src/app/CMakeLists.txt
+@@ -19,6 +19,7 @@ if(WIN32)
+   list(APPEND qtcreator_props WIN32_EXECUTABLE ON)
+ endif()
+ add_qtc_executable(qtcreator
++  ANDROID_APP
+   DEFINES
+     IDE_LIBRARY_BASENAME=\"${IDE_LIBRARY_BASE_PATH}\"
+     IDE_APP_ID=\"${IDE_APP_ID}\"
+diff --git a/src/app/main.cpp b/src/app/main.cpp
+index 8b66cb09..7d2661e2 100644
+--- a/src/app/main.cpp
++++ b/src/app/main.cpp
+@@ -194,6 +194,16 @@ static void printThemes()
+ 
+ QString applicationDirPath(char *arg = nullptr)
+ {
++#ifdef Q_OS_ANDROID
++    // qt-android-fullport: QApplication::applicationDirPath() is the APK's flat native library
++    // directory. Plugins, share/ and libexec/ are unpacked from the APK assets into a regular
++    // Linux-style install tree; report its bin/ so all RELATIVE_*_PATHs resolve normally.
++    Q_UNUSED(arg)
++    static const QString androidBinDir = QDir::cleanPath(
++        qEnvironmentVariable("QTC_ANDROID_INSTALL_ROOT", QDir::homePath() + "/qtcreator")
++        + "/bin");
++    return androidBinDir;
++#endif
+     static QString dir;
+ 
+     if (arg)
+@@ -789,7 +799,7 @@ int main(int argc, char **argv)
+     QThreadPool::globalInstance()->setMaxThreadCount(qMax(4, 2 * threadCount));
+ 
+     using namespace Core;
+-    const FilePath appDirPath = FilePath::fromUserInput(QApplication::applicationDirPath());
++    const FilePath appDirPath = FilePath::fromUserInput(applicationDirPath());
+     AppInfo info;
+     info.author = Constants::IDE_AUTHOR;
+     info.copyright = Constants::IDE_COPYRIGHT;
+diff --git a/src/libs/3rdparty/qtkeychain/CMakeLists.txt b/src/libs/3rdparty/qtkeychain/CMakeLists.txt
+index 6a9e9317..d2ca1d44 100644
+--- a/src/libs/3rdparty/qtkeychain/CMakeLists.txt
++++ b/src/libs/3rdparty/qtkeychain/CMakeLists.txt
+@@ -48,7 +48,14 @@ extend_qtc_library(qtkeychain
+   DEPENDS ${FWFoundation} ${FWSecurity}
+ )
+ 
+-if (UNIX AND NOT APPLE AND NOT EMSCRIPTEN)
++# qt-android-fullport: Android has no D-Bus/libsecret; use a plain-text store backend.
++extend_qtc_library(qtkeychain
++  CONDITION ANDROID
++  SOURCES_PREFIX qtkeychain
++  SOURCES keychain_android_plaintext.cpp plaintextstore.cpp
++)
++
++if (UNIX AND NOT APPLE AND NOT EMSCRIPTEN AND NOT ANDROID)
+     find_package(Qt6 COMPONENTS DBus)
+ 
+     option(LIBSECRET_SUPPORT "Build with libsecret support if available" ON)
+diff --git a/src/libs/3rdparty/qtkeychain/qtkeychain/keychain_android_plaintext.cpp b/src/libs/3rdparty/qtkeychain/qtkeychain/keychain_android_plaintext.cpp
+new file mode 100644
+index 00000000..11492585
+--- /dev/null
++++ b/src/libs/3rdparty/qtkeychain/qtkeychain/keychain_android_plaintext.cpp
+@@ -0,0 +1,43 @@
++// qt-android-fullport: Qt 6 Android backend for qtkeychain.
++// Stores credentials with PlainTextStore in the IDE's private settings (app-private storage
++// on Android). The upstream keychain_android.cpp targets Qt 5 QtAndroidExtras and is unusable.
++
++#include "keychain_p.h"
++#include "plaintextstore_p.h"
++
++using namespace QKeychain;
++
++void ReadPasswordJobPrivate::scheduledStart()
++{
++    PlainTextStore plainTextStore(q->service(), q->settings());
++    data = plainTextStore.readData(key);
++    if (plainTextStore.error() != NoError)
++        q->emitFinishedWithError(plainTextStore.error(), plainTextStore.errorString());
++    else
++        q->emitFinished();
++}
++
++void WritePasswordJobPrivate::scheduledStart()
++{
++    PlainTextStore plainTextStore(q->service(), q->settings());
++    plainTextStore.write(key, data, mode);
++    if (plainTextStore.error() != NoError)
++        q->emitFinishedWithError(plainTextStore.error(), plainTextStore.errorString());
++    else
++        q->emitFinished();
++}
++
++void DeletePasswordJobPrivate::scheduledStart()
++{
++    PlainTextStore plainTextStore(q->service(), q->settings());
++    plainTextStore.remove(key);
++    if (plainTextStore.error() != NoError)
++        q->emitFinishedWithError(plainTextStore.error(), plainTextStore.errorString());
++    else
++        q->emitFinished();
++}
++
++bool QKeychain::isAvailable()
++{
++    return true;
++}
+diff --git a/src/libs/utils/terminalinterface.cpp b/src/libs/utils/terminalinterface.cpp
+index 8b27ffe4..29f0133e 100644
+--- a/src/libs/utils/terminalinterface.cpp
++++ b/src/libs/utils/terminalinterface.cpp
+@@ -3,6 +3,8 @@
+ 
+ #include "terminalinterface.h"
+ 
++#include "appinfo.h"
++
+ #include "utilstr.h"
+ 
+ #include <QLocalServer>
+@@ -364,8 +366,13 @@ void TerminalInterface::start()
+         }
+     }
+ 
++#ifdef Q_OS_ANDROID
++    // qt-android-fullport: libexec lives in the unpacked install tree, not next to the APK libs.
++    const FilePath stubPath = appInfo().libexec
++#else
+     const FilePath stubPath = FilePath::fromUserInput(QCoreApplication::applicationDirPath())
+                                   .pathAppended(QLatin1String(RELATIVE_LIBEXEC_PATH))
++#endif
+                                   .pathAppended((HostOsInfo::isWindowsHost()
+                                                      ? QLatin1String("qtcreator_process_stub.exe")
+                                                      : QLatin1String("qtcreator_process_stub")));
