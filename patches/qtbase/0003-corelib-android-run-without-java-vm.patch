@@ -1,0 +1,23 @@
+--- a/qtbase/src/corelib/kernel/qjnienvironment.cpp
++++ b/qtbase/src/corelib/kernel/qjnienvironment.cpp
+@@ -67,6 +67,9 @@
+     JNIEnv *jniEnv = nullptr;
+ 
+     JavaVM *vm = QtAndroidPrivate::javaVM();
++    // qt-android-fullport: Qt command-line tools run on the device without a Java VM.
++    if (!vm)
++        return nullptr;
+     const jint ret = vm->GetEnv((void**)&jniEnv, JNI_VERSION_1_6);
+ 
+     if (ret == JNI_EDETACHED) { // We need to (re-)attach
+--- a/qtbase/src/corelib/kernel/qjniobject.cpp
++++ b/qtbase/src/corelib/kernel/qjniobject.cpp
+@@ -335,6 +335,8 @@
+     {
+     }
+     ~QJniObjectPrivate() {
++        if (!m_jobject && !(m_jclass && m_own_jclass))
++            return; // nothing to release (and possibly no Java VM at all)
+         JNIEnv *env = QJniEnvironment::getJniEnv();
+         if (m_jobject)
+             env->DeleteGlobalRef(m_jobject);

@@ -9,8 +9,8 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the design.
 
 | # | Milestone | State |
 |---|---|---|
-| 1 | Qt 6.12.0 for Android with on-device tools | in progress |
-| 2 | Qt Creator 20.0.2 cross-built for Android | todo |
+| 1 | Qt 6.12.0 for Android with on-device tools | done (moc, rcc, qmlcachegen, androiddeployqt verified on emulator) |
+| 2 | Qt Creator 20.0.2 cross-built for Android | in progress |
 | 3 | IDE APK wrapper (sharedUserId=com.termux, targetSdk 28) | todo |
 | 4 | Termux bootstrap (toolchain, shim NDK and SDK) | drafted (`termux/bootstrap.sh`) |
 | 5 | Deploy and run on the same device (wireless adb) | todo |
