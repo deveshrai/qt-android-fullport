@@ -2107,6 +2107,139 @@ index 11cfb717..fe0a1ace 100644
 +if (ANDROID AND TARGET Android)
 +  set_target_properties(Android PROPERTIES OUTPUT_NAME AndroidDevPlugin)
 +endif()
+diff --git a/src/plugins/android/androidtoolmenu.cpp b/src/plugins/android/androidtoolmenu.cpp
+index c761b588..697a5ccb 100644
+--- a/src/plugins/android/androidtoolmenu.cpp
++++ b/src/plugins/android/androidtoolmenu.cpp
+@@ -2,6 +2,8 @@
+ // SPDX-License-Identifier: LicenseRef-Qt-Commercial OR GPL-3.0-only WITH Qt-GPL-exception-1.0
+ #include "androidtoolmenu.h"
+ 
++#include "androidconfigurations.h"
++
+ #include "androidconstants.h"
+ #include "androiddevice.h"
+ #include "androidmanifesteditor.h"
+@@ -13,6 +15,7 @@
+ #include "splashscreencontainerwidget.h"
+ 
+ #include <coreplugin/actionmanager/actionmanager.h>
++#include <coreplugin/icore.h>
+ #include <coreplugin/editormanager/ieditor.h>
+ #include <coreplugin/editormanager/editormanager.h>
+ #include <coreplugin/messagemanager.h>
+@@ -32,6 +35,11 @@
+ #include <utils/qtcprocess.h>
+ 
+ #include <QAction>
++#include <QFormLayout>
++#include <QLabel>
++#include <QLineEdit>
++#include <QRegularExpression>
++#include <QVBoxLayout>
+ #include <QCoreApplication>
+ #include <QDialogButtonBox>
+ #include <QFileDialog>
+@@ -348,6 +356,86 @@ static void installApkFile()
+     GlobalTaskTree::start(recipe);
+ }
+ 
++#ifdef Q_OS_ANDROID
++// qt-android-fullport: deploy to the tablet QtIDE runs on. adb reaches the device's own adbd
++// over Wireless debugging (Developer options), paired once with a pairing code.
++static QString runAdb(const QStringList &args, int timeoutS = 15)
++{
++    Process p;
++    p.setCommand({AndroidConfig::adbToolPath(), args});
++    p.runBlocking(std::chrono::seconds(timeoutS));
++    return p.allOutput().trimmed();
++}
++
++// "adb mdns services" lists e.g. "adb-XYZ	_adb-tls-connect._tcp	192.168.1.5:37123"
++static QString discoverConnectAddress()
++{
++    const QString out = runAdb({"mdns", "services"});
++    for (const QString &line : out.split('\n')) {
++        if (line.contains("_adb-tls-connect")) {
++            const QString addr = line.section(QRegularExpression("\\s+"), -1);
++            const QString port = addr.section(':', -1);
++            if (!port.isEmpty())
++                return "127.0.0.1:" + port;
++        }
++    }
++    return {};
++}
++
++static void connectThisDevice()
++{
++    QDialog dlg(Core::ICore::dialogParent());
++    dlg.setWindowTitle(Tr::tr("Connect This Device (Wireless Debugging)"));
++    auto info = new QLabel(Tr::tr(
++        "To build, deploy, run and debug apps on this tablet, turn on Settings > Developer "
++        "options > Wireless debugging.\n"
++        "First time: tap \"Pair device with pairing code\" there (use split screen) and enter "
++        "the port and code shown. Then connect (the port is detected automatically, or enter "
++        "the one shown under \"IP address & Port\")."));
++    info->setWordWrap(true);
++    auto pairPort = new QLineEdit;
++    pairPort->setPlaceholderText(Tr::tr("pairing port, e.g. 37099"));
++    auto pairCode = new QLineEdit;
++    pairCode->setPlaceholderText(Tr::tr("6-digit pairing code"));
++    auto connectAddr = new QLineEdit(discoverConnectAddress());
++    connectAddr->setPlaceholderText(Tr::tr("127.0.0.1:<port> (detected automatically)"));
++    auto log = new QLabel;
++    log->setWordWrap(true);
++    log->setTextInteractionFlags(Qt::TextSelectableByMouse);
++    auto pairBtn = new QPushButton(Tr::tr("Pair"));
++    auto connectBtn = new QPushButton(Tr::tr("Connect"));
++    auto form = new QFormLayout;
++    form->addRow(info);
++    form->addRow(Tr::tr("Pairing port:"), pairPort);
++    form->addRow(Tr::tr("Pairing code:"), pairCode);
++    form->addRow(QString(), pairBtn);
++    form->addRow(Tr::tr("Connect to:"), connectAddr);
++    form->addRow(QString(), connectBtn);
++    form->addRow(log);
++    auto buttons = new QDialogButtonBox(QDialogButtonBox::Close);
++    QObject::connect(buttons, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
++    auto layout = new QVBoxLayout(&dlg);
++    layout->addLayout(form);
++    layout->addWidget(buttons);
++    QObject::connect(pairBtn, &QPushButton::clicked, &dlg, [=] {
++        log->setText(runAdb({"pair", "127.0.0.1:" + pairPort->text().trimmed(),
++                             pairCode->text().trimmed()}, 30));
++        if (connectAddr->text().isEmpty())
++            connectAddr->setText(discoverConnectAddress());
++    });
++    QObject::connect(connectBtn, &QPushButton::clicked, &dlg, [=] {
++        if (connectAddr->text().isEmpty())
++            connectAddr->setText(discoverConnectAddress());
++        QString addr = connectAddr->text().trimmed();
++        if (!addr.contains(':'))
++            addr = "127.0.0.1:" + addr;
++        log->setText(runAdb({"connect", addr}, 30) + "\n" + runAdb({"devices"}));
++    });
++    dlg.resize(700, 500);
++    dlg.exec();
++}
++#endif // Q_OS_ANDROID
++
+ void setupAndroidToolsMenu()
+ {
+     Core::MenuBuilder devMenu(ANDROID_TOOLS_MENU_ID);
+@@ -391,6 +479,12 @@ void setupAndroidToolsMenu()
+         }
+     };
+ 
++#ifdef Q_OS_ANDROID
++    Core::ActionBuilder(Core::ActionManager::instance(), "Android.Tools.ConnectThisDevice")
++        .setText(Android::Tr::tr("Connect This Device (Wireless Debugging)..."))
++        .addOnTriggered(&connectThisDevice).addToContainer(ANDROID_TOOLS_MENU_ID);
++#endif
++
+     Core::ActionBuilder(Core::ActionManager::instance(), "Android.Tools.InstallApkFile")
+         .setText(Android::Tr::tr("Install an APK File"))
+         .addOnTriggered(installApkFile).addToContainer(ANDROID_TOOLS_MENU_ID);
 diff --git a/src/plugins/coreplugin/icore.cpp b/src/plugins/coreplugin/icore.cpp
 index ad7b2eac..77184e43 100644
 --- a/src/plugins/coreplugin/icore.cpp
