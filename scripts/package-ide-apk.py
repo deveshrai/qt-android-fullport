@@ -124,6 +124,9 @@ def stage_qt(dst):
                  f"{q}/lib/libc++_shared.so")
     # OpenSSL that Qt's CMake bundles into apps (OPENSSL_ROOT_DIR, set by QtIDE).
     shutil.copytree(f"{ROOT}/dist/openssl/lib", f"{q}/openssl")
+    for sub in ("doc", "examples"):   # the "docs" component
+        shutil.rmtree(f"{q}/{sub}", ignore_errors=True)
+        os.symlink(f"../../../qt-docs/{sub}", f"{q}/{sub}")
     for sub in ("bin", "libexec"):
         for n in os.listdir(f"{q}/{sub}"):
             p = f"{q}/{sub}/{n}"
@@ -193,10 +196,15 @@ def stage_qtcreator(dst):
     q = f"{dst}/qtcreator"
     src = f"{ROOT}/dist/qtcreator"
     shutil.copytree(f"{src}/share", f"{q}/share", symlinks=True)
+    # Lua plugins that download glibc language servers (unusable on Android) or are demos/tests;
+    # luals/rustls would also need the LuaLanguageClient plugin and show load errors.
+    for lp in ("luals", "rustls", "luatests", "tellajoke"):
+        shutil.rmtree(f"{q}/share/qtcreator/lua-plugins/{lp}", ignore_errors=True)
     shutil.copytree(f"{src}/libexec", f"{q}/libexec", symlinks=True)
     os.makedirs(f"{q}/bin", exist_ok=True)           # applicationDirPath() on Android
     os.makedirs(f"{q}/lib/qtcreator/plugins", exist_ok=True)  # links made at runtime
     # Install settings: defaults for the user settings (Android SDK/NDK/JDK locations).
+    # [Settings] InstallSettings points at itself: the IDE counts as "linked with Qt" (no prompt).
     write(f"{q}/share/qtcreator/QtProject/QtCreator.ini", f"""[AndroidConfigurations]
 SDKLocation={DEV_SDK}
 DefaultNdkLocation={DEV_NDK}
@@ -207,6 +215,9 @@ AutomatiKitCreation=true
 
 [Terminal]
 ShellPath={DEV_USR}/bin/bash
+
+[Settings]
+InstallSettings={DEV_FILES}/qtcreator/share/qtcreator
 """)
     # Register the Qt version (the Android plugin then creates the kit).
     sdktool = f"{HOME}/Qt/Tools/sdktool/libexec/sdktool"
@@ -218,12 +229,73 @@ ShellPath={DEV_USR}/bin/bash
                     "--abis", "arm64-v8a"], check=True)
 
 
+# Qt documentation (Help) and the examples Welcome -> Examples lists: only examples whose Qt
+# components this Qt ships. Kept out of the "qt" component (Qt's doc/ and examples/ link here)
+# so a Qt update doesn't re-unpack them.
+MAC_DOCS = f"{HOME}/Qt/Docs/Qt-{QT_VER}"
+MAC_EXAMPLES = f"{HOME}/Qt/Examples/Qt-{QT_VER}"
+QCH = ("qtcore qtgui qtwidgets qtnetwork qtsql qtxml qtconcurrent qtopengl qtprintsupport qttestlib "
+       "qtqml qtqmlcore qtqmlmodels qtqmlnetwork qtqmltest qtqmlxmllistmodel qtqmlworkerscript qtquick "
+       "qtquickcontrols qtquickdialogs qtquickeffects qtlabsplatform qtsvg qtlinguist qtuitools qthelp "
+       "qtcore5compat qtimageformats qtshadertools qttasktree qtdoc qtcmake qmake qtandroid").split()
+
+
+def example_supported(proj_dir):
+    have = {n[3:] for n in os.listdir(f"{MAC_QT}/lib/cmake") if n.startswith("Qt6")}
+    try:
+        cm = open(f"{proj_dir}/CMakeLists.txt").read()
+    except OSError:
+        return False
+    for m in re.finditer(r"find_package\(\s*Qt6?\b([^)]*)\)", cm, re.S):
+        body = m.group(1)
+        if "OPTIONAL_COMPONENTS" in body:
+            body = body.split("OPTIONAL_COMPONENTS")[0]
+        comps = re.findall(r"\b([A-Z][A-Za-z0-9]+)\b", body.replace("REQUIRED", "").replace("COMPONENTS", ""))
+        if any(c not in have for c in comps):
+            return False
+    return True
+
+
+def stage_docs(dst):
+    d = f"{dst}/opt/qt-docs"
+    os.makedirs(f"{d}/doc"); os.makedirs(f"{d}/examples")
+    for q in QCH:
+        if os.path.exists(f"{MAC_DOCS}/{q}.qch"):
+            shutil.copy2(f"{MAC_DOCS}/{q}.qch", f"{d}/doc/{q}.qch")
+    kept = 0
+    for mod in sorted(os.listdir(MAC_DOCS)):
+        for kind in ("examples", "demos"):
+            man = f"{MAC_DOCS}/{mod}/{kind}-manifest.xml"
+            if not os.path.exists(man):
+                continue
+            xml = open(man, encoding="utf-8").read()
+            out = []
+            for ex in re.findall(r"\s*<example .*?</example>", xml, re.S):
+                pp = re.search(r'projectPath="([^"]+)"', ex)
+                if not pp:
+                    continue
+                proj = os.path.dirname(pp.group(1))
+                if not example_supported(f"{MAC_EXAMPLES}/{proj}"):
+                    continue
+                if not os.path.exists(f"{d}/examples/{proj}"):
+                    shutil.copytree(f"{MAC_EXAMPLES}/{proj}", f"{d}/examples/{proj}", symlinks=True)
+                out.append(ex)
+            if not out:
+                continue
+            kept += len(out)
+            head = xml[:xml.index("<example ")].rstrip()
+            tail = xml[xml.rindex("</example>") + len("</example>"):]
+            write(f"{d}/doc/{mod}/{kind}-manifest.xml", head + "".join(out) + tail)
+    log("  examples listed:", kept)
+
+
 COMPONENTS = [  # name, root (relative to files/), stage function
     ("toolchain", "usr", stage_toolchain),
     ("qt", "opt/qt", stage_qt),
     ("ndk", "opt/ndk", stage_ndk),
     ("sdk", "opt/sdk", stage_sdk),
     ("qtcreator", "qtcreator", stage_qtcreator),
+    ("docs", "opt/qt-docs", stage_docs),
 ]
 
 

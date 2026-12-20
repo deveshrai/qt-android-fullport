@@ -78,8 +78,16 @@ def load_list():
 def cmd_push():
     tmp = f"{ROOT}/build/samples-src.tar.gz"
     with tarfile.open(tmp, "w:gz") as t:
+        shared = set()
         for _, rel in load_list():
             t.add(f"{QTSRC}/{rel}", arcname=f"src/{rel}")
+            # Examples share code through ../shared (add_subdirectory) directories.
+            parts = rel.split("/")
+            for i in range(2, len(parts)):
+                sh = "/".join(parts[:i] + ["shared"])
+                if os.path.isdir(f"{QTSRC}/{sh}") and sh not in shared:
+                    shared.add(sh)
+                    t.add(f"{QTSRC}/{sh}", arcname=f"src/{sh}")
         t.add(f"{ROOT}/samples/build-sample.sh", arcname="build-sample.sh")
     with open(tmp, "rb") as f:
         subprocess.run([ADB, "shell", f"run-as io.qtide sh -c 'mkdir -p {DEV_SAMPLES} && cat > {DEV_SAMPLES}/src.tar.gz'"],

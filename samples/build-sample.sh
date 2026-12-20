@@ -38,6 +38,8 @@ echo "== build" >> "$LOG"
 if ! cmake --build "$B" -j"${JOBS:-4}" >> "$LOG" 2>&1; then
   # Optional Qt features that standard Qt builds leave off are skips, not toolchain failures.
   grep -q "'QSctpSocket' file not found" "$LOG" && result SKIP "qt-feature:sctp"
+  # Examples that fail the same way against the official Qt 6.12.0 SDK on desktop.
+  grep -q "no matching constructor for initialization of 'QQmlSA::FixSuggestion'" "$LOG" && result SKIP "upstream:example-outdated"
   result BUILD_FAIL "$LOG"
 fi
 
