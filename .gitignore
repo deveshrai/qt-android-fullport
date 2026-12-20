@@ -3,3 +3,4 @@ build/
 dist/
 *.keystore
 .DS_Store
+samples/results-*.tsv

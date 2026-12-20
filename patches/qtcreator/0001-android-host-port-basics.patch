@@ -41,7 +41,7 @@ index a5eaa16b..918f4aed 100644
    if (WITH_SANITIZE)
      qtc_enable_sanitize("${name}" ${SANITIZE_FLAGS})
 diff --git a/src/app/CMakeLists.txt b/src/app/CMakeLists.txt
-index c9c1b327..65ba40cf 100644
+index c9c1b327..20bf8e72 100644
 --- a/src/app/CMakeLists.txt
 +++ b/src/app/CMakeLists.txt
 @@ -19,6 +19,7 @@ if(WIN32)
@@ -52,11 +52,34 @@ index c9c1b327..65ba40cf 100644
    DEFINES
      IDE_LIBRARY_BASENAME=\"${IDE_LIBRARY_BASE_PATH}\"
      IDE_APP_ID=\"${IDE_APP_ID}\"
+@@ -34,6 +35,12 @@ add_qtc_executable(qtcreator
+   QTC_RUNNABLE
+ )
+ 
++extend_qtc_executable(qtcreator
++  CONDITION ANDROID
++  SOURCES
++    qtide_android.cpp qtide_android.h
++)
++
+ extend_qtc_executable(qtcreator
+   CONDITION APPLE
+   DEPENDS ${FWFoundation}
 diff --git a/src/app/main.cpp b/src/app/main.cpp
-index 8b66cb09..07b845ea 100644
+index 8b66cb09..b4845fb3 100644
 --- a/src/app/main.cpp
 +++ b/src/app/main.cpp
-@@ -194,6 +194,16 @@ static void printThemes()
+@@ -2,6 +2,9 @@
+ // SPDX-License-Identifier: LicenseRef-Qt-Commercial OR GPL-3.0-only WITH Qt-GPL-exception-1.0
+ 
+ #include "../tools/qtcreatorcrashhandler/crashhandlersetup.h"
++#ifdef Q_OS_ANDROID
++#include "qtide_android.h"
++#endif
+ 
+ #include <app/app_version.h>
+ #include <extensionsystem/iplugin.h>
+@@ -194,6 +197,16 @@ static void printThemes()
  
  QString applicationDirPath(char *arg = nullptr)
  {
@@ -73,7 +96,28 @@ index 8b66cb09..07b845ea 100644
      static QString dir;
  
      if (arg)
-@@ -789,7 +799,7 @@ int main(int argc, char **argv)
+@@ -566,6 +579,9 @@ FilePath userResourcePath(const QString &settingsPath, const QString &appId)
+ 
+ int main(int argc, char **argv)
+ {
++#ifdef Q_OS_ANDROID
++    QtIde::setupEnvironment(); // before Environment::systemEnvironment() caches it
++#endif
+     Restarter restarter(argc, argv);
+     Environment::systemEnvironment(); // cache system environment before we do any changes
+ 
+@@ -740,6 +756,10 @@ int main(int argc, char **argv)
+     QCoreApplication::setApplicationVersion(QLatin1String(Core::Constants::IDE_VERSION_LONG));
+     QCoreApplication::setOrganizationName(QLatin1String(Core::Constants::IDE_SETTINGSVARIANT_STR));
+     QGuiApplication::setApplicationDisplayName(Core::Constants::IDE_DISPLAY_NAME);
++#ifdef Q_OS_ANDROID
++    if (!QtIde::ensureInstalled())
++        return 1;
++#endif
+ 
+     const QScopeGuard cleanup([] { ProcessReaper::deleteAll(); });
+ 
+@@ -789,7 +809,7 @@ int main(int argc, char **argv)
      QThreadPool::globalInstance()->setMaxThreadCount(qMax(4, 2 * threadCount));
  
      using namespace Core;
@@ -82,7 +126,7 @@ index 8b66cb09..07b845ea 100644
      AppInfo info;
      info.author = Constants::IDE_AUTHOR;
      info.copyright = Constants::IDE_COPYRIGHT;
-@@ -878,7 +888,9 @@ int main(int argc, char **argv)
+@@ -878,7 +898,9 @@ int main(int argc, char **argv)
      // Hold QCryptographicHash to pin OpenSSL provider during TLS init
      {
          const QCryptographicHash h(QCryptographicHash::Sha256);
@@ -92,6 +136,248 @@ index 8b66cb09..07b845ea 100644
      }
  
      // Make sure we honor the system's proxy settings
+diff --git a/src/app/qtide_android.cpp b/src/app/qtide_android.cpp
+new file mode 100644
+index 00000000..b53f736b
+--- /dev/null
++++ b/src/app/qtide_android.cpp
+@@ -0,0 +1,205 @@
++// Copyright (C) 2026 qt-android-fullport contributors
++// SPDX-License-Identifier: GPL-3.0-only WITH Qt-GPL-exception-1.0
++
++#include "qtide_android.h"
++
++#include <utils/filepath.h>
++#include <utils/unarchiver.h>
++
++#include <QCoreApplication>
++#include <QDir>
++#include <QEventLoop>
++#include <QFile>
++#include <QFileInfo>
++#include <QMessageBox>
++#include <QProgressDialog>
++#include <QStandardPaths>
++#include <QTextStream>
++
++#include <unistd.h>
++
++using namespace Utils;
++
++namespace QtIde {
++
++// Must match the prefix the Toolchain Set was relocated to (toolchain-set/set.toml).
++static const char kFiles[] = "/data/data/io.qtide/files";
++static const char kAssets[] = "assets:/qtide";
++
++static QString files(const QString &rel = {})
++{
++    return rel.isEmpty() ? QString::fromLatin1(kFiles) : QString::fromLatin1(kFiles) + '/' + rel;
++}
++
++void setupEnvironment()
++{
++    const QString usr = files("usr");
++    const QString qt = files("opt/qt/6.12.0/android_arm64_v8a");
++    auto set = [](const char *name, const QString &value) { qputenv(name, value.toUtf8()); };
++
++    set("PREFIX", usr);
++    set("HOME", files("home"));
++    set("TMPDIR", usr + "/tmp");
++    set("PATH", usr + "/bin:" + qt + "/bin:/system/bin:/system/xbin");
++    set("SHELL", usr + "/bin/bash");
++    set("TERM", "xterm-256color");
++    set("COLORTERM", "truecolor");
++    set("LANG", "en_US.UTF-8");
++    set("JAVA_HOME", usr + "/lib/jvm/java-17-openjdk");
++    set("GRADLE_USER_HOME", files("home/.gradle"));
++    set("ANDROID_SDK_ROOT", files("opt/sdk"));
++    set("ANDROID_HOME", files("opt/sdk"));
++    set("ANDROID_NDK_ROOT", files("opt/ndk/27.3.13750724"));
++    set("QT_ANDROID", qt);
++    set("SSL_CERT_FILE", usr + "/etc/tls/cert.pem");
++    set("GIT_SSL_CAINFO", usr + "/etc/tls/cert.pem");
++    set("CURL_CA_BUNDLE", usr + "/etc/tls/cert.pem");
++    set("QTC_ANDROID_INSTALL_ROOT", files("qtcreator"));
++    // termux-exec: maps #!/bin/sh, #!/usr/bin/env ... to the prefix for every child process.
++    // Only children see it; the IDE itself was started by zygote.
++    const QString preload = usr + "/lib/libtermux-exec-ld-preload.so";
++    if (QFileInfo::exists(preload))
++        set("LD_PRELOAD", preload);
++    else if (QFileInfo::exists(usr + "/lib/libtermux-exec.so"))
++        set("LD_PRELOAD", usr + "/lib/libtermux-exec.so");
++}
++
++struct Component
++{
++    QString name;
++    QString version;
++    QString root; // relative to kFiles; removed before unpacking a new version
++};
++
++static QList<Component> bundledComponents()
++{
++    QList<Component> result;
++    QFile f(QString::fromLatin1(kAssets) + "/components.txt");
++    if (!f.open(QIODevice::ReadOnly | QIODevice::Text))
++        return result;
++    QTextStream in(&f);
++    while (!in.atEnd()) {
++        const QStringList parts = in.readLine().simplified().split(' ');
++        if (parts.size() == 3 && !parts[0].startsWith('#'))
++            result.append({parts[0], parts[1], parts[2]});
++    }
++    return result;
++}
++
++static QString installedVersion(const Component &c)
++{
++    QFile f(files(".qtide/" + c.name + ".version"));
++    return f.open(QIODevice::ReadOnly) ? QString::fromUtf8(f.readAll()).trimmed() : QString();
++}
++
++static bool unpack(const Component &c, QProgressDialog &dialog, QString *error)
++{
++    dialog.setLabelText(QCoreApplication::translate("QtIde", "Installing %1…").arg(c.name));
++    QCoreApplication::processEvents();
++
++    const QString cache = QStandardPaths::writableLocation(QStandardPaths::CacheLocation);
++    QDir().mkpath(cache);
++    const QString archive = cache + '/' + c.name + ".tar.xz";
++    QFile::remove(archive);
++    if (!QFile::copy(QString::fromLatin1(kAssets) + '/' + c.name + ".tar.xz", archive)) {
++        *error = QString("Cannot copy asset %1.tar.xz").arg(c.name);
++        return false;
++    }
++
++    QDir(files(c.root)).removeRecursively();
++    QFile::remove(files(".qtide/" + c.name + ".version"));
++
++    Unarchiver unarchiver;
++    unarchiver.setArchive(FilePath::fromString(archive));
++    unarchiver.setDestination(FilePath::fromString(files()));
++    QEventLoop loop;
++    QObject::connect(&unarchiver, &Unarchiver::progress, &dialog, [&dialog, &c](const FilePath &p) {
++        dialog.setLabelText(QCoreApplication::translate("QtIde", "Installing %1…\n%2")
++                                .arg(c.name, p.fileName()));
++    });
++    QObject::connect(&unarchiver, &Unarchiver::done, &loop, &QEventLoop::quit);
++    unarchiver.start();
++    if (!unarchiver.isDone())
++        loop.exec();
++    QFile::remove(archive);
++
++    const Result<> res = unarchiver.result();
++    if (!res) {
++        *error = QString("Unpacking %1 failed: %2").arg(c.name, res.error());
++        return false;
++    }
++    QDir().mkpath(files(".qtide"));
++    QFile v(files(".qtide/" + c.name + ".version"));
++    if (!v.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
++        *error = QString("Cannot write %1").arg(v.fileName());
++        return false;
++    }
++    v.write(c.version.toUtf8());
++    return true;
++}
++
++// Qt Creator's plugins ship in the APK's native library directory (one copy of each library,
++// loaded under one name). The plugin directory of the unpacked tree links to them; the native
++// library directory changes with every APK update, so the links are refreshed on each start.
++static void linkPlugins()
++{
++    const QString pluginDir = files("qtcreator/lib/qtcreator/plugins");
++    QDir().mkpath(pluginDir);
++    for (const QFileInfo &old : QDir(pluginDir).entryInfoList(QDir::Files | QDir::System))
++        QFile::remove(old.absoluteFilePath());
++
++    QFile list(QString::fromLatin1(kAssets) + "/plugins.txt");
++    if (!list.open(QIODevice::ReadOnly | QIODevice::Text))
++        return;
++    const QString nativeLibDir = QCoreApplication::applicationDirPath();
++    while (!list.atEnd()) {
++        const QString name = QString::fromUtf8(list.readLine()).trimmed();
++        if (name.isEmpty())
++            continue;
++        const QString target = nativeLibDir + '/' + name;
++        if (QFileInfo::exists(target))
++            ::symlink(QFile::encodeName(target).constData(),
++                      QFile::encodeName(pluginDir + '/' + name).constData());
++    }
++}
++
++bool ensureInstalled()
++{
++    const QString appData = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
++    if (QFileInfo(appData).canonicalFilePath() != QFileInfo(files()).canonicalFilePath()
++        && !QFileInfo(files()).isDir()) {
++        QMessageBox::critical(nullptr, "QtIDE",
++                              QString("QtIDE must be installed as io.qtide for the primary user "
++                                      "(files directory %1 not found).").arg(files()));
++        return false;
++    }
++
++    QList<Component> todo;
++    for (const Component &c : bundledComponents()) {
++        if (installedVersion(c) != c.version)
++            todo.append(c);
++    }
++
++    if (!todo.isEmpty()) {
++        QProgressDialog dialog(QCoreApplication::translate("QtIde", "Setting up QtIDE…"), {}, 0, 0);
++        dialog.setWindowTitle("QtIDE");
++        dialog.setMinimumDuration(0);
++        dialog.setCancelButton(nullptr);
++        dialog.setWindowModality(Qt::ApplicationModal);
++        dialog.show();
++        for (const Component &c : std::as_const(todo)) {
++            QString error;
++            if (!unpack(c, dialog, &error)) {
++                QMessageBox::critical(nullptr, "QtIDE", error);
++                return false;
++            }
++        }
++    }
++
++    for (const char *dir : {"home", "home/projects", "usr/tmp"})
++        QDir().mkpath(files(QString::fromLatin1(dir)));
++    linkPlugins();
++    return true;
++}
++
++} // namespace QtIde
+diff --git a/src/app/qtide_android.h b/src/app/qtide_android.h
+new file mode 100644
+index 00000000..65408d12
+--- /dev/null
++++ b/src/app/qtide_android.h
+@@ -0,0 +1,25 @@
++// Copyright (C) 2026 qt-android-fullport contributors
++// SPDX-License-Identifier: GPL-3.0-only WITH Qt-GPL-exception-1.0
++
++#pragma once
++
++// QtIDE: Qt Creator as a self-contained Android app.
++//
++// The APK carries the IDE data (share/, libexec/), the Toolchain Set (a relocated Termux
++// prefix), Qt for Android, a shim NDK and an Android SDK subset as .tar.xz assets under
++// assets/qtide/. On first run (and after each update) they are unpacked into the app's
++// files directory; the toolchain environment is set up for everything the IDE starts,
++// including the integrated terminal.
++
++namespace QtIde {
++
++// Call first thing in main(): exports PATH, HOME, JAVA_HOME, ANDROID_SDK_ROOT ... so that
++// Utils::Environment::systemEnvironment() and every process the IDE starts see them.
++void setupEnvironment();
++
++// Call once the QApplication exists and before plugins load. Unpacks components whose
++// version changed (with a progress dialog), links the plugins and writes default settings.
++// Returns false if the installation is unusable (an error has been shown).
++bool ensureInstalled();
++
++} // namespace QtIde
 diff --git a/src/libs/3rdparty/libarchive/CMakeLists.txt b/src/libs/3rdparty/libarchive/CMakeLists.txt
 index df347d4f..0e1de8df 100644
 --- a/src/libs/3rdparty/libarchive/CMakeLists.txt
@@ -1748,6 +2034,20 @@ index 8b27ffe4..29f0133e 100644
                                    .pathAppended((HostOsInfo::isWindowsHost()
                                                       ? QLatin1String("qtcreator_process_stub.exe")
                                                       : QLatin1String("qtcreator_process_stub")));
+diff --git a/src/plugins/android/CMakeLists.txt b/src/plugins/android/CMakeLists.txt
+index 11cfb717..fe0a1ace 100644
+--- a/src/plugins/android/CMakeLists.txt
++++ b/src/plugins/android/CMakeLists.txt
+@@ -59,3 +59,9 @@ qtc_add_resources(Android "images"
+     images/androiddevicesmall.png
+     images/androiddevicesmall@2x.png
+ )
++
++# qt-android-fullport: on Android, "libAndroid.so" collides with the system libandroid.so on
++# case-insensitive build hosts (androiddeployqt then bundles the plugin in its place).
++if (ANDROID AND TARGET Android)
++  set_target_properties(Android PROPERTIES OUTPUT_NAME AndroidDevPlugin)
++endif()
 diff --git a/src/plugins/coreplugin/icore.cpp b/src/plugins/coreplugin/icore.cpp
 index ad7b2eac..77184e43 100644
 --- a/src/plugins/coreplugin/icore.cpp

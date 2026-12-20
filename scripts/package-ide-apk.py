@@ -1,0 +1,341 @@
+#!/usr/bin/env python3
+"""Package QtIDE (io.qtide): Qt Creator for Android plus everything it needs on the device.
+
+    scripts/package-ide-apk.py [--skip-gradle]
+
+Inputs (built earlier):
+  dist/qt/6.12.0/android_arm64_v8a   scripts/build-qt-android.sh
+  dist/qtcreator, build/qtc-android  scripts/build-qtcreator-android.sh
+  dist/toolchain-set/usr             scripts/build-toolchain-set.py
+  dist/payload/{ndk,sdk}             scripts/stage-device-payload.sh
+
+Each component is staged with its on-device paths fixed, packed as assets/qtide/<name>.tar.xz
+(no hardlinks; cached by content hash) and listed in assets/qtide/components.txt. Qt Creator's
+libraries and plugins go into the APK's native library dir; assets/qtide/plugins.txt lists the
+plugins that src/app/qtide_android.cpp links into the unpacked tree.
+"""
+import argparse, hashlib, json, lzma, os, re, shutil, stat, subprocess, sys, tarfile
+from concurrent.futures import ProcessPoolExecutor
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+HOME = os.path.expanduser("~")
+QT_VER = "6.12.0"
+NDK_VER = "27.3.13750724"
+API = "android-37.0"
+BT = "37.0.0"
+CLANG_MAJOR = "21"
+
+DEV_FILES = "/data/data/io.qtide/files"
+DEV_USR = DEV_FILES + "/usr"
+DEV_QT = f"{DEV_FILES}/opt/qt/{QT_VER}/android_arm64_v8a"
+DEV_NDK = f"{DEV_FILES}/opt/ndk/{NDK_VER}"
+DEV_SDK = f"{DEV_FILES}/opt/sdk"
+
+MAC_SDK = os.environ.get("ANDROID_SDK_ROOT", f"{HOME}/Library/Android/sdk")
+MAC_NDK = f"{MAC_SDK}/ndk/{NDK_VER}"
+MAC_QT = f"{ROOT}/dist/qt/{QT_VER}/android_arm64_v8a"
+MAC_HOST_QT = f"{HOME}/Qt/{QT_VER}/macos"
+JAVA_HOME = os.environ.get("JAVA_HOME", "/Applications/Android Studio.app/Contents/jbr/Contents/Home")
+
+STAGE = f"{ROOT}/build/ide-stage"
+APKSRC = f"{ROOT}/build/ide-apk/android-src"
+ASSETS = f"{APKSRC}/assets/qtide"
+PATCHELF = f"{ROOT}/build/venv/bin/patchelf"
+
+
+def log(*a):
+    print("[package]", *a, flush=True)
+
+
+def is_elf(p):
+    try:
+        with open(p, "rb") as f:
+            return f.read(4) == b"\x7fELF"
+    except OSError:
+        return False
+
+
+def is_text(p):
+    with open(p, "rb") as f:
+        return b"\0" not in f.read(8192)
+
+
+def write(p, text, mode=0o644):
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    if os.path.lexists(p):
+        os.remove(p)
+    with open(p, "w") as f:
+        f.write(text)
+    os.chmod(p, mode)
+
+
+def link(target, p):
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    if os.path.lexists(p):
+        os.remove(p)
+    os.symlink(target, p)
+
+
+def rewrite_text_tree(root, pairs):
+    for dirpath, _, files in os.walk(root):
+        for n in files:
+            p = os.path.join(dirpath, n)
+            if os.path.islink(p) or not os.path.isfile(p) or not is_text(p):
+                continue
+            with open(p, "rb") as f:
+                s = f.read()
+            t = s
+            for old, new in pairs:
+                t = t.replace(old.encode(), new.encode())
+            if t != s:
+                mode = os.stat(p).st_mode
+                os.chmod(p, mode | stat.S_IWUSR)
+                with open(p, "wb") as f:
+                    f.write(t)
+                os.chmod(p, mode)
+
+
+# ---- components ---------------------------------------------------------------------------
+
+def stage_toolchain(dst):
+    shutil.copytree(f"{ROOT}/dist/toolchain-set/usr", f"{dst}/usr", symlinks=True)
+    os.makedirs(f"{dst}/usr/tmp", exist_ok=True)
+
+
+def stage_qt(dst):
+    q = f"{dst}/opt/qt/{QT_VER}/android_arm64_v8a"
+    shutil.copytree(MAC_QT, q, symlinks=True, ignore=shutil.ignore_patterns("sbom"))
+    # This Qt's tools run on the device, so it is its own host Qt.
+    conf = f"{q}/bin/target_qt.conf"
+    with open(conf) as f:
+        s = f.read()
+    s = re.sub(r"(?m)^HostPrefix=.*$", "HostPrefix=..", s)
+    s = re.sub(r"(?m)^HostData=.*$", "HostData=.", s)
+    s = re.sub(r"(?m)^HostBinaries=.*$", "HostBinaries=bin", s)
+    s = re.sub(r"(?m)^HostLibraryExecutables=.*$", "HostLibraryExecutables=libexec", s)
+    write(conf, s)
+    rewrite_text_tree(q, [(MAC_QT, DEV_QT), (MAC_HOST_QT, DEV_QT), (MAC_NDK, DEV_NDK), (MAC_SDK, DEV_SDK)])
+    shutil.copy2(f"{MAC_NDK}/toolchains/llvm/prebuilt/darwin-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so",
+                 f"{q}/lib/libc++_shared.so")
+    for sub in ("bin", "libexec"):
+        for n in os.listdir(f"{q}/{sub}"):
+            p = f"{q}/{sub}/{n}"
+            if not os.path.islink(p) and is_elf(p):
+                subprocess.run([PATCHELF, "--set-rpath", "$ORIGIN/../lib", p], check=True)
+
+
+def stage_ndk(dst):
+    n = f"{dst}/opt/ndk/{NDK_VER}"
+    src = f"{ROOT}/dist/payload/ndk"
+    os.makedirs(n)
+    for item in ("source.properties", "meta", "build"):
+        s = f"{src}/{item}"
+        (shutil.copytree if os.path.isdir(s) else shutil.copy2)(s, f"{n}/{item}")
+    tc = f"{n}/toolchains/llvm/prebuilt/linux-aarch64"
+    shutil.copytree(f"{src}/sysroot", f"{tc}/sysroot", symlinks=True)
+    for t in ("ld.lld", "lld", "llvm-ar", "llvm-ranlib", "llvm-strip", "llvm-objcopy", "llvm-objdump",
+              "llvm-nm", "llvm-readelf", "llvm-readobj", "llvm-strings", "llvm-symbolizer", "llvm-as",
+              "llvm-dwarfdump", "clang-tidy", "clangd", "clang-format", "lldb", "lldb-server"):
+        if os.path.lexists(f"{ROOT}/dist/toolchain-set/usr/bin/{t}"):
+            link(f"{DEV_USR}/bin/{t}", f"{tc}/bin/{t}")
+    link(f"{DEV_USR}/bin/ld.lld", f"{tc}/bin/ld")
+    # Resource dir: Termux clang's own + the NDK's lib/linux/aarch64 (libunwind, libatomic).
+    tres_mac = f"{ROOT}/dist/toolchain-set/usr/lib/clang/{CLANG_MAJOR}"
+    tres_dev = f"{DEV_USR}/lib/clang/{CLANG_MAJOR}"
+    res = f"{tc}/lib/clang/{CLANG_MAJOR}"
+    for d in ("include", "bin", "share"):
+        if os.path.exists(f"{tres_mac}/{d}"):
+            link(f"{tres_dev}/{d}", f"{res}/{d}")
+    for f in os.listdir(f"{tres_mac}/lib/linux"):
+        link(f"{tres_dev}/lib/linux/{f}", f"{res}/lib/linux/{f}")
+    shutil.copytree(f"{src}/clang-runtime/aarch64", f"{res}/lib/linux/aarch64")
+    dev_res = f"{DEV_NDK}/toolchains/llvm/prebuilt/linux-aarch64/lib/clang/{CLANG_MAJOR}"
+    dev_sysroot = f"{DEV_NDK}/toolchains/llvm/prebuilt/linux-aarch64/sysroot"
+    for cc in ("clang", "clang++"):
+        write(f"{tc}/bin/{cc}",
+              f'#!{DEV_USR}/bin/sh\nexec "{DEV_USR}/bin/{cc}" --sysroot="{dev_sysroot}" '
+              f'-resource-dir="{dev_res}" "$@"\n', 0o755)
+
+
+def stage_sdk(dst):
+    s = f"{dst}/opt/sdk"
+    src = f"{ROOT}/dist/payload/sdk"
+    shutil.copytree(f"{src}/platforms", f"{s}/platforms", symlinks=True)
+    shutil.copytree(f"{src}/licenses", f"{s}/licenses")
+    b = f"{s}/build-tools/{BT}"
+    shutil.copytree(f"{src}/build-tools/lib", f"{b}/lib")
+    for f in ("source.properties", "package.xml", "core-lambda-stubs.jar"):
+        if os.path.exists(f"{src}/build-tools/{f}"):
+            shutil.copy2(f"{src}/build-tools/{f}", f"{b}/{f}")
+    usrbin = f"{ROOT}/dist/toolchain-set/usr/bin"
+    for t in ("aapt", "aapt2", "zipalign", "aidl", "dexdump", "split-select", "lld"):
+        if os.path.lexists(f"{usrbin}/{t}"):
+            link(f"{DEV_USR}/bin/{t}", f"{b}/{t}")
+        else:  # AGP only checks these exist
+            write(f"{b}/{t}", f'#!{DEV_USR}/bin/sh\necho "{t} is not available on this device" >&2\nexit 1\n', 0o755)
+    for t in ("bcc_compat", "llvm-rs-cc"):
+        write(f"{b}/{t}", f'#!{DEV_USR}/bin/sh\necho "{t} is not available on this device" >&2\nexit 1\n', 0o755)
+    os.makedirs(f"{b}/renderscript", exist_ok=True)
+    for j, main in (("d8", "com.android.tools.r8.D8"), ("apksigner", "com.android.apksigner.ApkSignerTool")):
+        write(f"{b}/{j}", f'#!{DEV_USR}/bin/sh\nexec "{DEV_USR}/bin/java" -Xmx1g -cp "{DEV_SDK}/build-tools/{BT}/lib/{j}.jar" {main} "$@"\n', 0o755)
+    link(f"{DEV_USR}/bin/adb", f"{s}/platform-tools/adb")
+    write(f"{s}/platform-tools/source.properties", "Pkg.Revision=37.0.0\nPkg.Path=platform-tools\n")
+
+
+def stage_qtcreator(dst):
+    q = f"{dst}/qtcreator"
+    src = f"{ROOT}/dist/qtcreator"
+    shutil.copytree(f"{src}/share", f"{q}/share", symlinks=True)
+    shutil.copytree(f"{src}/libexec", f"{q}/libexec", symlinks=True)
+    os.makedirs(f"{q}/bin", exist_ok=True)           # applicationDirPath() on Android
+    os.makedirs(f"{q}/lib/qtcreator/plugins", exist_ok=True)  # links made at runtime
+    # Install settings: defaults for the user settings (Android SDK/NDK/JDK locations).
+    write(f"{q}/share/qtcreator/QtProject/QtCreator.ini", f"""[AndroidConfigurations]
+SDKLocation={DEV_SDK}
+DefaultNdkLocation={DEV_NDK}
+CustomNdkLocations={DEV_NDK}
+OpenJDKLocation={DEV_USR}/lib/jvm/java-17-openjdk
+AllEssentialsInstalled=true
+AutomatiKitCreation=true
+
+[Terminal]
+ShellPath={DEV_USR}/bin/bash
+""")
+    # Register the Qt version (the Android plugin then creates the kit).
+    sdktool = f"{HOME}/Qt/Tools/sdktool/libexec/sdktool"
+    if not os.path.exists(sdktool):
+        sdktool = shutil.which("sdktool") or sdktool
+    subprocess.run([sdktool, f"--sdkpath={q}/share/qtcreator/QtProject/qtcreator", "addQt",
+                    "--id", "qtide.qt6.android", "--name", f"Qt {QT_VER} for Android (QtIDE)",
+                    "--qmake", f"{DEV_QT}/bin/qmake", "--type", "Qt4ProjectManager.QtVersion.Android",
+                    "--abis", "arm64-v8a"], check=True)
+
+
+COMPONENTS = [  # name, root (relative to files/), stage function
+    ("toolchain", "usr", stage_toolchain),
+    ("qt", "opt/qt", stage_qt),
+    ("ndk", "opt/ndk", stage_ndk),
+    ("sdk", "opt/sdk", stage_sdk),
+    ("qtcreator", "qtcreator", stage_qtcreator),
+]
+
+
+def tree_hash(root):
+    h = hashlib.sha256()
+    for dirpath, dirnames, files in os.walk(root):
+        dirnames.sort()
+        for n in sorted(files + [d for d in dirnames if os.path.islink(os.path.join(dirpath, d))]):
+            p = os.path.join(dirpath, n)
+            st = os.lstat(p)
+            h.update(os.path.relpath(p, root).encode())
+            h.update(str((st.st_mode, st.st_size)).encode())
+            if os.path.islink(p):
+                h.update(os.readlink(p).encode())
+            elif stat.S_ISREG(st.st_mode) and st.st_size < 4 << 20:
+                with open(p, "rb") as f:
+                    h.update(f.read())
+            else:
+                h.update(str(st.st_mtime_ns).encode())
+    return h.hexdigest()[:16]
+
+
+def pack(args):
+    name, src, out = args
+    tmp = out + ".part"
+    with tarfile.open(tmp, "w:xz", preset=6, format=tarfile.PAX_FORMAT) as tar:
+        for entry in sorted(os.listdir(src)):
+            for dirpath, dirnames, files in os.walk(os.path.join(src, entry)):
+                dirnames.sort()
+                for n in [""] + sorted(files) + [d for d in dirnames if os.path.islink(os.path.join(dirpath, d))]:
+                    p = os.path.join(dirpath, n) if n else dirpath
+                    tar.inodes = {}  # never store hardlinks
+                    tar.add(p, arcname=os.path.relpath(p, src), recursive=False)
+    os.replace(tmp, out)
+    return name
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--skip-gradle", action="store_true", help="only stage and pack assets")
+    args = ap.parse_args()
+
+    os.makedirs(ASSETS, exist_ok=True)
+    lines, jobs = [], []
+    for name, root, fn in COMPONENTS:
+        d = f"{STAGE}/{name}"
+        shutil.rmtree(d, ignore_errors=True)
+        log("staging", name)
+        fn(d)
+        ver = tree_hash(d)
+        lines.append(f"{name} {ver} {root}")
+        out = f"{ASSETS}/{name}.tar.xz"
+        stamp = f"{ASSETS}/.{name}.version"
+        if os.path.exists(out) and os.path.exists(stamp) and open(stamp).read() == ver:
+            log("  unchanged", ver)
+            continue
+        jobs.append((name, d, out))
+        with open(stamp + ".pending", "w") as f:
+            f.write(ver)
+    if jobs:
+        log("packing", ", ".join(j[0] for j in jobs))
+        with ProcessPoolExecutor(max_workers=len(jobs)) as ex:
+            for name in ex.map(pack, jobs):
+                os.replace(f"{ASSETS}/.{name}.version.pending", f"{ASSETS}/.{name}.version")
+                log("  packed", name, f"{os.path.getsize(f'{ASSETS}/{name}.tar.xz') >> 20} MiB")
+    write(f"{ASSETS}/components.txt", "# name version root\n" + "\n".join(lines) + "\n")
+
+    plugins = sorted(n for n in os.listdir(f"{ROOT}/dist/qtcreator/lib/qtcreator/plugins") if n.endswith(".so"))
+    write(f"{ASSETS}/plugins.txt", "\n".join(plugins) + "\n")
+
+    for f in ("AndroidManifest.xml", "build.gradle"):
+        shutil.copy2(f"{ROOT}/android-ide/{f}", f"{APKSRC}/{f}")
+    if os.path.isdir(f"{ROOT}/android-ide/res"):
+        shutil.copytree(f"{ROOT}/android-ide/res", f"{APKSRC}/res", dirs_exist_ok=True)
+    if args.skip_gradle:
+        return
+
+    # androiddeployqt: Qt Creator's generated settings, plus our package and all plugins.
+    settings_in = f"{ROOT}/build/qtc-android/src/app/android-qtcreator-deployment-settings.json"
+    with open(settings_in) as f:
+        s = json.load(f)
+    libdir = f"{ROOT}/dist/qtcreator/lib/qtcreator"
+    extra = [f"{libdir}/plugins/{p}" for p in plugins]
+    extra += [f"{libdir}/{n}" for n in sorted(os.listdir(libdir)) if n.endswith(".so")]
+    s["android-extra-libs"] = ",".join(extra)
+    s["android-package-source-directory"] = APKSRC
+    s["android-package-name"] = "io.qtide"
+    s["android-app-name"] = "QtIDE"
+    s["android-min-sdk-version"] = "28"
+    s["android-target-sdk-version"] = "28"
+    s["android-version-code"] = "1"
+    s["android-version-name"] = "0.1.0"
+    s["android-legacy-packaging"] = True
+    s["extraLibraryDirs"] = [libdir, f"{libdir}/plugins"]
+    settings = f"{ROOT}/build/ide-apk/deployment-settings.json"
+    with open(settings, "w") as f:
+        json.dump(s, f, indent=1)
+
+    out = f"{ROOT}/build/ide-apk/android-build"
+    env = dict(os.environ, JAVA_HOME=JAVA_HOME)
+    log("androiddeployqt + gradle")
+    subprocess.run([f"{MAC_HOST_QT}/bin/androiddeployqt", "--input", settings, "--output", out,
+                    "--release", "--gradle"], check=True, env=env)
+    unsigned = f"{out}/build/outputs/apk/release/android-build-release-unsigned.apk"
+
+    ks = f"{ROOT}/dist/keys/qtide.keystore"
+    if not os.path.exists(ks):
+        os.makedirs(os.path.dirname(ks), exist_ok=True)
+        subprocess.run([f"{JAVA_HOME}/bin/keytool", "-genkeypair", "-keystore", ks, "-storepass", "qtide-dev",
+                        "-keypass", "qtide-dev", "-alias", "qtide", "-dname", "CN=QtIDE dev,O=qt-android-fullport",
+                        "-keyalg", "RSA", "-keysize", "3072", "-validity", "10000"], check=True)
+    bt = f"{MAC_SDK}/build-tools/{BT}"
+    aligned = f"{ROOT}/build/ide-apk/qtide-aligned.apk"
+    final = f"{ROOT}/dist/QtIDE-0.1.0-arm64-v8a.apk"
+    subprocess.run([f"{bt}/zipalign", "-f", "-p", "4", unsigned, aligned], check=True)
+    subprocess.run([f"{JAVA_HOME}/bin/java", "-jar", f"{bt}/lib/apksigner.jar", "sign", "--ks", ks,
+                    "--ks-pass", "pass:qtide-dev", "--out", final, aligned], check=True)
+    log("done:", final, f"{os.path.getsize(final) >> 20} MiB")
+
+
+if __name__ == "__main__":
+    main()
