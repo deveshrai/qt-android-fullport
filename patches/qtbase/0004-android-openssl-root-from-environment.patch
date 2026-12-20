@@ -1,0 +1,13 @@
+--- a/qtbase/src/corelib/Qt6AndroidMacros.cmake
++++ b/qtbase/src/corelib/Qt6AndroidMacros.cmake
+@@ -158,6 +158,10 @@
+ 
+     # QTP0002 NEW keeps this path as is, where backslashes are escapes.
+     set(openssl_root_dir "${OPENSSL_ROOT_DIR}")
++    # qt-android-fullport: also honour the environment (QtIDE points it at its bundled OpenSSL).
++    if(NOT openssl_root_dir AND DEFINED ENV{OPENSSL_ROOT_DIR})
++        set(openssl_root_dir "$ENV{OPENSSL_ROOT_DIR}")
++    endif()
+     if(CMAKE_HOST_WIN32)
+         file(TO_CMAKE_PATH "${openssl_root_dir}" openssl_root_dir)
+     endif()

@@ -34,7 +34,11 @@ if [ $? -ne 0 ]; then
 fi
 
 echo "== build" >> "$LOG"
-cmake --build "$B" -j"${JOBS:-4}" >> "$LOG" 2>&1 || result BUILD_FAIL "$LOG"
+if ! cmake --build "$B" -j"${JOBS:-4}" >> "$LOG" 2>&1; then
+  # Optional Qt features that standard Qt builds leave off are skips, not toolchain failures.
+  grep -q "'QSctpSocket' file not found" "$LOG" && result SKIP "qt-feature:sctp"
+  result BUILD_FAIL "$LOG"
+fi
 
 apks=$(find "$B" -path '*outputs/apk/release/*-unsigned.apk' | sort)
 [ -n "$apks" ] || { grep -q 'qt_add_executable\|qt_add_qml_module' "$SRC/CMakeLists.txt" || result SKIP "no-app"; result BUILD_FAIL "no apk produced"; }

@@ -31,8 +31,11 @@ mkdir -p "$BLD" && cd "$BLD"
   -qt-host-path "$HOST_QT" \
   -submodules "$MODULES" \
   -release -optimize-size -no-warnings-are-errors \
+  -openssl-runtime \
   -nomake tests -nomake examples \
-  -- -DQT_FORCE_BUILD_TOOLS=ON -DQT_ALLOW_DOWNLOAD=ON -DQT_ANDROID_NATIVE_APPS=qmlls -DFEATURE_androiddeployqt=ON \
+  -- -DOPENSSL_ROOT_DIR="$ROOT/dist/openssl" -DOPENSSL_INCLUDE_DIR="$ROOT/dist/openssl/include" \
+     -DFEATURE_openssl=ON -DFEATURE_openssl_runtime=ON -DFEATURE_ssl=ON \
+     -DQT_FORCE_BUILD_TOOLS=ON -DQT_ALLOW_DOWNLOAD=ON -DQT_ANDROID_NATIVE_APPS=qmlls -DFEATURE_androiddeployqt=ON \
      -DFEATURE_designer=OFF -DFEATURE_assistant=OFF -DFEATURE_linguist=ON
 cmake --build . --parallel
 cmake --install .

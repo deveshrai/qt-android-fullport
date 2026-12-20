@@ -122,6 +122,8 @@ def stage_qt(dst):
     rewrite_text_tree(q, [(MAC_QT, DEV_QT), (MAC_HOST_QT, DEV_QT), (MAC_NDK, DEV_NDK), (MAC_SDK, DEV_SDK)])
     shutil.copy2(f"{MAC_NDK}/toolchains/llvm/prebuilt/darwin-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so",
                  f"{q}/lib/libc++_shared.so")
+    # OpenSSL that Qt's CMake bundles into apps (OPENSSL_ROOT_DIR, set by QtIDE).
+    shutil.copytree(f"{ROOT}/dist/openssl/lib", f"{q}/openssl")
     for sub in ("bin", "libexec"):
         for n in os.listdir(f"{q}/{sub}"):
             p = f"{q}/{sub}/{n}"
@@ -318,9 +320,11 @@ def main():
                 seen.add(needed)
                 todo.append(f"{qtlib}/{needed}")
     extra += [f"{qtlib}/{n}" for n in sorted(seen)]
+    extra += [f"{ROOT}/dist/openssl/lib/libcrypto_3.so", f"{ROOT}/dist/openssl/lib/libssl_3.so"]  # IDE's own TLS
     s["android-extra-libs"] = ",".join(extra)
     # Qt plugins Qt Creator loads at runtime but androiddeployqt cannot infer.
-    for plug in ("sqldrivers/libplugins_sqldrivers_qsqlite_arm64-v8a.so",):
+    for plug in ("sqldrivers/libplugins_sqldrivers_qsqlite_arm64-v8a.so",
+                 "tls/libplugins_tls_qopensslbackend_arm64-v8a.so"):
         path = f"{MAC_QT}/plugins/{plug}"
         if path not in s["android-deploy-plugins"]:
             s["android-deploy-plugins"] += ";" + path
