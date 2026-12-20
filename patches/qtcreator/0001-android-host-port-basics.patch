@@ -2122,6 +2122,23 @@ index ad7b2eac..77184e43 100644
          connect(&m_trimTimer, &QTimer::timeout, this, [] { malloc_trim(0); });
  #endif
      }
+diff --git a/src/plugins/cppeditor/clangdsettings.cpp b/src/plugins/cppeditor/clangdsettings.cpp
+index cb1b6e25..8bbe89f7 100644
+--- a/src/plugins/cppeditor/clangdsettings.cpp
++++ b/src/plugins/cppeditor/clangdsettings.cpp
+@@ -208,7 +208,12 @@ bool ClangdSettings::hardwareFulfillsRequirements()
+ {
+     instance().m_data.haveCheckedHardwareReqirements = true;
+     instance().saveSettings();
++#ifdef Q_OS_ANDROID
++    // qt-android-fullport: tablets have 6-12 GB; clangd is fine for typical Qt app projects.
++    const quint64 minRam = quint64(4) * 1024 * 1024 * 1024;
++#else
+     const quint64 minRam = quint64(12) * 1024 * 1024 * 1024;
++#endif
+     const std::optional<quint64> totalRam = Utils::HostOsInfo::totalMemoryInstalledInBytes();
+     return !totalRam || *totalRam >= minRam;
+ }
 diff --git a/src/shared/qtsingleapplication/qtsingleapplication.cpp b/src/shared/qtsingleapplication/qtsingleapplication.cpp
 index c0640abd..249da8dd 100644
 --- a/src/shared/qtsingleapplication/qtsingleapplication.cpp

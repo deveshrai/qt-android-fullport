@@ -319,6 +319,11 @@ def main():
                 todo.append(f"{qtlib}/{needed}")
     extra += [f"{qtlib}/{n}" for n in sorted(seen)]
     s["android-extra-libs"] = ",".join(extra)
+    # Qt plugins Qt Creator loads at runtime but androiddeployqt cannot infer.
+    for plug in ("sqldrivers/libplugins_sqldrivers_qsqlite_arm64-v8a.so",):
+        path = f"{MAC_QT}/plugins/{plug}"
+        if path not in s["android-deploy-plugins"]:
+            s["android-deploy-plugins"] += ";" + path
     s["android-package-source-directory"] = APKSRC
     s["android-package-name"] = "io.qtide"
     s["android-app-name"] = "QtIDE"

@@ -29,7 +29,7 @@ if [ $? -ne 0 ]; then
   # A missing Qt module is a "not shipped" skip, not a failure of the toolchain.
   missing=$(grep -oE 'Failed to find required Qt component "[A-Za-z0-9]+"|Could not find a package configuration file provided by "Qt6[A-Za-z0-9]+"' "$LOG" | head -1 | grep -oE '"[^"]+"' | tr -d '"')
   [ -n "$missing" ] && result SKIP "needs:$missing"
-  grep -qE 'requires? (a )?(desktop|DBus|X11|Wayland)|not supported on Android|NOT ANDROID' "$LOG" && result SKIP "not-for-android"
+  grep -qiE 'requires? (a )?(desktop|DBus|X11|Wayland)|not supported on Android|cannot be built on Android|NOT ANDROID' "$LOG" && result SKIP "not-for-android"
   result CONFIGURE_FAIL "$LOG"
 fi
 
