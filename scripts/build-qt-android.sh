@@ -16,6 +16,12 @@ BLD="$ROOT/build/qt-android"
 OUT="$ROOT/dist/qt/$QT_VER/android_arm64_v8a"
 MODULES="qtbase,qttasktree,qtshadertools,qtdeclarative,qtsvg,qttools,qt5compat,qtimageformats"
 
+# Apply our Qt patches (idempotent).
+for p in "$ROOT"/patches/qtbase/*.patch; do
+  if patch -d "$SRC" -p1 -R -s -f --dry-run < "$p" >/dev/null 2>&1; then continue; fi
+  patch -d "$SRC" -p1 -N -s < "$p"
+done
+
 mkdir -p "$BLD" && cd "$BLD"
 "$SRC/configure" \
   -prefix "$OUT" \
@@ -26,7 +32,7 @@ mkdir -p "$BLD" && cd "$BLD"
   -submodules "$MODULES" \
   -release -optimize-size -no-warnings-are-errors \
   -nomake tests -nomake examples \
-  -- -DQT_FORCE_BUILD_TOOLS=ON \
+  -- -DQT_FORCE_BUILD_TOOLS=ON -DQT_ALLOW_DOWNLOAD=ON \
      -DFEATURE_designer=OFF -DFEATURE_assistant=OFF -DFEATURE_linguist=ON
 cmake --build . --parallel
 cmake --install .
