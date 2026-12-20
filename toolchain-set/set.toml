@@ -1,0 +1,40 @@
+# The Toolchain Set: the on-device tools QtIDE ships, pinned per IDE release
+# (same idea as perox-tools' ADR 0005: nothing updates itself).
+#
+# scripts/build-toolchain-set.py resolves these against the Termux package index, downloads
+# the exact versions listed in toolchain-set/set.lock (sha256-checked), and relocates them
+# from Termux's prefix to QtIDE's.
+
+[repo]
+url = "https://packages-cf.termux.dev/apt/termux-main"
+dist = "stable"
+component = "main"
+arch = "aarch64"
+
+[prefix]
+# Termux's prefix is compiled into the binaries. QtIDE's prefix is shorter, so every
+# NUL-terminated string containing it can be rewritten in place (padded with NULs).
+from = "/data/data/com.termux/files/usr"
+to = "/data/data/io.qtide/files/usr"
+home_from = "/data/data/com.termux/files/home"
+home_to = "/data/data/io.qtide/files/home"
+
+[packages]
+# What the IDE needs; dependencies are added automatically.
+install = [
+  # shell and core utilities for the integrated terminal and build scripts
+  "bash", "coreutils", "grep", "sed", "gawk", "findutils", "diffutils", "tar", "gzip",
+  "xz-utils", "unzip", "zip", "which", "less", "ncurses-utils", "procps", "file",
+  "termux-exec",
+  # C/C++ toolchain (Termux clang includes clangd, clang-format, clang-tidy)
+  "clang", "lld", "llvm", "lldb", "make", "cmake", "ninja", "pkg-config", "git",
+  # Java/Android build
+  "openjdk-17", "aapt", "aapt2", "aidl", "android-tools",
+  # misc
+  "python", "curl", "ca-certificates", "openssl",
+]
+# Never installed: Termux-app integration, package management and things we provide.
+exclude = [
+  "termux-tools", "termux-am", "termux-am-socket", "termux-keyring", "termux-licenses",
+  "apt", "dpkg", "termux-core", "alsa-plugins", "alsa-lib", "pulseaudio", "apksigner",
+]

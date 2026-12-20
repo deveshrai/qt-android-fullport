@@ -28,7 +28,7 @@ for p in "$ROOT"/patches/qtcreator/*.patch; do
 done
 
 "$QT/bin/qt-cmake" -S "$SRC" -B "$BLD" -G Ninja \
-  -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_BUILD_TYPE=Release -DCMAKE_SYSTEM_NAME=Android \
   -DCMAKE_INSTALL_PREFIX="$OUT" \
   -DANDROID_SDK_ROOT="$SDK" -DANDROID_NDK_ROOT="$NDK" \
   -DQT_HOST_PATH="$HOME/Qt/$QT_VER/macos" \
@@ -36,7 +36,7 @@ done
   -DBUILD_EXECUTABLES="qtcreator;qtcreator_process_stub;sdktool" \
   -DWITH_DOCS=OFF -DBUILD_DEVELOPER_DOCS=OFF -DWITH_TESTS=OFF \
   -DBUILD_DESIGNSTUDIO=OFF -DBUILD_WITH_PCH=OFF \
-  -DQTC_USE_INTERNAL_TASKTREE=OFF -DBUILD_EXECUTABLE_CMDBRIDGE=OFF
-cmake --build "$BLD" --parallel
+  -DQTC_USE_INTERNAL_TASKTREE=OFF -DBUILD_EXECUTABLE_CMDBRIDGE=OFF -DWITH_QMLDESIGNER=OFF
+cmake --build "$BLD" --parallel -- ${NINJA_ARGS:-}
 cmake --install "$BLD"
 echo "Qt Creator (android) installed to $OUT"

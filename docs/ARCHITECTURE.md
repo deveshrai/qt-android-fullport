@@ -1,78 +1,60 @@
-# Qt Creator on Android: Architecture
+# QtIDE: Qt Creator on Android, architecture
 
-Goal: run Qt Creator natively on arm64 Android 12+ tablets and build, deploy and run
-Qt 6 Android apps entirely on the device.
+Goal: Qt Creator runs natively on arm64 Android 12+ tablets and builds, deploys and runs
+Qt 6 Android apps on the device. Done means every Qt example for the shipped modules that
+supports Android builds on-device and runs.
+
+The design follows [perox-tools](https://github.com/deveshrai/perox-tools) (PeroxIDE).
+**The IDE is self-contained:** it has an integrated terminal and a bundled, pinned
+toolchain, and needs no other app.
 
 ## Decisions
 
 | Topic | Decision | Why |
 |---|---|---|
-| IDE form | Native APK: Qt Creator compiled with Qt for Android (Widgets) | Real tablet app; keyboard, mouse and touch work |
-| Toolchain | Termux packages (clang, lld, cmake, ninja, openjdk-17, gradle, aapt2, zipalign, aidl) | Already ported to Android/bionic and maintained |
-| Process access | `android:sharedUserId="com.termux"`, signed with Termux's public GitHub test key | IDE runs as Termux's UID, so it can exec `/data/data/com.termux/files/usr/bin/*` and share `$HOME` |
-| targetSdk | 28 | Apps targeting API 29+ can't exec files in app data (W^X). Sideload-only, so this is acceptable |
-| ABI | arm64-v8a only | Matches target tablets |
+| IDE | Qt Creator 20 compiled with Qt for Android (Widgets); app id `io.qtide` | Real tablet app |
+| Terminal | Qt Creator's own Terminal plugin (libptyqt, real PTY). Its shell gets the Toolchain Set environment, like perox-terminal | Integrated; no Termux app |
+| Toolchain | **Toolchain Set**: pinned packages (`toolchain-set/set.toml` + `set.lock`, sha256-checked), bundled in the APK, unpacked to `files/usr` on first run. Nothing updates itself (as in perox ADR 0005) | Reproducible; one tested set per release |
+| Package source | Termux's package builds (clang 21, lld, cmake, ninja, OpenJDK 17, aapt2, git, bash …), relocated from `/data/data/com.termux/files/usr` to `/data/data/io.qtide/files/usr` | Already ported to bionic; can be replaced one by one with our own builds (~/projects/android-toolchain has clang/lldb/git) |
+| Relocation | QtIDE's prefix is *shorter* than Termux's, so every NUL-terminated string containing the old prefix is rewritten in place and padded with NULs (RUNPATH, compiled-in paths); text files are rewritten normally; symlinks are retargeted | No patchelf, no per-package rebuilds |
+| Exec | targetSdk 28 (sideload): tools run straight from `files/usr`. Upgrade path to a current targetSdk: perox's `perox_exec.c` (LD_PRELOAD, `linker64` fallback for EACCES) | W^X only applies to targetSdk ≥ 29 |
+| Qt for Android | Qt 6.12.0, with its build tools (moc, rcc, qmlcachegen, androiddeployqt, qmlls …) compiled to run *on* Android, so it is its own host Qt | Patches in `patches/qtbase/` |
+| NDK | "Shim NDK": the real NDK r27 `build/`, `meta/` and arm64 sysroot; the toolchain bin is clang/lld from the Toolchain Set; the toolchain files are patched to accept an Android host | Google ships no NDK that runs on Android |
+| SDK | android-37.0 `android.jar`, build-tools 37.0.0 (d8/apksigner jars + wrappers; aapt2, zipalign, aidl from the Toolchain Set; stubs for tools AGP only checks for) | |
+| Gradle | Gradle/AGP run on the on-device JDK 17, with `android.aapt2FromMavenOverride` | Proven in [spike 0001](spike-0001-on-device-build.md) |
+| Install and run | PackageInstaller session API from the IDE; `adb` over wireless debugging to `localhost` for logcat and debugging | |
+| HTTPS | At startup, join Android's CA certificates into one PEM; set `SSL_CERT_FILE`, `GIT_SSL_CAINFO` and similar (as PeroxIDE does) | |
 
-**Requirement for users:** Termux must be the GitHub-release build (test-key signed).
-F-Droid and Play builds use different keys, so `sharedUserId` won't match.
-
-## On-device layout
+## On-device layout (`/data/data/io.qtide/`)
 
 ```
-/data/data/com.termux/files/
-  usr/                         Termux prefix (clang, cmake, ninja, jdk, gradle, aapt2 …)
-  home/
-    .qtcreator-android/
-      qt/6.12.0/android_arm64_v8a/   Qt for Android, with host tools (moc, rcc, uic,
-                                     qmlcachegen, androiddeployqt …) built *for arm64 Android*
-      ndk/<ver>/                     "Shim NDK": real NDK sysroot/build/cmake/meta copied from
-                                     the official NDK, with toolchains/llvm/prebuilt/linux-aarch64/bin
-                                     pointing at Termux clang/lld/llvm-* wrappers
-      sdk/                           platforms/android-35/android.jar, build-tools/35.0.0
-                                     (d8/apksigner jars + wrappers; aapt2/zipalign/aidl -> Termux),
-                                     platform-tools (adb -> Termux android-tools)
-    projects/                        User workspaces
+lib (nativeLibraryDir, from the APK)   Qt libs, libqtcreator, Qt Creator core libs
+files/
+  qtcreator/                           unpacked IDE tree: lib/qtcreator/plugins, share/qtcreator, libexec/qtcreator
+  usr/                                 Toolchain Set (bin, lib, lib/jvm/java-17-openjdk, share …)
+  opt/qt/6.12.0/android_arm64_v8a/    Qt for Android, own host tools
+  opt/ndk/27.3.13750724/               shim NDK
+  opt/sdk/                             android.jar, build-tools, platform-tools (adb)
+  home/                                $HOME: projects, .gradle, .android/debug.keystore
 ```
 
-## Components and milestones
+## Milestones
 
-1. **Qt for Android with on-device tools.** Cross-build Qt 6.12.0 from macOS with
-   `-DQT_FORCE_BUILD_TOOLS=ON`, so moc, rcc and the other tools are built for
-   android-arm64 as well as the libraries. Modules: qtbase, qtshadertools,
-   qtdeclarative, qtsvg, qttools, qt5compat, qtimageformats.
-   Script: `scripts/build-qt-android.sh`.
-2. **Qt Creator for Android.** Cross-build Qt Creator 20.0.2 against (1). Patches
-   live in `patches/qtcreator/`:
-   - Plugin discovery: plugins packaged as `libplugins_*.so` in nativeLibraryDir
-     (`extractNativeLibs=true`).
-   - Resource paths: `share/qtcreator` unpacked from APK assets on first run.
-   - `HostOsInfo` / process environment: present as Linux, with a Termux `PATH`,
-     `HOME`, `TMPDIR` and `LD_LIBRARY_PATH`.
-   - Android plugin: accept the shim NDK, a linux-aarch64 "host", and an on-device
-     adb (`localhost` wireless debugging) or a PackageInstaller fallback.
-   - Plugins that are disabled: anything needing QtWebEngine, plus the iOS, QNX,
-     MCU, Boot2Qt and Docker plugins.
-   - clangd: provided by Termux `clang` (includes clangd).
-3. **APK wrapper** (`android-ide/`). Manifest with sharedUserId, targetSdk 28 and
-   storage permissions; first-run bootstrap that checks Termux and runs
-   `termux/bootstrap.sh`.
-4. **Termux bootstrap** (`termux/bootstrap.sh`). `pkg install` the toolchain,
-   unpack the Qt SDK, build the shim NDK and SDK, write `gradle.properties` with
-   `android.aapt2FromMavenOverride`, and pre-register the kit in Qt Creator
-   (via sdktool).
-5. **Deploy and run on the same device.** `adb pair`/`adb connect localhost` via
-   Wireless debugging (Android 11+) gives full install, run and logcat. The
-   fallback is `ACTION_INSTALL_PACKAGE` (install only).
-6. **Debugging.** lldb (Termux) plus `lldb-server` pushed into the app.
+1. ✅ Qt 6.12 for Android with on-device tools (`scripts/build-qt-android.sh`).
+2. ✅ Qt Creator 20.0.2 cross-built for Android (`scripts/build-qtcreator-android.sh`).
+3. Toolchain Set (`scripts/build-toolchain-set.py`). Builds and relocates (90 packages).
+4. IDE APK: `io.qtide`, targetSdk 28. It carries the Qt Creator tree, the Toolchain Set, Qt,
+   the NDK and the SDK as assets; a first-run unpacker; environment setup for Qt Creator and
+   its terminal; a pre-registered Android kit.
+5. Build all samples on-device, install them and check each one runs (`docs/SAMPLES.md`).
+6. Debugging (lldb-server), the HTTPS CA bundle, the OpenSSL-enabled Qt rebuild.
 
 ## Known risks
 
-- Gradle/AGP running on-device: AGP downloads x86-64 aapt2 from Maven, so it must be
-  overridden. AGP version must accept JDK 17 (Termux `openjdk-17`/`openjdk-21`).
-- Memory: Gradle plus clangd plus compiling on 6–8 GB tablets. Use
-  `org.gradle.jvmargs=-Xmx1536m` and limit ninja `-j`.
-- Phantom process killer (Android 12+) can kill long builds. Users must disable it:
-  `settings put global settings_enable_monitor_phantom_procs false` (Android 14+
-  has a developer-options toggle).
-- `sharedUserId` is deprecated, but still works for existing and new installs as
-  of Android 16.
+- APK size: the Toolchain Set is about 1 GB unpacked. Assets are compressed, and the
+  first-run unpack takes time and space.
+- Memory: Gradle, clangd and compiling on 6–8 GB tablets. Use `-Xmx1536m` and limit `-j`.
+- Phantom process killer (Android 12+) can kill long builds: run builds from a foreground
+  service, and tell users about the developer-options toggle.
+- Multi-user and work profiles: `/data/data` only points at user 0, the same limitation
+  Termux has.

@@ -1,3 +1,19 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 3e38d41a..ab081db0 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1,5 +1,11 @@
+ cmake_minimum_required(VERSION 3.20)
+ 
++# qt-android-fullport: when cross-compiling for Android from a macOS host, CMake sets APPLE=1
++# until project() loads the toolchain, which makes the path setup below pick the .app layout.
++if (CMAKE_SYSTEM_NAME STREQUAL "Android")
++  unset(APPLE)
++endif()
++
+ option(BUILD_DESIGNSTUDIO "Build and install design studio plugins, examples and settings." OFF)
+ if (BUILD_DESIGNSTUDIO)
+     list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/dist/branding/qtdesignstudio")
 diff --git a/cmake/QtCreatorAPI.cmake b/cmake/QtCreatorAPI.cmake
 index a5eaa16b..918f4aed 100644
 --- a/cmake/QtCreatorAPI.cmake
@@ -37,7 +53,7 @@ index c9c1b327..65ba40cf 100644
      IDE_LIBRARY_BASENAME=\"${IDE_LIBRARY_BASE_PATH}\"
      IDE_APP_ID=\"${IDE_APP_ID}\"
 diff --git a/src/app/main.cpp b/src/app/main.cpp
-index 8b66cb09..7d2661e2 100644
+index 8b66cb09..07b845ea 100644
 --- a/src/app/main.cpp
 +++ b/src/app/main.cpp
 @@ -194,6 +194,16 @@ static void printThemes()
@@ -66,6 +82,16 @@ index 8b66cb09..7d2661e2 100644
      AppInfo info;
      info.author = Constants::IDE_AUTHOR;
      info.copyright = Constants::IDE_COPYRIGHT;
+@@ -878,7 +888,9 @@ int main(int argc, char **argv)
+     // Hold QCryptographicHash to pin OpenSSL provider during TLS init
+     {
+         const QCryptographicHash h(QCryptographicHash::Sha256);
++#if QT_CONFIG(ssl)
+         QSslConfiguration::defaultConfiguration();
++#endif
+     }
+ 
+     // Make sure we honor the system's proxy settings
 diff --git a/src/libs/3rdparty/libarchive/CMakeLists.txt b/src/libs/3rdparty/libarchive/CMakeLists.txt
 index df347d4f..0e1de8df 100644
 --- a/src/libs/3rdparty/libarchive/CMakeLists.txt
@@ -1616,6 +1642,85 @@ index 00000000..11492585
 +{
 +    return true;
 +}
+diff --git a/src/libs/utils/qtcassert.cpp b/src/libs/utils/qtcassert.cpp
+index c139eb39..7edff549 100644
+--- a/src/libs/utils/qtcassert.cpp
++++ b/src/libs/utils/qtcassert.cpp
+@@ -11,7 +11,15 @@
+ #if defined(Q_OS_UNIX)
+ #include <stdio.h>
+ #include <signal.h>
++#if defined(Q_OS_ANDROID)
++// qt-android-fullport: bionic only has <execinfo.h> from API 33; use the unwinder instead.
++#include <dlfcn.h>
++#include <unwind.h>
++#include <cstdlib>
++#include <cstring>
++#else
+ #include <execinfo.h>
++#endif
+ #elif defined(_MSC_VER)
+ #ifdef QTCREATOR_PCH_H
+ #define CALLBACK WINAPI
+@@ -22,6 +30,58 @@
+ #include <DbgHelp.h>
+ #endif
+ 
++#if defined(Q_OS_ANDROID)
++namespace {
++struct UnwindState { void **current; void **end; };
++_Unwind_Reason_Code unwindCallback(struct _Unwind_Context *context, void *arg)
++{
++    auto *state = static_cast<UnwindState *>(arg);
++    const uintptr_t pc = _Unwind_GetIP(context);
++    if (pc) {
++        if (state->current == state->end)
++            return _URC_END_OF_STACK;
++        *state->current++ = reinterpret_cast<void *>(pc);
++    }
++    return _URC_NO_REASON;
++}
++int backtrace(void **buffer, int size)
++{
++    UnwindState state{buffer, buffer + size};
++    _Unwind_Backtrace(unwindCallback, &state);
++    return int(state.current - buffer);
++}
++char **backtrace_symbols(void *const *buffer, int size)
++{
++    // Single allocation like glibc: pointer table followed by the strings; caller free()s it.
++    QList<QByteArray> lines;
++    qsizetype total = 0;
++    for (int i = 0; i < size; ++i) {
++        Dl_info info{};
++        QByteArray line;
++        if (dladdr(buffer[i], &info) && info.dli_fname) {
++            line = QByteArray(info.dli_fname) + '(' + (info.dli_sname ? info.dli_sname : "")
++                   + "+0x" + QByteArray::number(quintptr(buffer[i]) - quintptr(info.dli_saddr
++                                     ? info.dli_saddr : info.dli_fbase), 16) + ')';
++        } else {
++            line = "??";
++        }
++        total += line.size() + 1;
++        lines.append(line);
++    }
++    char **result = static_cast<char **>(malloc(size * sizeof(char *) + total));
++    if (!result)
++        return nullptr;
++    char *strings = reinterpret_cast<char *>(result + size);
++    for (int i = 0; i < size; ++i) {
++        result[i] = strings;
++        memcpy(strings, lines[i].constData(), lines[i].size() + 1);
++        strings += lines[i].size() + 1;
++    }
++    return result;
++}
++} // namespace
++#endif
++
+ namespace Utils {
+ 
+ void dumpBacktrace(int maxdepth)
 diff --git a/src/libs/utils/terminalinterface.cpp b/src/libs/utils/terminalinterface.cpp
 index 8b27ffe4..29f0133e 100644
 --- a/src/libs/utils/terminalinterface.cpp
@@ -1643,3 +1748,19 @@ index 8b27ffe4..29f0133e 100644
                                    .pathAppended((HostOsInfo::isWindowsHost()
                                                       ? QLatin1String("qtcreator_process_stub.exe")
                                                       : QLatin1String("qtcreator_process_stub")));
+diff --git a/src/plugins/coreplugin/icore.cpp b/src/plugins/coreplugin/icore.cpp
+index ad7b2eac..77184e43 100644
+--- a/src/plugins/coreplugin/icore.cpp
++++ b/src/plugins/coreplugin/icore.cpp
+@@ -1430,7 +1430,10 @@ void ICorePrivate::init()
+         using namespace std::chrono_literals;
+         m_trimTimer.setInterval(60s);
+         // glibc may not actually free memory in free().
+-#ifdef Q_OS_LINUX
++#if defined(Q_OS_ANDROID)
++        // qt-android-fullport: bionic has no malloc_trim(); M_PURGE releases free pages (API 28+).
++        connect(&m_trimTimer, &QTimer::timeout, this, [] { mallopt(M_PURGE, 0); });
++#elif defined(Q_OS_LINUX)
+         connect(&m_trimTimer, &QTimer::timeout, this, [] { malloc_trim(0); });
+ #endif
+     }

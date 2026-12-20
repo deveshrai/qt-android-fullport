@@ -9,23 +9,29 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the design.
 
 | # | Milestone | State |
 |---|---|---|
-| 1 | Qt 6.12.0 for Android with on-device tools | done (moc, rcc, qmlcachegen, androiddeployqt verified on emulator) |
-| 2 | Qt Creator 20.0.2 cross-built for Android | in progress |
-| 3 | IDE APK wrapper (sharedUserId=com.termux, targetSdk 28) | todo |
-| 4 | Termux bootstrap (toolchain, shim NDK and SDK) | drafted (`termux/bootstrap.sh`) |
-| 5 | Deploy and run on the same device (wireless adb) | todo |
-| 6 | On-device debugging (lldb) | todo |
+| 1 | Qt 6.12.0 for Android with on-device tools | ✅ moc, rcc, qmlcachegen, androiddeployqt verified on the emulator |
+| 2 | Qt Creator 20.0.2 cross-built for Android | ✅ builds (all selected plugins) |
+| — | [Spike 0001](docs/spike-0001-on-device-build.md): build a Qt app *on* Android | ✅ analogclock built, installed and run on-device |
+| 3 | Toolchain Set (pinned, relocated Termux packages) | ✅ builds and relocates (90 packages); on-device check pending |
+| 4 | Self-contained IDE APK (`io.qtide`) with integrated terminal | todo |
+| 5 | All samples build on-device and run | todo |
+| 6 | Debugging, HTTPS CA bundle, OpenSSL in Qt | todo |
+
+The design follows perox-tools: an integrated terminal and a bundled toolchain, with no
+Termux app needed. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Building (on macOS)
 
     scripts/fetch-sources.sh
-    scripts/build-qt-android.sh
+    scripts/build-qt-android.sh          # milestone 1
+    scripts/build-qtcreator-android.sh   # milestone 2
+    scripts/build-toolchain-set.py       # milestone 3
 
-## Device prerequisites
+## Testing
 
-- Termux **from GitHub releases** (signed with the test key; needed for sharedUserId)
-- Android 12/13: disable the phantom process killer
-  (`adb shell settings put global settings_enable_monitor_phantom_procs false`)
+`scripts/emulator.sh start|stop` boots the arm64 API 35 tablet AVD (QtIDE_Tablet35).
+`scripts/termux-run.sh` and `termux/bootstrap.sh` were used for spike 0001 only; the IDE
+itself does not need Termux.
 
 ## Known gaps / TODO
 
