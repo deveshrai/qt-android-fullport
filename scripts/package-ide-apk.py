@@ -301,6 +301,18 @@ def main():
     libdir = f"{ROOT}/dist/qtcreator/lib/qtcreator"
     extra = [f"{libdir}/plugins/{p}" for p in plugins]
     extra += [f"{libdir}/{n}" for n in sorted(os.listdir(libdir)) if n.endswith(".so")]
+    # androiddeployqt does not follow the Qt dependencies of extra libs; add them ourselves.
+    readelf = f"{MAC_NDK}/toolchains/llvm/prebuilt/darwin-x86_64/bin/llvm-readelf"
+    qtlib = f"{MAC_QT}/lib"
+    seen, todo = set(), list(extra)
+    while todo:
+        lib = todo.pop()
+        out = subprocess.run([readelf, "-d", lib], capture_output=True, text=True).stdout
+        for needed in re.findall(r"\(NEEDED\)\s+Shared library: \[([^\]]+)\]", out):
+            if needed.startswith("libQt6") and needed not in seen and os.path.exists(f"{qtlib}/{needed}"):
+                seen.add(needed)
+                todo.append(f"{qtlib}/{needed}")
+    extra += [f"{qtlib}/{n}" for n in sorted(seen)]
     s["android-extra-libs"] = ",".join(extra)
     s["android-package-source-directory"] = APKSRC
     s["android-package-name"] = "io.qtide"
@@ -316,10 +328,71 @@ def main():
         json.dump(s, f, indent=1)
 
     out = f"{ROOT}/build/ide-apk/android-build"
+    # androiddeployqt expects the application library in the output's libs/ (CMake puts it there).
+    os.makedirs(f"{out}/libs/arm64-v8a", exist_ok=True)
+    shutil.copy2(f"{ROOT}/build/qtc-android/src/app/libqtcreator_arm64-v8a.so",
+                 f"{out}/libs/arm64-v8a/libqtcreator_arm64-v8a.so")
     env = dict(os.environ, JAVA_HOME=JAVA_HOME)
-    log("androiddeployqt + gradle")
+    log("androiddeployqt")
     subprocess.run([f"{MAC_HOST_QT}/bin/androiddeployqt", "--input", settings, "--output", out,
                     "--release", "--gradle"], check=True, env=env)
+    # Qt's Java loader dlopens every bundled lib at startup; Qt Creator plugins must instead be
+    # loaded by its PluginManager (through the links in the unpacked tree), so drop them here.
+    # Also: every Qt module goes in qt_libs (loaded first, before Qt's Java side starts the app),
+    # and both lists are in dependency order.
+    libsxml = f"{out}/res/values/libs.xml"
+    with open(libsxml) as f:
+        x = f.read()
+    libdir_apk = f"{out}/libs/arm64-v8a"
+    deps = {}
+    for n in os.listdir(libdir_apk):
+        if n.endswith(".so"):
+            o = subprocess.run([readelf, "-d", f"{libdir_apk}/{n}"], capture_output=True, text=True).stdout
+            deps[n[3:-3]] = [d[3:-3] for d in re.findall(r"\(NEEDED\)\s+Shared library: \[([^\]]+)\]", o)]
+
+    def array(name):
+        m = re.search(rf'(<array name="{name}">)(.*?)(\s*</array>)', x, re.S)
+        return m, re.findall(r"<item>arm64-v8a;([^<]+)</item>", m.group(2))
+
+    def topo(names):
+        order, seen = [], set()
+        def visit(n):
+            if n in seen:
+                return
+            seen.add(n)
+            for d in deps.get(n, []):
+                if d in names:
+                    visit(d)
+            order.append(n)
+        for n in names:
+            visit(n)
+        return order
+
+    plugin_names = {p[3:-3] for p in plugins}
+    _, qt_libs = array("qt_libs")
+    _, bundled = array("bundled_libs")
+    qt_set = [n for n in dict.fromkeys(qt_libs + [b for b in bundled if b.startswith("Qt6")])
+              if n.startswith("Qt6") or n == "c++_shared"]
+    other = [n for n in dict.fromkeys(qt_libs + bundled)
+             if not (n.startswith("Qt6") or n == "c++_shared") and n not in plugin_names]
+    new_qt = ["c++_shared"] + [n for n in topo(qt_set) if n != "c++_shared"]
+    new_bundled = topo(other)
+    for name, items in (("qt_libs", new_qt), ("bundled_libs", new_bundled)):
+        m, _ = array(name)
+        body = "".join(f"\n        <item>arm64-v8a;{n}</item>" for n in items)
+        x = x[:m.start()] + m.group(1) + body + m.group(3) + x[m.end():]
+    with open(libsxml, "w") as f:
+        f.write(x)
+    # Java parts of the Qt modules androiddeployqt did not see (e.g. Qt6AndroidQuick.jar, whose
+    # natives QtQuick's JNI_OnLoad registers).
+    for n in new_qt:
+        dx = f"{MAC_QT}/lib/{n}-android-dependencies.xml"
+        if os.path.exists(dx):
+            for jar in re.findall(r'<jar bundling="1" file="([^"]+)"', open(dx).read()):
+                shutil.copy2(f"{MAC_QT}/{jar}", f"{out}/libs/{os.path.basename(jar)}")
+    log(f"libs.xml: {len(new_qt)} qt_libs, {len(new_bundled)} bundled_libs (plugins not preloaded)")
+    log("gradle assembleRelease (plugins not preloaded)")
+    subprocess.run(["./gradlew", "--no-daemon", "assembleRelease"], cwd=out, check=True, env=env)
     unsigned = f"{out}/build/outputs/apk/release/android-build-release-unsigned.apk"
 
     ks = f"{ROOT}/dist/keys/qtide.keystore"

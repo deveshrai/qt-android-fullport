@@ -13,7 +13,7 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the design.
 | 2 | Qt Creator 20.0.2 cross-built for Android | ✅ builds (all selected plugins) |
 | — | [Spike 0001](docs/spike-0001-on-device-build.md): build a Qt app *on* Android | ✅ analogclock built, installed and run on-device |
 | 3 | Toolchain Set (pinned, relocated Termux packages) | ✅ builds and relocates (90 packages); on-device check pending |
-| 4 | Self-contained IDE APK (`io.qtide`) with integrated terminal | todo |
+| 4 | Self-contained IDE APK (`io.qtide`) with integrated terminal | 🔧 launches on the emulator: first-run unpack, plugins, toolchain detection ([screenshot](docs/qtide-first-launch.png)) |
 | 5 | All samples build on-device and run | todo |
 | 6 | Debugging, HTTPS CA bundle, OpenSSL in Qt | todo |
 

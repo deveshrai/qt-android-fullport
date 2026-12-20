@@ -66,7 +66,7 @@ index c9c1b327..20bf8e72 100644
    CONDITION APPLE
    DEPENDS ${FWFoundation}
 diff --git a/src/app/main.cpp b/src/app/main.cpp
-index 8b66cb09..b4845fb3 100644
+index 8b66cb09..6f640e3e 100644
 --- a/src/app/main.cpp
 +++ b/src/app/main.cpp
 @@ -2,6 +2,9 @@
@@ -96,8 +96,14 @@ index 8b66cb09..b4845fb3 100644
      static QString dir;
  
      if (arg)
-@@ -566,6 +579,9 @@ FilePath userResourcePath(const QString &settingsPath, const QString &appId)
+@@ -564,8 +577,15 @@ FilePath userResourcePath(const QString &settingsPath, const QString &appId)
+     return urp;
+ }
  
++#ifdef Q_OS_ANDROID
++// Qt's Android loader dlsym()s main from the app library; Qt Creator builds with hidden visibility.
++Q_DECL_EXPORT
++#endif
  int main(int argc, char **argv)
  {
 +#ifdef Q_OS_ANDROID
@@ -106,7 +112,7 @@ index 8b66cb09..b4845fb3 100644
      Restarter restarter(argc, argv);
      Environment::systemEnvironment(); // cache system environment before we do any changes
  
-@@ -740,6 +756,10 @@ int main(int argc, char **argv)
+@@ -740,6 +760,10 @@ int main(int argc, char **argv)
      QCoreApplication::setApplicationVersion(QLatin1String(Core::Constants::IDE_VERSION_LONG));
      QCoreApplication::setOrganizationName(QLatin1String(Core::Constants::IDE_SETTINGSVARIANT_STR));
      QGuiApplication::setApplicationDisplayName(Core::Constants::IDE_DISPLAY_NAME);
@@ -117,7 +123,7 @@ index 8b66cb09..b4845fb3 100644
  
      const QScopeGuard cleanup([] { ProcessReaper::deleteAll(); });
  
-@@ -789,7 +809,7 @@ int main(int argc, char **argv)
+@@ -789,7 +813,7 @@ int main(int argc, char **argv)
      QThreadPool::globalInstance()->setMaxThreadCount(qMax(4, 2 * threadCount));
  
      using namespace Core;
@@ -126,7 +132,7 @@ index 8b66cb09..b4845fb3 100644
      AppInfo info;
      info.author = Constants::IDE_AUTHOR;
      info.copyright = Constants::IDE_COPYRIGHT;
-@@ -878,7 +898,9 @@ int main(int argc, char **argv)
+@@ -878,7 +902,9 @@ int main(int argc, char **argv)
      // Hold QCryptographicHash to pin OpenSSL provider during TLS init
      {
          const QCryptographicHash h(QCryptographicHash::Sha256);
@@ -1928,6 +1934,24 @@ index 00000000..11492585
 +{
 +    return true;
 +}
+diff --git a/src/libs/extensionsystem/pluginmanager.cpp b/src/libs/extensionsystem/pluginmanager.cpp
+index e7c73527..8d70b453 100644
+--- a/src/libs/extensionsystem/pluginmanager.cpp
++++ b/src/libs/extensionsystem/pluginmanager.cpp
+@@ -1812,7 +1812,13 @@ static const FilePaths pluginFiles(const FilePaths &pluginPaths)
+     FilePaths searchPaths = pluginPaths;
+     while (!searchPaths.isEmpty()) {
+         const FilePath dir = searchPaths.takeFirst().absoluteFilePath();
++#ifdef Q_OS_ANDROID
++        // qt-android-fullport: plugins live in the APK's native library dir; the plugin dir of
++        // the unpacked tree holds symlinks to them (see src/app/qtide_android.cpp).
++        const FilePaths files = dir.dirEntries(QDir::Files);
++#else
+         const FilePaths files = dir.dirEntries(QDir::Files | QDir::NoSymLinks);
++#endif
+         pluginFiles += Utils::filtered(files, [](const FilePath &path) {
+             return QLibrary::isLibrary(path.toFSPathString());
+         });
 diff --git a/src/libs/utils/qtcassert.cpp b/src/libs/utils/qtcassert.cpp
 index c139eb39..7edff549 100644
 --- a/src/libs/utils/qtcassert.cpp
@@ -2064,3 +2088,23 @@ index ad7b2eac..77184e43 100644
          connect(&m_trimTimer, &QTimer::timeout, this, [] { malloc_trim(0); });
  #endif
      }
+diff --git a/src/shared/qtsingleapplication/qtsingleapplication.cpp b/src/shared/qtsingleapplication/qtsingleapplication.cpp
+index c0640abd..249da8dd 100644
+--- a/src/shared/qtsingleapplication/qtsingleapplication.cpp
++++ b/src/shared/qtsingleapplication/qtsingleapplication.cpp
+@@ -45,6 +45,15 @@ QtSingleApplication::QtSingleApplication(const QString &appId, int &argc, char *
+ 
+     const QString appSessionId = QtLocalPeer::appSessionId(appId);
+ 
++#ifdef Q_OS_ANDROID
++    // qt-android-fullport: Android runs one instance per app, and its seccomp filter kills any
++    // process that calls SysV shmget (QSharedMemory). No instance list, no peer.
++    instances = nullptr;
++    actWin = 0;
++    block = false;
++    return;
++#endif
++
+     // This shared memory holds a zero-terminated array of active (or crashed) instances
+     instances = new QSharedMemory(appSessionId, this);
+     actWin = 0;
