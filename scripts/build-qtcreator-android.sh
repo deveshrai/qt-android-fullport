@@ -18,7 +18,7 @@ PLUGINS="Core;TextEditor;ProjectExplorer;CppEditor;CMakeProjectManager;QmakeProj
 PLUGINS+=";QtSupport;Android;Debugger;LanguageClient;ClangCodeModel;QmlJSEditor;QmlJSTools"
 PLUGINS+=";ResourceEditor;VcsBase;Git;DiffEditor;Terminal;Help;Welcome;ImageViewer;Todo"
 PLUGINS+=";GenericProjectManager;CompilationDatabaseProjectManager;Beautifier;Macros"
-PLUGINS+=";ExtensionManager;Lua;FakeVim;EmacsKeys;BinEditor;SerialTerminal;Gradle"
+PLUGINS+=";ExtensionManager;Lua;FakeVim;EmacsKeys;BinEditor;SerialTerminal;Gradle;CodePaster"
 
 # Apply our Qt Creator patches (idempotent).
 for p in "$ROOT"/patches/qtcreator/*.patch; do
@@ -36,7 +36,7 @@ done
   -DBUILD_EXECUTABLES="qtcreator;qtcreator_process_stub;sdktool" \
   -DWITH_DOCS=OFF -DBUILD_DEVELOPER_DOCS=OFF -DWITH_TESTS=OFF \
   -DBUILD_DESIGNSTUDIO=OFF -DBUILD_WITH_PCH=OFF \
-  -DQTC_USE_INTERNAL_TASKTREE=OFF
+  -DQTC_USE_INTERNAL_TASKTREE=OFF -DBUILD_EXECUTABLE_CMDBRIDGE=OFF
 cmake --build "$BLD" --parallel
 cmake --install "$BLD"
 echo "Qt Creator (android) installed to $OUT"
