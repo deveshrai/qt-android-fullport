@@ -144,10 +144,10 @@ index 8b66cb09..6f640e3e 100644
      // Make sure we honor the system's proxy settings
 diff --git a/src/app/qtide_android.cpp b/src/app/qtide_android.cpp
 new file mode 100644
-index 00000000..c8e4de1e
+index 00000000..27c63e6a
 --- /dev/null
 +++ b/src/app/qtide_android.cpp
-@@ -0,0 +1,368 @@
+@@ -0,0 +1,401 @@
 +// Copyright (C) 2026 qt-android-fullport contributors
 +// SPDX-License-Identifier: GPL-3.0-only WITH Qt-GPL-exception-1.0
 +
@@ -161,6 +161,7 @@ index 00000000..c8e4de1e
 +#include <QCoreApplication>
 +#include <QDialog>
 +#include <QInputMethod>
++#include <QKeyEvent>
 +#include <QMouseEvent>
 +#include <QPointer>
 +#include <QScreen>
@@ -194,6 +195,9 @@ index 00000000..c8e4de1e
 +    // Draw Qt Creator's own menu bar: on Android a native menu bar would end up in the
 +    // (absent) action bar overflow menu.
 +    QCoreApplication::setAttribute(Qt::AA_DontUseNativeMenuBar);
++    // Qt's own file/colour/font dialogs: Android's document picker can neither see the app's
++    // files (~/projects, the toolchain) nor return plain paths.
++    QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
 +    const QString usr = files("usr");
 +    const QString qt = files("opt/qt/6.12.0/android_arm64_v8a");
 +    auto set = [](const char *name, const QString &value) { qputenv(name, value.toUtf8()); };
@@ -362,6 +366,16 @@ index 00000000..c8e4de1e
 +
 +// Qt Widgets has no "long press = right click". Turn a press held still for 500 ms into a
 +// QContextMenuEvent for the widget under the finger, and swallow the matching release.
++// Qt Creator's main window (Core's MainWindow derives from Utils::AppMainWindow).
++static QWidget *mainWindow()
++{
++    for (QWidget *w : QApplication::topLevelWidgets()) {
++        if (w->inherits("Utils::AppMainWindow"))
++            return w;
++    }
++    return nullptr;
++}
++
 +class LongPressFilter final : public QObject
 +{
 +public:
@@ -399,6 +413,25 @@ index 00000000..c8e4de1e
 +                m_swallowRelease = false;
 +                return true;
 +            }
++            break;
++        case QEvent::KeyRelease:
++            // Android Back: close the top-most popup, dialog or extra window (the help viewer
++            // is a full-screen window with no other way back); never leave the IDE by accident.
++            if (static_cast<QKeyEvent *>(ev)->key() == Qt::Key_Back) {
++                if (QWidget *w = QApplication::activePopupWidget()) {
++                    w->close();
++                } else if (QWidget *w = QApplication::activeModalWidget()) {
++                    w->close();
++                } else if (QWidget *w = QApplication::activeWindow();
++                           w && w != mainWindow()) {
++                    w->close();
++                }
++                return true;
++            }
++            break;
++        case QEvent::KeyPress:
++            if (static_cast<QKeyEvent *>(ev)->key() == Qt::Key_Back)
++                return true;
 +            break;
 +        default:
 +            break;
@@ -2369,10 +2402,28 @@ index c761b588..697a5ccb 100644
          .setText(Android::Tr::tr("Install an APK File"))
          .addOnTriggered(installApkFile).addToContainer(ANDROID_TOOLS_MENU_ID);
 diff --git a/src/plugins/coreplugin/icore.cpp b/src/plugins/coreplugin/icore.cpp
-index ad7b2eac..77184e43 100644
+index ad7b2eac..2ea9cc10 100644
 --- a/src/plugins/coreplugin/icore.cpp
 +++ b/src/plugins/coreplugin/icore.cpp
-@@ -1430,7 +1430,10 @@ void ICorePrivate::init()
+@@ -1338,6 +1338,17 @@ void ICorePrivate::init()
+ 
+     m_mainwindow = new MainWindow;
+ 
++#ifdef Q_OS_ANDROID
++    // Android kills background apps without a clean exit: persist settings, kits, recent
++    // projects and the session whenever the IDE leaves the foreground.
++    QObject::connect(qApp, &QGuiApplication::applicationStateChanged, m_mainwindow,
++                     [](Qt::ApplicationState state) {
++                         if (state != Qt::ApplicationActive
++                             && !ExtensionSystem::PluginManager::isShuttingDown())
++                             ICore::saveSettings(ICore::ModeChanged);
++                     });
++#endif
++
+     m_progressManager = new ProgressManagerPrivate;
+     m_jsExpander = JsExpander::createGlobalJsExpander();
+     m_vcsManager = new VcsManager;
+@@ -1430,7 +1441,10 @@ void ICorePrivate::init()
          using namespace std::chrono_literals;
          m_trimTimer.setInterval(60s);
          // glibc may not actually free memory in free().

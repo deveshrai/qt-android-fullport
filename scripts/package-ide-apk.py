@@ -14,7 +14,7 @@ Each component is staged with its on-device paths fixed, packed as assets/qtide/
 libraries and plugins go into the APK's native library dir; assets/qtide/plugins.txt lists the
 plugins that src/app/qtide_android.cpp links into the unpacked tree.
 """
-import argparse, hashlib, json, lzma, os, re, shutil, stat, subprocess, sys, tarfile
+import argparse, hashlib, json, lzma, os, re, shutil, stat, subprocess, sys, tarfile, zipfile
 from concurrent.futures import ProcessPoolExecutor
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -218,6 +218,20 @@ def stage_sdk(dst):
     os.makedirs(f"{b}/renderscript", exist_ok=True)
     for j, main in (("d8", "com.android.tools.r8.D8"), ("apksigner", "com.android.apksigner.ApkSignerTool")):
         write(f"{b}/{j}", f'#!{DEV_USR}/bin/sh\nexec "{DEV_USR}/bin/java" -Xmx1g -cp "{DEV_SDK}/build-tools/{BT}/lib/{j}.jar" {main} "$@"\n', 0o755)
+    # sdkmanager (pure Java): Qt Creator lists installed SDK platforms/build-tools with it.
+    ct_src = f"{MAC_SDK}/cmdline-tools/latest"
+    ct = f"{s}/cmdline-tools/latest"
+    os.makedirs(f"{ct}/bin")
+    shutil.copy2(f"{ct_src}/source.properties", ct)
+    with zipfile.ZipFile(f"{ct_src}/lib/sdkmanager-classpath.jar") as z:
+        mf = z.read("META-INF/MANIFEST.MF").decode().replace("\r", "").replace("\n ", "")
+    jars = re.search(r"^Class-Path: (.*)$", mf, re.M).group(1).split()
+    for j in ["sdkmanager-classpath.jar"] + jars:
+        os.makedirs(os.path.dirname(f"{ct}/lib/{j}"), exist_ok=True)
+        shutil.copy2(f"{ct_src}/lib/{j}", f"{ct}/lib/{j}")
+    with open(f"{ct_src}/bin/sdkmanager") as f:
+        script = f.read()
+    write(f"{ct}/bin/sdkmanager", script.replace("#!/usr/bin/env sh", f"#!{DEV_USR}/bin/sh", 1), 0o755)
     link(f"{DEV_USR}/bin/adb", f"{s}/platform-tools/adb")
     write(f"{s}/platform-tools/source.properties", "Pkg.Revision=37.0.0\nPkg.Path=platform-tools\n")
 
@@ -252,6 +266,9 @@ InstallSettings={DEV_FILES}/qtcreator/share/qtcreator
 [Directories]
 Projects={DEV_FILES}/home/projects
 UseProjectsDirectory=true
+
+[ProjectExplorer]
+Settings\\AutoRestoreLastSession=true
 """)
     # Register the Qt version (the Android plugin then creates the kit).
     sdktool = f"{HOME}/Qt/Tools/sdktool/libexec/sdktool"
