@@ -6,6 +6,22 @@ toolchain (`scripts/samples.py`), then installed, launched and checked for crash
 Examples: 277. Build: OK 245, SKIP 32.
 Run: EXITED 11, RUNNING 237.
 
+RUNNING: the app was alive 8 s after launch with no crash or ANR (screenshots in
+`build/sample-shots`). EXITED: console examples that finish by themselves, with no crash.
+
+Skip reasons:
+
+- `not-for-android`: the example's CMake rejects Android, or it is Direct3D/Metal-only
+  (Qt adds those only on Windows/Apple), or it needs a desktop process model (D-Bus peers).
+- `needs:<Module>`: a module this Qt does not ship for Android (DBus, Designer).
+- `qt-feature:sctp`: SCTP is off in standard Qt builds too.
+- `no-app`: the CMake project only builds a plugin/QML module; the Java/Kotlin variants
+  of the Android examples are Android Studio projects.
+- `upstream:example-outdated`: fails the same way against the official Qt 6.12.0 SDK.
+
+The `qtquickview` and `qtabstract*model` CMake targets show an empty Qt activity: they
+are the QML halves of Android Studio examples that embed them through QtQuickView.
+
 | Example | Build | Time (s) | Run | Notes |
 |---|---|---|---|---|
 | `qtbase/examples/corelib/bindableproperties` | OK | 138 | RUNNING, RUNNING |  |
