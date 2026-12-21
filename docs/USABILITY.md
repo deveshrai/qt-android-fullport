@@ -50,7 +50,9 @@ Legend: ✅ verified (emulator; 📱 = also on a Galaxy Tab SM-X840, Android 17)
 - 🔧 Git: works from the terminal (init/status); Qt Creator's Git UI not yet checked
 - 🔧 Debugging: in progress. Fixed so far: the bundled Python (and so lldb's scripting) was
   broken by the prefix relocation; lldb-server is now found in the kit's NDK; the IDE keeps
-  running in the background (android.app.background_running) while the debuggee has the screen
+  running in the background (android.app.background_running) while the debuggee has the screen.
+  📱 Now: the app starts and waits, lldb-server starts on the tablet, but the C++ engine ends at
+  once and the QML debugger never connects. Next: read the lldb bridge log
 
 ## Look and feel
 - ✅ Menu bar drawn by Qt (Android has no action bar for it)
