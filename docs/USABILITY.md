@@ -36,7 +36,8 @@ Legend: ✅ verified (emulator; 📱 = also on a Galaxy Tab SM-X840, Android 17)
 - ✅ Build produces an APK; Compile Output and Issues panes work (~2 min for a Widgets app)
 - ✅ Deploy to the same tablet: Tools → Android → Connect This Device (Wireless Debugging).
   Pair once with the pairing code; afterwards the IDE reconnects to the last address at start.
-  Termux's adb has no mDNS, so the port shown under "IP address & Port" is typed in
+  Termux's adb has no mDNS: the dialog now finds adbd's port by scanning loopback ports.
+  ✅📱 reconnects automatically after the IDE restarts
 - ✅📱 Run: the app installs and launches on the tablet (docs/qtide-run-from-ide.png).
   Real tablet in DeX: Examples → Calqlatr → configure → build (1m36s) → pair/connect →
   Run; the app opens in its own window next to the IDE (docs/qtide-tablet-dex-run.png)
@@ -47,12 +48,20 @@ Legend: ✅ verified (emulator; 📱 = also on a Galaxy Tab SM-X840, Android 17)
 - ✅ Integrated terminal: bash in the project dir with the toolchain environment, colours,
   soft-keyboard input (git, cmake, ls --color checked). Font: Source Code Pro from next build
 - 🔧 Git: works from the terminal (init/status); Qt Creator's Git UI not yet checked
-- ⬜ Debugging: breakpoints, stepping and locals with lldb/lldb-server on the same device
+- 🔧 Debugging: in progress. Fixed so far: the bundled Python (and so lldb's scripting) was
+  broken by the prefix relocation; lldb-server is now found in the kit's NDK; the IDE keeps
+  running in the background (android.app.background_running) while the debuggee has the screen
 
 ## Look and feel
 - ✅ Menu bar drawn by Qt (Android has no action bar for it)
 - 🔧 Scaling: dialogs and editor text are large, the mode bar and pane labels small
-- ⬜ Rotation, split screen and resizing; dark theme
+- ✅📱 Samsung DeX: resizable/maximisable window, app runs in its own window beside the IDE;
+  switching DeX ↔ tablet mode keeps the IDE session
+- 🔧 Files open with a double tap (single tap only selects); with a Book Cover keyboard
+  attached Android hides the soft keyboard (expected), physical keys and Ctrl+Z work
+- ❌ Android 17 warns that the libraries are not 16 KB page-aligned (relink pending)
+- ✅ App icon (adaptive, with themed-icon layer)
+- ⬜ Rotation, split screen; dark theme follows Qt Creator's theme setting
 
 ## Fixed along the way
 - Crash: Android aborts ("deadlock protector") when the IDE repaints while Android waits on it

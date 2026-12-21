@@ -27,7 +27,8 @@
         android:name="org.qtproject.qt.android.bindings.QtApplication"
         android:hardwareAccelerated="true"
         android:label="QtIDE"
-        android:icon="-- %%INSERT_APP_ICON%% --"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher"
         android:extractNativeLibs="true"
         android:requestLegacyExternalStorage="true"
         android:largeHeap="true"
@@ -48,6 +49,9 @@
             <meta-data android:name="android.app.arguments" android:value="-- %%INSERT_APP_ARGUMENTS%% --" />
             <!-- Keep the Qt Android style off: Qt Creator uses its own Fusion-based theme. -->
             <meta-data android:name="android.app.extract_android_style" android:value="none" />
+            <!-- Keep Qt's event loop running in the background: builds, deploys and debug
+                 sessions continue while the app being run or debugged has the screen. -->
+            <meta-data android:name="android.app.background_running" android:value="true" />
         </activity>
         <provider
             android:name="androidx.core.content.FileProvider"

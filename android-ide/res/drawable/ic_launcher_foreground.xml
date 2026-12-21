@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- QtIDE icon: a tablet with a code tag on it (original artwork, no third-party marks). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <!-- tablet body -->
+    <path android:fillColor="#0F1820" android:strokeColor="#41CD52" android:strokeWidth="3.5"
+        android:pathData="M33,32h42a5,5 0,0 1,5 5v34a5,5 0,0 1,-5 5h-42a5,5 0,0 1,-5 -5v-34a5,5 0,0 1,5 -5z" />
+    <!-- < and > -->
+    <path android:strokeColor="#FFFFFF" android:strokeWidth="4" android:strokeLineCap="round"
+        android:strokeLineJoin="round" android:fillColor="#00000000"
+        android:pathData="M45,46L38,54L45,62M63,46L70,54L63,62" />
+    <!-- / -->
+    <path android:strokeColor="#41CD52" android:strokeWidth="4" android:strokeLineCap="round"
+        android:fillColor="#00000000" android:pathData="M57.5,44L50.5,64" />
+</vector>

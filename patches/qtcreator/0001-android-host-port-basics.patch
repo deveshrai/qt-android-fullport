@@ -2268,8 +2268,29 @@ index 11cfb717..fe0a1ace 100644
 +if (ANDROID AND TARGET Android)
 +  set_target_properties(Android PROPERTIES OUTPUT_NAME AndroidDevPlugin)
 +endif()
+diff --git a/src/plugins/android/androidrunnerworker.cpp b/src/plugins/android/androidrunnerworker.cpp
+index e228b075..5010c830 100644
+--- a/src/plugins/android/androidrunnerworker.cpp
++++ b/src/plugins/android/androidrunnerworker.cpp
+@@ -108,6 +108,16 @@ static FilePath debugServer(const BuildConfiguration *bc)
+     };
+     prebuilt.iterateDirectory(handleLldbServerCandidate,
+                               {{"lldb-server"}, dirFilter, QDirIterator::Subdirectories});
++    if (lldbServer.isEmpty()) {
++        // The kit's debugger may live outside the NDK (on an Android host the NDK's lldb is
++        // a link to the system one): look in the kit's NDK toolchain as well.
++        const FilePath ndkPrebuilt
++            = AndroidConfig::toolchainPath(QtSupport::QtKitAspect::qtVersion(bc->kit()));
++        if (!ndkPrebuilt.isEmpty() && ndkPrebuilt != prebuilt) {
++            ndkPrebuilt.iterateDirectory(handleLldbServerCandidate,
++                                         {{"lldb-server"}, dirFilter, QDirIterator::Subdirectories});
++        }
++    }
+     return lldbServer;
+ }
+ 
 diff --git a/src/plugins/android/androidtoolmenu.cpp b/src/plugins/android/androidtoolmenu.cpp
-index c761b588..2114a0e6 100644
+index c761b588..c1d50281 100644
 --- a/src/plugins/android/androidtoolmenu.cpp
 +++ b/src/plugins/android/androidtoolmenu.cpp
 @@ -2,6 +2,8 @@
@@ -2301,15 +2322,25 @@ index c761b588..2114a0e6 100644
  #include <QCoreApplication>
  #include <QDialogButtonBox>
  #include <QFileDialog>
-@@ -39,6 +47,7 @@
+@@ -39,6 +47,17 @@
  #include <QMessageBox>
  #include <QPushButton>
  #include <QScrollArea>
 +#include <QTimer>
++
++#ifdef Q_OS_ANDROID
++#include <arpa/inet.h>
++#include <netinet/in.h>
++#include <poll.h>
++#include <sys/socket.h>
++#include <unistd.h>
++#include <cerrno>
++#include <vector>
++#endif
  
  using namespace ProjectExplorer;
  using namespace QtTaskTree;
-@@ -348,6 +357,87 @@ static void installApkFile()
+@@ -348,6 +367,130 @@ static void installApkFile()
      GlobalTaskTree::start(recipe);
  }
  
@@ -2335,6 +2366,49 @@ index c761b588..2114a0e6 100644
 +            if (!port.isEmpty())
 +                return "127.0.0.1:" + port;
 +        }
++    }
++    // No mDNS (Termux's adb is built without it) and apps cannot read service.adb.tls.port:
++    // find adbd's TLS port by scanning the loopback ephemeral range, then let adb try each
++    // open port. Closed local ports refuse immediately, so the scan takes well under a second.
++    QList<int> open;
++    constexpr int first = 32768, last = 60999, batch = 512;
++    for (int base = first; base <= last; base += batch) {
++        std::vector<pollfd> fds;
++        std::vector<int> ports;
++        for (int p = base; p < base + batch && p <= last; ++p) {
++            const int fd = ::socket(AF_INET, SOCK_STREAM | SOCK_NONBLOCK, 0);
++            if (fd < 0)
++                break;
++            sockaddr_in sa{};
++            sa.sin_family = AF_INET;
++            sa.sin_port = htons(p);
++            sa.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
++            const int r = ::connect(fd, reinterpret_cast<sockaddr *>(&sa), sizeof sa);
++            if (r == 0) {
++                open << p;
++                ::close(fd);
++            } else if (errno == EINPROGRESS) {
++                fds.push_back({fd, POLLOUT, 0});
++                ports.push_back(p);
++            } else {
++                ::close(fd);
++            }
++        }
++        if (!fds.empty())
++            ::poll(fds.data(), fds.size(), 300);
++        for (size_t k = 0; k < fds.size(); ++k) {
++            int err = 0;
++            socklen_t len = sizeof err;
++            if ((fds[k].revents & POLLOUT)
++                && ::getsockopt(fds[k].fd, SOL_SOCKET, SO_ERROR, &err, &len) == 0 && err == 0)
++                open << ports[k];
++            ::close(fds[k].fd);
++        }
++    }
++    for (int p : std::as_const(open)) {
++        const QString addr = QString("127.0.0.1:%1").arg(p);
++        if (runAdb({"connect", addr}, 5).contains("connected to"))
++            return addr;
 +    }
 +    return {};
 +}
@@ -2397,7 +2471,7 @@ index c761b588..2114a0e6 100644
  void setupAndroidToolsMenu()
  {
      Core::MenuBuilder devMenu(ANDROID_TOOLS_MENU_ID);
-@@ -391,6 +481,22 @@ void setupAndroidToolsMenu()
+@@ -391,6 +534,22 @@ void setupAndroidToolsMenu()
          }
      };
  

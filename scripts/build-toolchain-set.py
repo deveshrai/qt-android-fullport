@@ -121,10 +121,20 @@ def rewrite_binary(buf, old, new):
         end = out.find(b"\0", i)
         end = len(out) if end == -1 else end
         s = bytes(out[start:end])
-        r = s.replace(old, new)
-        out[start:end] = r + b"\0" * (len(s) - len(r))
-        count += 1
-        i = out.find(old, start + len(r))
+        if all(32 <= c < 127 or c in (9, 10, 13) for c in s):
+            # A C string: shorten it in place and pad with NULs.
+            r = s.replace(old, new)
+            out[start:end] = r + b"\0" * (len(s) - len(r))
+            count += 1
+            i = out.find(old, start + len(r))
+        else:
+            # Not a C string (e.g. marshalled frozen Python modules in libpython, whose
+            # strings are length-prefixed): keep the length, padding the shorter prefix
+            # with extra '/' (".../files///usr/bin" is the same path).
+            same = new + b"/" * (len(old) - len(new))
+            out[i:i + len(old)] = same
+            count += 1
+            i = out.find(old, i + len(old))
     return bytes(out), count
 
 
