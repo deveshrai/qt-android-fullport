@@ -131,3 +131,6 @@ Legend: ✅ verified (emulator; 📱 = also on a Galaxy Tab SM-X840, Android 17)
   Quarry now treats an emulator serial without an AVD name as hardware (it was shown as an
   unusable emulator)
 - ✅📱 qmake Widgets project from the wizard: builds, deploys, runs
+- ✅📱 ExpenseTracker (samples/quarry/ExpenseTracker, a port of PeroxIDE's expense-tracker):
+  qmake + Qt Widgets + Qt SQL (SQLite) + Designer forms with promoted chart widgets; opened,
+  built, deployed and run from Quarry on the Fold (docs/quarry-expensetracker-dashboard.png)

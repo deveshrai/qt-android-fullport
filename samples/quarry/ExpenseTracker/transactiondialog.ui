@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>TransactionDialog</class>
+ <widget class="QDialog" name="TransactionDialog">
+  <property name="geometry">
+   <rect><x>0</x><y>0</y><width>460</width><height>420</height></rect>
+  </property>
+  <property name="windowTitle">
+   <string>Transaction</string>
+  </property>
+  <layout class="QVBoxLayout" name="dialogLayout">
+   <item>
+    <layout class="QFormLayout" name="form">
+     <item row="0" column="0"><widget class="QLabel" name="typeLabel"><property name="text"><string>Type</string></property></widget></item>
+     <item row="0" column="1">
+      <layout class="QHBoxLayout" name="typeRow">
+       <item><widget class="QRadioButton" name="expenseRadio"><property name="text"><string>Expense</string></property><property name="checked"><bool>true</bool></property></widget></item>
+       <item><widget class="QRadioButton" name="incomeRadio"><property name="text"><string>Income</string></property></widget></item>
+      </layout>
+     </item>
+     <item row="1" column="0"><widget class="QLabel" name="amountLabel"><property name="text"><string>Amount</string></property></widget></item>
+     <item row="1" column="1">
+      <layout class="QHBoxLayout" name="amountRow">
+       <item><widget class="QLineEdit" name="amountEdit"><property name="placeholderText"><string>0.00</string></property></widget></item>
+       <item><widget class="QComboBox" name="currencyCombo"/></item>
+      </layout>
+     </item>
+     <item row="2" column="0"><widget class="QLabel" name="dateLabel"><property name="text"><string>Date</string></property></widget></item>
+     <item row="2" column="1"><widget class="QDateEdit" name="dateEdit"><property name="calendarPopup"><bool>true</bool></property><property name="displayFormat"><string>yyyy-MM-dd</string></property></widget></item>
+     <item row="3" column="0"><widget class="QLabel" name="categoryLabel"><property name="text"><string>Category</string></property></widget></item>
+     <item row="3" column="1"><widget class="QComboBox" name="categoryCombo"/></item>
+     <item row="4" column="0"><widget class="QLabel" name="payeeLabel"><property name="text"><string>Payee</string></property></widget></item>
+     <item row="4" column="1"><widget class="QLineEdit" name="payeeEdit"/></item>
+     <item row="5" column="0"><widget class="QLabel" name="tagsLabel"><property name="text"><string>Tags</string></property></widget></item>
+     <item row="5" column="1"><widget class="QLineEdit" name="tagsEdit"><property name="placeholderText"><string>comma, separated</string></property></widget></item>
+     <item row="6" column="0"><widget class="QLabel" name="noteLabel"><property name="text"><string>Note</string></property></widget></item>
+     <item row="6" column="1"><widget class="QPlainTextEdit" name="noteEdit"><property name="maximumSize"><size><width>16777215</width><height>90</height></size></property></widget></item>
+    </layout>
+   </item>
+   <item><widget class="QLabel" name="errorLabel"><property name="styleSheet"><string notr="true">color: #dc2626;</string></property></widget></item>
+   <item>
+    <widget class="QDialogButtonBox" name="buttons">
+     <property name="standardButtons"><set>QDialogButtonBox::Cancel|QDialogButtonBox::Save</set></property>
+    </widget>
+   </item>
+  </layout>
+ </widget>
+ <resources/>
+ <connections>
+  <connection>
+   <sender>buttons</sender>
+   <signal>rejected()</signal>
+   <receiver>TransactionDialog</receiver>
+   <slot>reject()</slot>
+  </connection>
+ </connections>
+</ui>
