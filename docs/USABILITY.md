@@ -86,6 +86,13 @@ Legend: ✅ verified (emulator; 📱 = also on a Galaxy Tab SM-X840, Android 17)
 - ✅📱 Touchpad: two-finger swipe scrolls (Qt patch 0012; Android 14+ sends it as a two-finger
   touch drag, which Qt treated as a drag-select); wheel events also work
 - ✅ Text editor font defaults to 14 pt (was 9); a size set in Preferences is kept
+- ✅📱 Lists and trees: a finger drag scrolls without selecting the item it started on (the
+  press is held back until the finger lifts or rests 0.3 s, so taps and long-press still work)
+- ✅📱 No stray text-cursor handle left on screen after a dialog closes or a wizard page
+  changes (Qt patch 0013)
+- ✅📱 QML language server (qmlls) on by default: started per project with its build folder
+  and Qt's QML modules. The Qt Quick wizard's "QT_QML_GENERATE_QMLLS_INI" box is greyed out
+  by design for Qt 6.10+ (not needed)
 - ✅ No "Configure Android Options?" notice: Quarry sets up its SDK and kits itself
 - ✅📱 Samsung DeX: resizable/maximisable window, app runs in its own window beside the IDE;
   switching DeX ↔ tablet mode keeps the IDE session

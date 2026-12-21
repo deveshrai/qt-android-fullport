@@ -145,10 +145,10 @@ index 8b66cb09..6f640e3e 100644
      // Make sure we honor the system's proxy settings
 diff --git a/src/app/qtide_android.cpp b/src/app/qtide_android.cpp
 new file mode 100644
-index 00000000..f3e8ada7
+index 00000000..5c1ab2bc
 --- /dev/null
 +++ b/src/app/qtide_android.cpp
-@@ -0,0 +1,866 @@
+@@ -0,0 +1,910 @@
 +// Copyright (C) 2026 qt-android-fullport contributors
 +// SPDX-License-Identifier: GPL-3.0-only WITH Qt-GPL-exception-1.0
 +
@@ -191,6 +191,7 @@ index 00000000..f3e8ada7
 +#include <QTextStream>
 +
 +#include <unistd.h>
++#include <memory>
 +#include <android/log.h>
 +#define QTIDE_LOG(...) __android_log_print(ANDROID_LOG_INFO, "Quarry", __VA_ARGS__)
 +
@@ -641,6 +642,11 @@ index 00000000..f3e8ada7
 +    {
 +        m_fling.setInterval(16);
 +        connect(&m_fling, &QTimer::timeout, this, &TouchScrollFilter::flingStep);
++        // Lists and trees act on the press itself (select, switch page): hold it back until it
++        // is clearly not a scroll: the finger lifts, or rests long enough for a long press.
++        m_pressDelay.setSingleShot(true);
++        m_pressDelay.setInterval(300);
++        connect(&m_pressDelay, &QTimer::timeout, this, &TouchScrollFilter::deliverPendingPress);
 +    }
 +
 +    bool eventFilter(QObject *o, QEvent *e) override
@@ -682,6 +688,7 @@ index 00000000..f3e8ada7
 +            || me->pointingDevice()->type() != QInputDevice::DeviceType::TouchScreen)
 +            return false;
 +        const QPointF pos = me->globalPosition();
++        const bool delayPress = viewport->property("_q_quarryTouchScrollDelayPress").toBool();
 +        switch (e->type()) {
 +        case QEvent::MouseButtonPress:
 +            m_fling.stop();
@@ -690,10 +697,28 @@ index 00000000..f3e8ada7
 +            m_velocity = {};
 +            m_clock.start();
 +            m_scrolling = false;
++            if (delayPress) {
++                m_pending.reset(static_cast<QMouseEvent *>(me->clone()));
++                m_pendingViewport = viewport;
++                m_pressDelay.start();
++                return true;
++            }
 +            return false;
 +        case QEvent::MouseMove: {
 +            if (!(me->buttons() & Qt::LeftButton) || m_area != area)
 +                return false;
++            if (delayPress && !m_scrolling) {
++                if (!m_pending)
++                    return false; // the press went through: a normal drag
++                if ((pos - m_start).manhattanLength() < 12)
++                    return true;
++                m_pressDelay.stop();
++                m_pending.reset(); // a scroll: the item is never pressed
++                m_scrolling = true;
++                m_last = pos;
++                m_clock.restart();
++                return true;
++            }
 +            if (!m_scrolling) {
 +                if ((pos - m_start).manhattanLength() < 12)
 +                    return true; // no stray text selection while deciding
@@ -717,6 +742,11 @@ index 00000000..f3e8ada7
 +            return true;
 +        }
 +        case QEvent::MouseButtonRelease:
++            if (m_pending) { // a tap: press, then let the release through
++                m_pressDelay.stop();
++                deliverPendingPress();
++                return false;
++            }
 +            if (!m_scrolling || m_area != area)
 +                return false;
 +            m_scrolling = false;
@@ -747,6 +777,7 @@ index 00000000..f3e8ada7
 +        if (!text && !(view && !view->dragEnabled()))
 +            return;
 +        area->viewport()->setProperty("_q_quarryTouchScrollViewport", true);
++        area->viewport()->setProperty("_q_quarryTouchScrollDelayPress", view != nullptr);
 +        if (view)
 +            view->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
 +    }
@@ -778,6 +809,19 @@ index 00000000..f3e8ada7
 +        m_velocity *= 0.94;
 +    }
 +
++    void deliverPendingPress()
++    {
++        std::unique_ptr<QMouseEvent> press = std::move(m_pending);
++        if (press && m_pendingViewport) {
++            m_sending = true;
++            QCoreApplication::sendEvent(m_pendingViewport, press.get());
++            m_sending = false;
++        }
++    }
++
++    std::unique_ptr<QMouseEvent> m_pending;
++    QPointer<QWidget> m_pendingViewport;
++    QTimer m_pressDelay;
 +    QPointer<QAbstractScrollArea> m_area;
 +    QPointF m_start, m_last, m_velocity;
 +    QElapsedTimer m_clock;
@@ -3141,6 +3185,45 @@ index 37fdbff1..30c2731b 100644
      }
  
      QString buildKey() const;
+diff --git a/src/plugins/qmljseditor/qmllsclientsettings.cpp b/src/plugins/qmljseditor/qmllsclientsettings.cpp
+index f478c86f..95b0d172 100644
+--- a/src/plugins/qmljseditor/qmllsclientsettings.cpp
++++ b/src/plugins/qmljseditor/qmllsclientsettings.cpp
+@@ -160,7 +160,11 @@ QmllsClientSettings::QmllsClientSettings()
+ 
+     settingsTypeId.setValue(Constants::QMLLS_CLIENT_SETTINGS_ID);
+     startBehavior.setValue(RequiresProject);
++#ifdef Q_OS_ANDROID
++    enabled.setValue(true); // qt-android-fullport: Quarry ships a working qmlls
++#else
+     enabled.setValue(false); // disabled by default
++#endif
+     initializationOptions.setValue("{\"qtCreatorHighlighting\": true}");
+ 
+     auto latestQmllsDisplay = []() {
+@@ -532,6 +536,22 @@ void setupQmllsClient()
+         portFromOldSettings(clientSettings);
+         LanguageClientManager::registerClientSettings(clientSettings);
+     }
++#ifdef Q_OS_ANDROID
++    // qt-android-fullport: turn qmlls on once for installs that saved it as off before Quarry
++    // enabled it by default; later choices on the Language Client page are kept.
++    QtcSettings &s = Utils::userSettings();
++    const Key migrated("QtIde/QmllsEnabledByDefault");
++    if (!s.value(migrated).toBool()) {
++        for (BaseSettings *settings : LanguageClientManager::currentSettings()) {
++            if (settings->settingsTypeId() == Constants::QMLLS_CLIENT_SETTINGS_ID
++                && !settings->enabled()) {
++                settings->enabled.setValue(true);
++                LanguageClientManager::applySettings(settings);
++            }
++        }
++        s.setValue(migrated, true);
++    }
++#endif
+ }
+ 
+ static QString githubQmllsMetadataUrl()
 diff --git a/src/plugins/qtsupport/gettingstartedwelcomepage.cpp b/src/plugins/qtsupport/gettingstartedwelcomepage.cpp
 index 08d2d573..35a7f5b7 100644
 --- a/src/plugins/qtsupport/gettingstartedwelcomepage.cpp

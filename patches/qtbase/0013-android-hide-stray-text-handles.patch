@@ -1,0 +1,58 @@
+--- a/qtbase/src/plugins/platforms/android/qandroidinputcontext.cpp
++++ b/qtbase/src/plugins/platforms/android/qandroidinputcontext.cpp
+@@ -625,12 +625,22 @@
+         return;
+     }
+     static bool noHandles = qEnvironmentVariableIntValue("QT_QPA_NO_TEXT_HANDLES");
+-    if (noHandles || !m_focusObject)
+-        return;
++    if (noHandles)
++        return;
++    // qt-android-fullport: with no focused field or window left (its dialog closed, the page
++    // changed) the handles must still go, or a stray cursor handle stays on screen.
++    if (!m_focusObject) {
++        m_handleMode = Hidden;
++        QtAndroidInput::updateHandles(Hidden);
++        return;
++    }
+ 
+     QPlatformWindow *qPlatformWindow = focusWindowHandle();
+-    if (!qPlatformWindow)
+-        return;
++    if (!qPlatformWindow) {
++        m_handleMode = Hidden;
++        QtAndroidInput::updateHandles(Hidden);
++        return;
++    }
+ 
+     if (isImhNoTextHandlesSet()) {
+         QtAndroidInput::updateHandles(Hidden);
+@@ -1066,6 +1076,11 @@
+         focusObjectStopComposing();
+         m_focusObject = object;
+         reset();
++        // qt-android-fullport: the previous field's cursor/selection handles don't belong to
++        // the new one.
++        m_handleMode = Hidden;
++        m_hideCursorHandleTimer.stop();
++        QtAndroidInput::updateHandles(Hidden);
+ #if QT_CONFIG(accessibility)
+         // (Re)capture the text baseline for the new focus object (when
+         // accessibility is active; otherwise just invalidate and let the lazy
+--- a/qtbase/src/android/jar/src/org/qtproject/qt/android/QtInputDelegate.java
++++ b/qtbase/src/android/jar/src/org/qtproject/qt/android/QtInputDelegate.java
+@@ -426,6 +426,14 @@
+     void setFocusedView(QtEditText currentEditText)
+     {
+         setKeyboardTransitionInProgress(false);
++        // qt-android-fullport: each window has its own QtEditText and text handles; when focus
++        // moves to another window (a dialog closes, a wizard opens) the old window's handles
++        // would stay on screen, since later updates only reach the current one.
++        final QtEditText previous = m_currentEditText;
++        if (previous != null && previous != currentEditText) {
++            QtNative.runAction(() -> previous.updateHandles(QtEditText.CursorHandleNotShown,
++                                                            0, 0, 0, 0, 0, 0, 0, false));
++        }
+         m_currentEditText = currentEditText;
+     }
+ 
