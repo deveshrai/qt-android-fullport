@@ -134,3 +134,5 @@ Legend: ✅ verified (emulator; 📱 = also on a Galaxy Tab SM-X840, Android 17)
 - ✅📱 ExpenseTracker (samples/quarry/ExpenseTracker, a port of PeroxIDE's expense-tracker):
   qmake + Qt Widgets + Qt SQL (SQLite) + Designer forms with promoted chart widgets; opened,
   built, deployed and run from Quarry on the Fold (docs/quarry-expensetracker-dashboard.png)
+- ✅📱 Quarry's samples (samples/quarry: GraphingCalculator, WordCounter, ExpenseTracker) are
+  bundled and copied to ~/projects on first start, once each; existing folders are left alone

@@ -145,10 +145,10 @@ index 8b66cb09..6f640e3e 100644
      // Make sure we honor the system's proxy settings
 diff --git a/src/app/qtide_android.cpp b/src/app/qtide_android.cpp
 new file mode 100644
-index 00000000..5c1ab2bc
+index 00000000..ebcb0372
 --- /dev/null
 +++ b/src/app/qtide_android.cpp
-@@ -0,0 +1,910 @@
+@@ -0,0 +1,952 @@
 +// Copyright (C) 2026 qt-android-fullport contributors
 +// SPDX-License-Identifier: GPL-3.0-only WITH Qt-GPL-exception-1.0
 +
@@ -978,6 +978,47 @@ index 00000000..5c1ab2bc
 +                     [] { QTimer::singleShot(150, qApp, &keepDialogAboveKeyboard); });
 +}
 +
++// Quarry's samples (opt/quarry-samples) are copied to ~/projects once each, as writable
++// projects; one that's already there, or that was offered before and deleted, is left alone.
++static void offerSamples()
++{
++    const QDir samples(files("opt/quarry-samples"));
++    if (!samples.exists())
++        return;
++    QFile list(files(".qtide/samples.offered"));
++    QStringList offered;
++    if (list.open(QIODevice::ReadOnly | QIODevice::Text))
++        offered = QString::fromUtf8(list.readAll()).split('\n', Qt::SkipEmptyParts);
++    list.close();
++    bool changed = false;
++    for (const QString &name : samples.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
++        if (offered.contains(name))
++            continue;
++        offered.append(name);
++        changed = true;
++        const QString target = files("home/projects/" + name);
++        if (QFileInfo::exists(target))
++            continue;
++        const QString source = samples.filePath(name);
++        QDirIterator it(source, QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden,
++                        QDirIterator::Subdirectories);
++        QDir().mkpath(target);
++        while (it.hasNext()) {
++            const QFileInfo fi = it.nextFileInfo();
++            const QString to = target + fi.filePath().mid(source.size());
++            if (fi.isDir()) {
++                QDir().mkpath(to);
++            } else {
++                QFile::copy(fi.filePath(), to);
++                QFile::setPermissions(to, QFile::ReadOwner | QFile::WriteOwner | QFile::ReadUser
++                                              | QFile::WriteUser);
++            }
++        }
++    }
++    if (changed && list.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text))
++        list.write(offered.join('\n').toUtf8() + '\n');
++}
++
 +bool ensureInstalled()
 +{
 +    const QString appData = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
@@ -1013,6 +1054,7 @@ index 00000000..5c1ab2bc
 +
 +    for (const char *dir : {"home", "home/projects", "usr/tmp"})
 +        QDir().mkpath(files(QString::fromLatin1(dir)));
++    offerSamples();
 +    // Read-only examples, once per docs version (also for installs from before this rule).
 +    for (const Component &c : bundledComponents()) {
 +        if (c.name != "docs")

@@ -314,6 +314,12 @@ def example_supported(proj_dir):
     return True
 
 
+def stage_samples(dst):
+    # Quarry's own samples (ports of PeroxIDE's), copied to ~/projects on first start.
+    shutil.copytree(f"{ROOT}/samples/quarry", f"{dst}/opt/quarry-samples",
+                    ignore=shutil.ignore_patterns("build", "*.user", ".qtcreator", ".DS_Store"))
+
+
 def stage_docs(dst):
     d = f"{dst}/opt/qt-docs"
     os.makedirs(f"{d}/doc"); os.makedirs(f"{d}/examples")
@@ -354,6 +360,7 @@ COMPONENTS = [  # name, root (relative to files/), stage function
     ("sdk", "opt/sdk", stage_sdk),
     ("qtcreator", "qtcreator", stage_qtcreator),
     ("docs", "opt/qt-docs", stage_docs),
+    ("samples", "opt/quarry-samples", stage_samples),
 ]
 
 
