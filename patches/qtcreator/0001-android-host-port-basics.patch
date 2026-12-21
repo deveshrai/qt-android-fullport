@@ -144,10 +144,10 @@ index 8b66cb09..6f640e3e 100644
      // Make sure we honor the system's proxy settings
 diff --git a/src/app/qtide_android.cpp b/src/app/qtide_android.cpp
 new file mode 100644
-index 00000000..27c63e6a
+index 00000000..d1750a71
 --- /dev/null
 +++ b/src/app/qtide_android.cpp
-@@ -0,0 +1,401 @@
+@@ -0,0 +1,454 @@
 +// Copyright (C) 2026 qt-android-fullport contributors
 +// SPDX-License-Identifier: GPL-3.0-only WITH Qt-GPL-exception-1.0
 +
@@ -167,6 +167,7 @@ index 00000000..27c63e6a
 +#include <QScreen>
 +#include <QTimer>
 +#include <QDir>
++#include <QDirIterator>
 +#include <QEventLoop>
 +#include <QFile>
 +#include <QFileInfo>
@@ -258,6 +259,45 @@ index 00000000..27c63e6a
 +    return f.open(QIODevice::ReadOnly) ? QString::fromUtf8(f.readAll()).trimmed() : QString();
 +}
 +
++// Bundled examples are kept read-only, so Qt Creator offers to copy one into ~/projects before
++// opening it (instead of building inside the docs component, which an update replaces).
++static void setTreeWritable(const QString &root, bool writable)
++{
++    const auto apply = [writable](const QString &path, bool dir) {
++        QFile::Permissions p = QFile::ReadOwner | QFile::ReadUser | QFile::ReadGroup | QFile::ReadOther;
++        if (dir)
++            p |= QFile::ExeOwner | QFile::ExeUser | QFile::ExeGroup | QFile::ExeOther;
++        if (writable)
++            p |= QFile::WriteOwner | QFile::WriteUser;
++        QFile::setPermissions(path, p);
++    };
++    if (!QFileInfo(root).isDir())
++        return;
++    if (writable)
++        apply(root, true); // open the top first so the walk can descend and fix children
++    QDirIterator it(root, QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden | QDir::System,
++                    QDirIterator::Subdirectories);
++    QStringList dirs;
++    while (it.hasNext()) {
++        const QFileInfo fi = it.nextFileInfo();
++        if (fi.isSymLink())
++            continue;
++        if (fi.isDir()) {
++            if (writable)
++                apply(fi.filePath(), true);
++            else
++                dirs << fi.filePath();
++        } else {
++            apply(fi.filePath(), false);
++        }
++    }
++    // Directories last (deepest first) when making read-only, or the walk could not finish.
++    for (auto i = dirs.crbegin(); i != dirs.crend(); ++i)
++        apply(*i, true);
++    if (!writable)
++        apply(root, true);
++}
++
 +static bool unpack(const Component &c, QProgressDialog &dialog, QString *error)
 +{
 +    dialog.setLabelText(QCoreApplication::translate("QtIde", "Installing %1…").arg(c.name));
@@ -272,6 +312,7 @@ index 00000000..27c63e6a
 +        return false;
 +    }
 +
++    setTreeWritable(files(c.root), true);
 +    QDir(files(c.root)).removeRecursively();
 +    QFile::remove(files(".qtide/" + c.name + ".version"));
 +
@@ -542,6 +583,18 @@ index 00000000..27c63e6a
 +
 +    for (const char *dir : {"home", "home/projects", "usr/tmp"})
 +        QDir().mkpath(files(QString::fromLatin1(dir)));
++    // Read-only examples, once per docs version (also for installs from before this rule).
++    for (const Component &c : bundledComponents()) {
++        if (c.name != "docs")
++            continue;
++        QFile stamp(files(".qtide/docs.readonly"));
++        if (stamp.open(QIODevice::ReadOnly) && stamp.readAll().trimmed() == c.version.toUtf8())
++            break;
++        stamp.close();
++        setTreeWritable(files(c.root + "/examples"), false);
++        if (stamp.open(QIODevice::WriteOnly | QIODevice::Truncate))
++            stamp.write(c.version.toUtf8());
++    }
 +    linkPlugins();
 +    writeGradleDefaults();
 +    setupTouchSupport();
@@ -2550,6 +2603,39 @@ index cb1b6e25..8bbe89f7 100644
      const std::optional<quint64> totalRam = Utils::HostOsInfo::totalMemoryInstalledInBytes();
      return !totalRam || *totalRam >= minRam;
  }
+diff --git a/src/plugins/projectexplorer/kitmanager.cpp b/src/plugins/projectexplorer/kitmanager.cpp
+index 7a0cdfb2..610999c4 100644
+--- a/src/plugins/projectexplorer/kitmanager.cpp
++++ b/src/plugins/projectexplorer/kitmanager.cpp
+@@ -242,6 +242,18 @@ void KitManager::restoreKits()
+         }
+     }
+ 
++#ifdef Q_OS_ANDROID
++    // On an Android host a "Desktop" kit would build programs for the IDE's own sandbox, not
++    // apps: only the Android plugin's kits are useful. Drop auto-detected desktop kits.
++    for (auto it = resultList.begin(); it != resultList.end();) {
++        if ((*it)->detectionSource().isAutoDetected()
++            && RunDeviceTypeKitAspect::deviceTypeId(it->get()) == Constants::DESKTOP_DEVICE_TYPE)
++            it = resultList.erase(it);
++        else
++            ++it;
++    }
++#endif
++
+     const Abis abisOfBinary = d->m_binaryForKit.isEmpty()
+             ? Abis() : Abi::abisOfBinary(d->m_binaryForKit);
+     const bool haveKitForBinary = abisOfBinary.isEmpty()
+@@ -254,7 +266,9 @@ void KitManager::restoreKits()
+     if (resultList.empty() || !haveKitForBinary) {
+         // No kits exist yet, so let's try to autoconfigure some from the toolchains we know.
+         decltype(resultList) tempList;
++#ifndef Q_OS_ANDROID
+         createKitsFromToolchains({}, tempList);
++#endif
+ 
+         // Now make the "best" temporary kits permanent. The logic is as follows:
+         //     - If the user has requested a kit for a given binary and one or more kits
 diff --git a/src/plugins/projectexplorer/runcontrol.h b/src/plugins/projectexplorer/runcontrol.h
 index 37fdbff1..30c2731b 100644
 --- a/src/plugins/projectexplorer/runcontrol.h
