@@ -1,0 +1,11 @@
+--- a/qtdeclarative/tools/CMakeLists.txt
++++ b/qtdeclarative/tools/CMakeLists.txt
+@@ -75,3 +75,8 @@
+         add_subdirectory(svgtoqml)
+     endif()
+ endif() # NOT (ANDROID OR WASM OR IOS OR rtems OR OHOS)
++
++# qt-android-fullport: svgtoqml (Qt6QuickTools) runs on the device acting as a dev host.
++if(ANDROID AND QT_FORCE_BUILD_TOOLS AND TARGET Qt::Quick AND QT_FEATURE_quick_vectorimage)
++    add_subdirectory(svgtoqml)
++endif()

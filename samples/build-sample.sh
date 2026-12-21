@@ -30,7 +30,7 @@ if [ $? -ne 0 ]; then
   # A missing Qt module is a "not shipped" skip, not a failure of the toolchain.
   missing=$(grep -oE 'Failed to find required Qt component "[A-Za-z0-9]+"|Could not find a package configuration file provided by "Qt6[A-Za-z0-9]+"' "$LOG" | head -1 | grep -oE '"[^"]+"' | tr -d '"')
   [ -n "$missing" ] && result SKIP "needs:$missing"
-  grep -qiE 'requires? (a )?(desktop|DBus|X11|Wayland)|not supported on Android|cannot be built on Android|NOT ANDROID' "$LOG" && result SKIP "not-for-android"
+  grep -qiE 'requires? (a )?(desktop|DBus|X11|Wayland)|not supported on Android|cannot be built on Android|NOT ANDROID|Platform is not supported' "$LOG" && result SKIP "not-for-android"
   result CONFIGURE_FAIL "$LOG"
 fi
 
@@ -38,6 +38,8 @@ echo "== build" >> "$LOG"
 if ! cmake --build "$B" -j"${JOBS:-4}" >> "$LOG" 2>&1; then
   # Optional Qt features that standard Qt builds leave off are skips, not toolchain failures.
   grep -q "'QSctpSocket' file not found" "$LOG" && result SKIP "qt-feature:sctp"
+  # Direct3D / Metal examples (Qt adds them only for WIN32 / APPLE).
+  grep -qE "'(d3d11|d3d12|Metal/Metal)\.h' file not found|'QtCore/qt_windows.h' file not found" "$LOG" && result SKIP "not-for-android"
   # Examples that fail the same way against the official Qt 6.12.0 SDK on desktop.
   grep -q "no matching constructor for initialization of 'QQmlSA::FixSuggestion'" "$LOG" && result SKIP "upstream:example-outdated"
   result BUILD_FAIL "$LOG"
