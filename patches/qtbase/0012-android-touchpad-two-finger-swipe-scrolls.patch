@@ -1,0 +1,44 @@
+--- a/qtbase/src/android/jar/src/org/qtproject/qt/android/QtInputDelegate.java
++++ b/qtbase/src/android/jar/src/org/qtproject/qt/android/QtInputDelegate.java
+@@ -651,8 +651,41 @@
+         return 2;
+     }
+ 
++    // A two-finger swipe on a touchpad reaches apps (Android 14+) as a drag of two fake fingers.
++    // Treated as touch it becomes a mouse drag (text selection in an editor): turn it into
++    // wheel scrolling at the pointer instead. The content follows the fingers, as in a
++    // scroll view, and 120 px of finger travel make one wheel step.
++    private static float m_swipeStartX, m_swipeStartY, m_swipeLastX, m_swipeLastY;
++
++    private static boolean sendTouchpadSwipe(MotionEvent event, int id)
++    {
++        if (Build.VERSION.SDK_INT < 34
++                || event.getClassification() != MotionEvent.CLASSIFICATION_TWO_FINGER_SWIPE)
++            return false;
++        switch (event.getActionMasked()) {
++            case MotionEvent.ACTION_DOWN:
++                m_swipeStartX = m_swipeLastX = event.getX(0);
++                m_swipeStartY = m_swipeLastY = event.getY(0);
++                break;
++            case MotionEvent.ACTION_MOVE: {
++                final float dx = event.getX(0) - m_swipeLastX;
++                final float dy = event.getY(0) - m_swipeLastY;
++                m_swipeLastX = event.getX(0);
++                m_swipeLastY = event.getY(0);
++                if (dx != 0 || dy != 0)
++                    mouseWheel(id, (int) m_swipeStartX, (int) m_swipeStartY, dx / 120f, dy / 120f);
++                break;
++            }
++            default:
++                break;
++        }
++        return true;
++    }
++
+     static void sendTouchEvent(MotionEvent event, int id)
+     {
++        if (sendTouchpadSwipe(event, id))
++            return;
+         int pointerType = 0;
+ 
+         if (m_tabletEventSupported == null)

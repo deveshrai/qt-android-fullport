@@ -75,7 +75,18 @@ Legend: ✅ verified (emulator; 📱 = also on a Galaxy Tab SM-X840, Android 17)
   gets ~900 logical px; big screens keep 1. Override: a number in `files/.qtide/scale_factor`
 - ✅📱 Combo boxes open on a tap (Qt patch 0011: showing the popup blocked longer than Qt's
   400 ms guard, so the tap's own release closed it again)
-- 🔧 The soft keyboard can cover a dialog's buttons on a small screen (Enter = Next/OK)
+- ✅📱 Dialogs have a title bar (title, ✕ = Cancel/Escape) and can be dragged by it with a
+  finger, mouse or touchpad; Android draws no window frames
+- ✅📱 Soft keyboard: opens only after a tap (no longer by itself when a field gets focus, e.g.
+  the editor restored at start-up or the Locator); a dialog too tall for the space above it
+  slides up so the field being typed in and its buttons stay visible
+- ✅📱 Finger drag scrolls the code editor, output panes and lists (with momentum) instead of
+  selecting text; a tap still places the cursor, double tap selects a word. Mouse and touchpad
+  drags still select
+- ✅📱 Touchpad: two-finger swipe scrolls (Qt patch 0012; Android 14+ sends it as a two-finger
+  touch drag, which Qt treated as a drag-select); wheel events also work
+- ✅ Text editor font defaults to 14 pt (was 9); a size set in Preferences is kept
+- ✅ No "Configure Android Options?" notice: Quarry sets up its SDK and kits itself
 - ✅📱 Samsung DeX: resizable/maximisable window, app runs in its own window beside the IDE;
   switching DeX ↔ tablet mode keeps the IDE session
 - 🔧 Files open with a double tap (single tap only selects); with a Book Cover keyboard

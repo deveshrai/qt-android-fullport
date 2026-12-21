@@ -80,8 +80,8 @@ arm64 tablet emulator that's used for testing. The design is described in
 - Android 15+ shows an "app compatibility / 16 KB" notice for this debuggable build.
   The libraries are 16 KB-aligned but stored compressed. Tap *Don't show again*.
 - In the project tree, files open with a double tap.
-- On small screens the soft keyboard can cover a dialog's buttons; press Enter for the default
-  button. The IDE's scale can be set with a number (e.g. `0.8`) in `files/.qtide/scale_factor`.
+- The IDE's scale on small screens can be set with a number (e.g. `0.8`) in
+  `files/.qtide/scale_factor`.
 - When an app quits, Application Output can show a `RefBase` warning with a backtrace. It isn't
   a crash: Qt calls `exit()` after `main()` returns and an Android system library logs while it
   is torn down; the app exits normally (code 0).

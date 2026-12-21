@@ -41,7 +41,7 @@ index a5eaa16b..918f4aed 100644
    if (WITH_SANITIZE)
      qtc_enable_sanitize("${name}" ${SANITIZE_FLAGS})
 diff --git a/src/app/CMakeLists.txt b/src/app/CMakeLists.txt
-index c9c1b327..20bf8e72 100644
+index c9c1b327..6243e886 100644
 --- a/src/app/CMakeLists.txt
 +++ b/src/app/CMakeLists.txt
 @@ -19,6 +19,7 @@ if(WIN32)
@@ -52,12 +52,13 @@ index c9c1b327..20bf8e72 100644
    DEFINES
      IDE_LIBRARY_BASENAME=\"${IDE_LIBRARY_BASE_PATH}\"
      IDE_APP_ID=\"${IDE_APP_ID}\"
-@@ -34,6 +35,12 @@ add_qtc_executable(qtcreator
+@@ -34,6 +35,13 @@ add_qtc_executable(qtcreator
    QTC_RUNNABLE
  )
  
 +extend_qtc_executable(qtcreator
 +  CONDITION ANDROID
++  DEPENDS log
 +  SOURCES
 +    qtide_android.cpp qtide_android.h
 +)
@@ -144,10 +145,10 @@ index 8b66cb09..6f640e3e 100644
      // Make sure we honor the system's proxy settings
 diff --git a/src/app/qtide_android.cpp b/src/app/qtide_android.cpp
 new file mode 100644
-index 00000000..23e766e6
+index 00000000..f3e8ada7
 --- /dev/null
 +++ b/src/app/qtide_android.cpp
-@@ -0,0 +1,541 @@
+@@ -0,0 +1,866 @@
 +// Copyright (C) 2026 qt-android-fullport contributors
 +// SPDX-License-Identifier: GPL-3.0-only WITH Qt-GPL-exception-1.0
 +
@@ -156,7 +157,16 @@ index 00000000..23e766e6
 +#include <utils/filepath.h>
 +#include <utils/unarchiver.h>
 +
++#include <QAbstractItemView>
 +#include <QApplication>
++#include <QHBoxLayout>
++#include <QLabel>
++#include <QStyle>
++#include <QToolButton>
++#include <QPlainTextEdit>
++#include <QElapsedTimer>
++#include <QScrollBar>
++#include <QTextEdit>
 +#include <QContextMenuEvent>
 +#include <QCoreApplication>
 +#include <QDialog>
@@ -181,6 +191,8 @@ index 00000000..23e766e6
 +#include <QTextStream>
 +
 +#include <unistd.h>
++#include <android/log.h>
++#define QTIDE_LOG(...) __android_log_print(ANDROID_LOG_INFO, "Quarry", __VA_ARGS__)
 +
 +using namespace Utils;
 +
@@ -596,12 +608,326 @@ index 00000000..23e766e6
 +            g.setBottom(kbTop);
 +        }
 +        dlg->setGeometry(g);
++        // A dialog whose minimum height doesn't fit above the keyboard (the New Project wizard
++        // on a ~7" screen) stays taller: slide it up so its buttons show, but never so far
++        // that the field being typed into goes off the top.
++        const QRect actual = dlg->geometry();
++        if (actual.bottom() > kbTop) {
++            int y = kbTop - actual.height() + 1;
++            if (QWidget *fw = QApplication::focusWidget(); fw && dlg->isAncestorOf(fw)) {
++                const int fieldTop = fw->mapTo(dlg, QPoint(0, 0)).y();
++                const int margin = 8;
++                if (y + fieldTop < top + margin)
++                    y = top + margin - fieldTop;
++            }
++            dlg->move(actual.x(), y);
++        }
 +    }
 +}
 +
++// Finger drags scroll text views (the code editor, output panes) and item views that don't drag
++// items, following the finger and coasting after a flick, like Android's own lists. Without
++// this a finger drag is a mouse drag: it selects text. The press still goes through (a tap
++// places the cursor); once the finger has moved, the press is released where it started and
++// the movement scrolls. Only touch: mice, touchpads and pens keep drag-to-select.
++// When the last finger tap was: the soft keyboard may only appear right after one (see
++// setupTouchSupport).
++static QElapsedTimer s_lastTap;
++
++class TouchScrollFilter final : public QObject
++{
++public:
++    TouchScrollFilter()
++    {
++        m_fling.setInterval(16);
++        connect(&m_fling, &QTimer::timeout, this, &TouchScrollFilter::flingStep);
++    }
++
++    bool eventFilter(QObject *o, QEvent *e) override
++    {
++        if (e->type() == QEvent::TouchEnd
++            || (e->type() == QEvent::MouseButtonRelease
++                && static_cast<QMouseEvent *>(e)->source() != Qt::MouseEventNotSynthesized)) {
++            s_lastTap.start();
++        }
++        switch (e->type()) {
++        case QEvent::Show:
++            if (auto area = qobject_cast<QAbstractScrollArea *>(o))
++                enable(area);
++            return false;
++        case QEvent::MouseButtonPress:
++        case QEvent::MouseMove:
++        case QEvent::MouseButtonRelease:
++            break;
++        default:
++            return false;
++        }
++        if (m_sending || !o->isWidgetType())
++            return false;
++        if (e->type() == QEvent::MouseButtonPress && !o->property("_q_quarryTouchScroll").isValid()) {
++            // Enable lazily: views shown before this filter existed never send it a Show.
++            auto w = static_cast<QWidget *>(o);
++            if (auto area = qobject_cast<QAbstractScrollArea *>(w->parentWidget());
++                area && area->viewport() == w) {
++                o->setProperty("_q_quarryTouchScroll", true);
++                enable(area);
++            }
++        }
++        if (!o->property("_q_quarryTouchScrollViewport").toBool())
++            return false;
++        auto viewport = static_cast<QWidget *>(o);
++        auto area = qobject_cast<QAbstractScrollArea *>(viewport->parentWidget());
++        auto me = static_cast<QMouseEvent *>(e);
++        if (!area || me->source() == Qt::MouseEventNotSynthesized
++            || me->pointingDevice()->type() != QInputDevice::DeviceType::TouchScreen)
++            return false;
++        const QPointF pos = me->globalPosition();
++        switch (e->type()) {
++        case QEvent::MouseButtonPress:
++            m_fling.stop();
++            m_area = area;
++            m_start = m_last = pos;
++            m_velocity = {};
++            m_clock.start();
++            m_scrolling = false;
++            return false;
++        case QEvent::MouseMove: {
++            if (!(me->buttons() & Qt::LeftButton) || m_area != area)
++                return false;
++            if (!m_scrolling) {
++                if ((pos - m_start).manhattanLength() < 12)
++                    return true; // no stray text selection while deciding
++                m_scrolling = true;
++                // End the editor's press where it began (the cursor stays at the tap).
++                const QPointF local = viewport->mapFromGlobal(m_start);
++                QMouseEvent release(QEvent::MouseButtonRelease, local, m_start, Qt::LeftButton,
++                                    Qt::NoButton, me->modifiers(), me->pointingDevice());
++                m_sending = true;
++                QCoreApplication::sendEvent(viewport, &release);
++                m_sending = false;
++                m_last = pos;
++                m_clock.restart();
++                return true;
++            }
++            const QPointF d = pos - m_last;
++            const qint64 ms = std::max<qint64>(1, m_clock.restart());
++            m_velocity = 0.6 * m_velocity + 0.4 * (d / ms); // px per ms
++            m_last = pos;
++            scrollBy(area, -d);
++            return true;
++        }
++        case QEvent::MouseButtonRelease:
++            if (!m_scrolling || m_area != area)
++                return false;
++            m_scrolling = false;
++            if (m_clock.elapsed() < 80 && m_velocity.manhattanLength() > 0.3)
++                m_fling.start();
++            return true;
++        default:
++            return false;
++        }
++    }
++
++private:
++    // Qt's QPlainTextEdit scrolls vertically by lines; Qt Creator's own copy of it (the code
++    // editor, Utils::PlainTextEdit) by pixels.
++    static bool isLineScrolled(const QAbstractScrollArea *area)
++    {
++        return qobject_cast<const QPlainTextEdit *>(area);
++    }
++
++    static void enable(QAbstractScrollArea *area)
++    {
++        if (area->property("_q_quarryTouchScroll").isValid())
++            return;
++        area->setProperty("_q_quarryTouchScroll", true);
++        const bool text = isLineScrolled(area) || qobject_cast<QTextEdit *>(area)
++                          || area->inherits("Utils::PlainTextEdit");
++        auto view = qobject_cast<QAbstractItemView *>(area);
++        if (!text && !(view && !view->dragEnabled()))
++            return;
++        area->viewport()->setProperty("_q_quarryTouchScrollViewport", true);
++        if (view)
++            view->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
++    }
++
++    // Scroll by a distance in pixels; a QPlainTextEdit scrolls vertically by lines.
++    void scrollBy(QAbstractScrollArea *area, QPointF px)
++    {
++        if (QScrollBar *h = area->horizontalScrollBar())
++            h->setValue(h->value() + qRound(px.x()));
++        QScrollBar *v = area->verticalScrollBar();
++        if (!v)
++            return;
++        double units = px.y();
++        if (isLineScrolled(area))
++            units /= std::max(1, area->fontMetrics().lineSpacing());
++        m_carry += units;
++        const int step = int(m_carry);
++        m_carry -= step;
++        v->setValue(v->value() + step);
++    }
++
++    void flingStep()
++    {
++        if (!m_area || m_velocity.manhattanLength() < 0.05) {
++            m_fling.stop();
++            return;
++        }
++        scrollBy(m_area, -m_velocity * 16);
++        m_velocity *= 0.94;
++    }
++
++    QPointer<QAbstractScrollArea> m_area;
++    QPointF m_start, m_last, m_velocity;
++    QElapsedTimer m_clock;
++    QTimer m_fling;
++    double m_carry = 0;
++    bool m_scrolling = false;
++    bool m_sending = false;
++};
++
++// Android has no window manager drawing frames: Qt's dialogs appear as bare panels that can't
++// be moved and close only through their own buttons. Give every dialog a title bar: its title,
++// a close button (same as Escape: reject) and a strip that moves the dialog when dragged with
++// a finger, mouse or touchpad.
++class DialogTitleBar final : public QWidget
++{
++public:
++    explicit DialogTitleBar(QWidget *dialog)
++        : QWidget(dialog)
++        , m_dialog(dialog)
++    {
++        setObjectName("QuarryDialogTitleBar");
++        setAutoFillBackground(true);
++        QPalette pal = palette();
++        pal.setColor(QPalette::Window, pal.color(QPalette::Window).darker(125));
++        setPalette(pal);
++        auto row = new QHBoxLayout(this);
++        row->setContentsMargins(12, 0, 4, 0);
++        m_title = new QLabel(this);
++        QFont f = m_title->font();
++        f.setBold(true);
++        m_title->setFont(f);
++        m_title->setAttribute(Qt::WA_TransparentForMouseEvents);
++        row->addWidget(m_title, 1);
++        auto close = new QToolButton(this);
++        close->setAutoRaise(true);
++        close->setIcon(style()->standardIcon(QStyle::SP_TitleBarCloseButton));
++        close->setToolTip(QCoreApplication::translate("Quarry", "Close"));
++        close->setFocusPolicy(Qt::NoFocus);
++        const int h = barHeight(dialog);
++        close->setFixedSize(h, h);
++        close->setIconSize(QSize(h * 3 / 5, h * 3 / 5));
++        connect(close, &QToolButton::clicked, dialog, [dialog] {
++            if (auto d = qobject_cast<QDialog *>(dialog))
++                d->reject();
++            else
++                dialog->close();
++        });
++        row->addWidget(close);
++        updateTitle();
++    }
++
++    static int barHeight(const QWidget *w) { return w->fontMetrics().height() * 2; }
++
++    void updateTitle()
++    {
++        QString t = m_dialog->windowTitle();
++        t.remove(QLatin1String("[*]"));
++        m_title->setText(t.isEmpty() ? QStringLiteral("Quarry") : t);
++    }
++
++protected:
++    void mousePressEvent(QMouseEvent *e) override
++    {
++        if (e->button() != Qt::LeftButton)
++            return;
++        m_grab = e->globalPosition().toPoint() - m_dialog->pos();
++        m_dragging = true;
++    }
++    void mouseMoveEvent(QMouseEvent *e) override
++    {
++        if (!m_dragging)
++            return;
++        QPoint p = e->globalPosition().toPoint() - m_grab;
++        // Keep the bar reachable: on screen, below the status bar.
++        const QRect screen = m_dialog->screen()->availableGeometry();
++        p.setY(std::clamp(p.y(), screen.top(), screen.bottom() - height()));
++        p.setX(std::clamp(p.x(), screen.left() - m_dialog->width() + 120, screen.right() - 120));
++        m_dialog->move(p);
++    }
++    void mouseReleaseEvent(QMouseEvent *) override { m_dragging = false; }
++
++private:
++    QWidget *m_dialog;
++    QLabel *m_title = nullptr;
++    QPoint m_grab;
++    bool m_dragging = false;
++};
++
++class DialogFrameFilter final : public QObject
++{
++public:
++    bool eventFilter(QObject *o, QEvent *e) override
++    {
++        const QEvent::Type t = e->type();
++        if (t != QEvent::Show && t != QEvent::Resize && t != QEvent::WindowTitleChange)
++            return false;
++        auto dlg = qobject_cast<QDialog *>(o);
++        if (!dlg || !dlg->isWindow())
++            return false;
++        auto bar = static_cast<DialogTitleBar *>(
++            dlg->findChild<QWidget *>("QuarryDialogTitleBar", Qt::FindDirectChildrenOnly));
++        if (t == QEvent::Show && !bar) {
++            const Qt::WindowType type = dlg->windowType();
++            if ((dlg->windowFlags() & Qt::FramelessWindowHint) || type == Qt::Popup
++                || type == Qt::ToolTip || type == Qt::SplashScreen) {
++                return false;
++            }
++            bar = new DialogTitleBar(dlg);
++            const int h = DialogTitleBar::barHeight(dlg);
++            const QMargins m = dlg->contentsMargins();
++            dlg->setContentsMargins(m.left(), m.top() + h, m.right(), m.bottom());
++            dlg->resize(QSize(dlg->width(), dlg->height() + h).expandedTo(dlg->minimumSizeHint()));
++            bar->setGeometry(0, 0, dlg->width(), h);
++            bar->show();
++            bar->raise();
++        } else if (bar && t == QEvent::Resize) {
++            bar->setGeometry(0, 0, dlg->width(), DialogTitleBar::barHeight(dlg));
++            // Dialogs without a layout (QWizard) stretch a content widget over the whole window
++            // in their own resizeEvent, which runs after this filter: move it below the bar.
++            if (!dlg->layout()) {
++                QTimer::singleShot(0, dlg, [dlg, bar] {
++                    const int h = DialogTitleBar::barHeight(dlg);
++                    for (QObject *c : dlg->children()) {
++                        auto w = qobject_cast<QWidget *>(c);
++                        if (w && w != bar && !w->isWindow() && w->y() < h && w->height() > h)
++                            w->setGeometry(w->x(), h, w->width(), dlg->height() - h);
++                    }
++                    bar->raise();
++                });
++            }
++        } else if (bar && t == QEvent::WindowTitleChange) {
++            bar->updateTitle();
++        }
++        return false;
++    }
++};
++
 +static void setupTouchSupport()
 +{
++    qApp->installEventFilter(new DialogFrameFilter);
 +    qApp->installEventFilter(new LongPressFilter);
++    qApp->installEventFilter(new TouchScrollFilter);
++    // Android opens the soft keyboard by itself whenever a text field gets focus, e.g. the
++    // editor restored at start-up or the Locator after Ctrl+K; on a touch screen it then covers
++    // half the IDE. Keep it only when it follows a tap.
++    QObject::connect(QGuiApplication::inputMethod(), &QInputMethod::visibleChanged, qApp, [] {
++        QInputMethod *im = QGuiApplication::inputMethod();
++        if (im->isVisible() && (!s_lastTap.isValid() || s_lastTap.elapsed() > 1500))
++            QTimer::singleShot(0, im, [im] { im->hide(); });
++    });
 +    QObject::connect(QGuiApplication::inputMethod(), &QInputMethod::visibleChanged, qApp,
 +                     [] { QTimer::singleShot(150, qApp, &keepDialogAboveKeyboard); });
 +    QObject::connect(QGuiApplication::inputMethod(), &QInputMethod::keyboardRectangleChanged, qApp,
@@ -2428,6 +2754,22 @@ index 249a97de..ce65b399 100644
  
      const QString &serial = dirtySerial;
      const QString stateStr = serialBits.at(1).trimmed();
+diff --git a/src/plugins/android/androidplugin.cpp b/src/plugins/android/androidplugin.cpp
+index 36185318..3638f713 100644
+--- a/src/plugins/android/androidplugin.cpp
++++ b/src/plugins/android/androidplugin.cpp
+@@ -122,8 +122,11 @@ class AndroidPlugin final : public ExtensionSystem::IPlugin
+                                                 &QtSupport::QtVersion::isAndroidQtVersion)
+                                                 .isEmpty();
+ 
++#ifndef Q_OS_ANDROID // qt-android-fullport: Quarry sets up its SDK and kits itself, and the
++                     // desktop-only packages (emulator, system images) can't be installed here.
+         if (!AndroidConfig::sdkFullyConfigured() && qtForAndroidInstalled)
+             askUserAboutAndroidSetup();
++#endif
+ 
+         AndroidConfigurations::registerNewToolchains();
+         AndroidConfigurations::updateAutomaticKitList();
 diff --git a/src/plugins/android/androidrunnerworker.cpp b/src/plugins/android/androidrunnerworker.cpp
 index e228b075..5010c830 100644
 --- a/src/plugins/android/androidrunnerworker.cpp
