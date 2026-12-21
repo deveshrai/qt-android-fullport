@@ -1,0 +1,20 @@
+# Graphing Calculator (Qt Quick)
+
+A port of PeroxIDE's
+[graphing-calculator](https://github.com/deveshrai/perox-tools/tree/main/examples/graphing-calculator)
+sample to Qt, built and run on an Android tablet with Quarry: a scientific calculator, a 2D
+graph of up to three functions, and a 3D surface you turn with a finger or the mouse.
+
+![The 3D surface](../../../docs/quarry-graphcalc-3d.png)
+
+| File | What's in it |
+|---|---|
+| `Main.qml` | The window. The keypad is a `Key` per item of `keys`, a list of rows written in the file. Side by side on a tablet, stacked on a phone. |
+| `Key.qml`, `FnField.qml`, `Segmented.qml`, `Card.qml` | The parts: a key (its role picks its colours), a function field (red border when it doesn't parse), a row of pills, a rounded panel. |
+| `expr.h/.cpp` | Expressions: tokenizer and recursive-descent parser into a tree, evaluated as often as a plot needs; result formatting. Plain C++17, the same grammar, errors and formatting as the original. |
+| `calculator.h/.cpp` | `Calculator` (QML type): the keypad, evaluation, Ans, history. |
+| `plotitem.h/.cpp` | `PlotItem` (QML type, `QQuickPaintedItem`): the 2D graph and the 3D surface (48 × 48 quads, perspective, lit, back to front). Drag, scroll, pinch, double-click. |
+| `tests/expr_test.cpp` | The original's expression tests: `c++ -std=c++17 -I.. expr_test.cpp ../expr.cpp && ./a.out` |
+
+Made in Quarry: File → New Project → Qt Quick Application (with Git), then these files;
+built, deployed and run with Ctrl+R on a Galaxy Tab in DeX.
