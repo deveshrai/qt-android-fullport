@@ -2838,6 +2838,20 @@ index 08d2d573..35a7f5b7 100644
                  // set vars to new location
                  const FilePaths::Iterator end = filesToOpen.end();
                  for (FilePaths::Iterator it = filesToOpen.begin(); it != end; ++it) {
+diff --git a/src/plugins/texteditor/fontsettings.cpp b/src/plugins/texteditor/fontsettings.cpp
+index 35fe4eca..ac418b59 100644
+--- a/src/plugins/texteditor/fontsettings.cpp
++++ b/src/plugins/texteditor/fontsettings.cpp
+@@ -514,6 +514,9 @@ QString FontSettings::defaultFixedFontFamily()
+ 
+ int FontSettings::defaultFontSize()
+ {
++#ifdef Q_OS_ANDROID
++    return 14; // qt-android-fullport: readable on tablets and foldables
++#endif
+     if (Utils::HostOsInfo::isMacHost())
+         return 12;
+     if (Utils::HostOsInfo::isAnyUnixHost())
 diff --git a/src/shared/qtsingleapplication/qtsingleapplication.cpp b/src/shared/qtsingleapplication/qtsingleapplication.cpp
 index c0640abd..249da8dd 100644
 --- a/src/shared/qtsingleapplication/qtsingleapplication.cpp
