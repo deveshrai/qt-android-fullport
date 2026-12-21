@@ -1,0 +1,60 @@
+--- a/qtbase/src/widgets/widgets/qcombobox_p.h
++++ b/qtbase/src/widgets/widgets/qcombobox_p.h
+@@ -135,6 +135,9 @@
+     QComboBoxPrivateScroller *bottom = nullptr;
+     QElapsedTimer popupTimer;
+     bool maybeIgnoreMouseButtonRelease = false;
++    // The release of the press that opened the popup: on Android showing the popup can block
++    // longer than blockMouseReleaseTimer, so track it explicitly.
++    bool openingReleasePending = false;
+ 
+     friend class QComboBox;
+     friend class QComboBoxPrivate;
+--- a/qtbase/src/widgets/widgets/qcombobox.cpp
++++ b/qtbase/src/widgets/widgets/qcombobox.cpp
+@@ -1012,6 +1012,8 @@
+             const QPointF vector = widget->mapToGlobal(m->position()) - initialClickPosition;
+             if (vector.manhattanLength() > 9 && blockMouseReleaseTimer.isActive())
+                 blockMouseReleaseTimer.stop();
++            if (vector.manhattanLength() > 9)
++                openingReleasePending = false; // press-drag-release picks an item
+             if (combo->style()->styleHint(QStyle::SH_ComboBox_ListMouseTracking_Current, nullptr, combo)) {
+                 QModelIndex indexUnderMouse = view->indexAt(m->position().toPoint());
+                 if (indexUnderMouse.isValid()
+@@ -1023,8 +1025,15 @@
+         break;
+     case QEvent::MouseButtonPress:
+         maybeIgnoreMouseButtonRelease = false;
++        openingReleasePending = false;
+         break;
+     case QEvent::MouseButtonRelease: {
++#ifdef Q_OS_ANDROID
++        if (openingReleasePending) {
++            openingReleasePending = false;
++            return true;
++        }
++#endif
+         bool ignoreEvent = maybeIgnoreMouseButtonRelease && popupTimer.elapsed() < QApplication::doubleClickInterval();
+ 
+         QMouseEvent *m = static_cast<QMouseEvent *>(e);
+@@ -1080,6 +1089,12 @@
+ void QComboBoxPrivateContainer::mouseReleaseEvent(QMouseEvent *e)
+ {
+     Q_UNUSED(e);
++#ifdef Q_OS_ANDROID
++    if (openingReleasePending) {
++        openingReleasePending = false;
++        return;
++    }
++#endif
+     if (!blockMouseReleaseTimer.isActive()) {
+         combo->hidePopup();
+         emit resetButton();
+@@ -3457,6 +3472,7 @@
+         if (viewContainer()) {
+             viewContainer()->blockMouseReleaseTimer.start(QApplication::doubleClickInterval());
+             viewContainer()->maybeIgnoreMouseButtonRelease = false;
++            viewContainer()->openingReleasePending = e->type() == QEvent::MouseButtonPress;
+         }
+     } else {
+         e->ignore();

@@ -24,7 +24,10 @@ Legend: ✅ verified (emulator; 📱 = also on a Galaxy Tab SM-X840, Android 17)
   (docs/qtide-build-from-ide.png); default location ~/projects
 - ✅ File → Open Project with Qt's own file dialog (Android's picker can't see app files)
 - ✅ Welcome → Examples lists 240 bundled Qt examples with thumbnails; Help shows the docs
-- ⬜ Qt Quick application template; qmake projects
+- ✅📱 qmake projects: New Project → Qt Widgets Application → qmake parses, builds, deploys and
+  runs (Galaxy Z Fold). The packaged mkspec pointed qmake at the Mac's NDK compiler
+  (`NDK_HOST = darwin-x86_64`); it now uses the on-device `linux-aarch64` toolchain
+- ✅📱 Qt Quick application template (CMake) builds and runs
 - ⬜ File dialogs on shared storage (/sdcard) — needs the storage permission flow
 
 ## Editing
@@ -68,6 +71,11 @@ Legend: ✅ verified (emulator; 📱 = also on a Galaxy Tab SM-X840, Android 17)
 ## Look and feel
 - ✅ Menu bar drawn by Qt (Android has no action bar for it)
 - 🔧 Scaling: dialogs and editor text are large, the mode bar and pane labels small
+- ✅📱 Small screens (a foldable's ~7" inner screen, phones): the IDE is scaled so its short side
+  gets ~900 logical px; big screens keep 1. Override: a number in `files/.qtide/scale_factor`
+- ✅📱 Combo boxes open on a tap (Qt patch 0011: showing the popup blocked longer than Qt's
+  400 ms guard, so the tap's own release closed it again)
+- 🔧 The soft keyboard can cover a dialog's buttons on a small screen (Enter = Next/OK)
 - ✅📱 Samsung DeX: resizable/maximisable window, app runs in its own window beside the IDE;
   switching DeX ↔ tablet mode keeps the IDE session
 - 🔧 Files open with a double tap (single tap only selects); with a Book Cover keyboard
@@ -98,3 +106,10 @@ Legend: ✅ verified (emulator; 📱 = also on a Galaxy Tab SM-X840, Android 17)
   kits are dropped)
 - ✅📱 Qt patch 0008 now re-exposes a window after a skipped frame (the IDE could freeze on a
   stale image after another app's window closed)
+
+## Galaxy Z Fold (2026-12-21, SM-F971B, Android 17, inner screen)
+- ✅📱 GraphingCalculator (CMake, Qt Quick) configured, built, deployed and run on the device
+  itself over adb tcpip. A phone with "adb tcpip 5555" appears to its own adb as emulator-5554;
+  Quarry now treats an emulator serial without an AVD name as hardware (it was shown as an
+  unusable emulator)
+- ✅📱 qmake Widgets project from the wizard: builds, deploys, runs

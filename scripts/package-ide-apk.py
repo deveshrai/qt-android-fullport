@@ -125,6 +125,12 @@ def stage_qt(dst):
         os.remove(f"{q}/bin/qmake6")
         os.symlink("qmake", f"{q}/bin/qmake6")
     rewrite_text_tree(q, [(MAC_QT, DEV_QT), (MAC_HOST_QT, DEV_QT), (MAC_NDK, DEV_NDK), (MAC_SDK, DEV_SDK)])
+    # qmake's android-clang spec finds clang under prebuilt/$$NDK_HOST: on the device that's the
+    # NDK's Android-hosted toolchain, not the build machine's.
+    qdev = f"{q}/mkspecs/qdevice.pri"
+    with open(qdev) as f:
+        s = f.read()
+    write(qdev, re.sub(r"(?m)^DEFAULT_ANDROID_NDK_HOST = .*$", "DEFAULT_ANDROID_NDK_HOST = linux-aarch64", s))
     shutil.copy2(f"{MAC_NDK}/toolchains/llvm/prebuilt/darwin-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so",
                  f"{q}/lib/libc++_shared.so")
     # OpenSSL that Qt's CMake bundles into apps (OPENSSL_ROOT_DIR, set by QtIDE).

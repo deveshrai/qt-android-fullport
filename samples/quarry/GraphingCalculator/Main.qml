@@ -98,7 +98,7 @@ ApplicationWindow {
                         placeholderTextColor: "#5a6478"
                         color: "#eef1f6"
                         font.pixelSize: 18
-                        focus: true
+                        focus: Qt.platform.os !== "android" // no keyboard popping up on touch-only devices
                         inputMethodHints: Qt.ImhNoAutoUppercase | Qt.ImhNoPredictiveText
                         background: Rectangle {
                             radius: 8

@@ -144,10 +144,10 @@ index 8b66cb09..6f640e3e 100644
      // Make sure we honor the system's proxy settings
 diff --git a/src/app/qtide_android.cpp b/src/app/qtide_android.cpp
 new file mode 100644
-index 00000000..767a3122
+index 00000000..23e766e6
 --- /dev/null
 +++ b/src/app/qtide_android.cpp
-@@ -0,0 +1,504 @@
+@@ -0,0 +1,541 @@
 +// Copyright (C) 2026 qt-android-fullport contributors
 +// SPDX-License-Identifier: GPL-3.0-only WITH Qt-GPL-exception-1.0
 +
@@ -169,6 +169,9 @@ index 00000000..767a3122
 +#include <QTimer>
 +#include <QDir>
 +#include <QDirIterator>
++#include <algorithm>
++#include <QJniObject>
++#include <QtCore/qcoreapplication_platform.h>
 +#include <QEventLoop>
 +#include <QFile>
 +#include <QFileInfo>
@@ -192,8 +195,42 @@ index 00000000..767a3122
 +    return rel.isEmpty() ? QString::fromLatin1(kFiles) : QString::fromLatin1(kFiles) + '/' + rel;
 +}
 +
++// Qt Creator's layout needs room: on a small screen (a phone, a foldable's inner screen of
++// ~7", reported as ~930 x 700 dp) it's all panels and cut-off buttons. Scale the IDE down so
++// its shorter side gets at least ~900 logical pixels; big screens (tablets, DeX) keep 1.
++// files/.qtide/scale_factor overrides it (e.g. "1" to turn it off, "0.8").
++static void setupCompactScaling()
++{
++    if (qEnvironmentVariableIsSet("QT_SCALE_FACTOR"))
++        return;
++    QFile override(files(".qtide/scale_factor"));
++    if (override.open(QIODevice::ReadOnly)) {
++        bool ok = false;
++        const double f = override.readAll().trimmed().toDouble(&ok);
++        if (ok && f >= 0.4 && f <= 3)
++            qputenv("QT_SCALE_FACTOR", QByteArray::number(f));
++        return;
++    }
++    const QJniObject context = QNativeInterface::QAndroidApplication::context();
++    if (!context.isValid())
++        return;
++    const QJniObject metrics = context.callMethod<jobject>("getResources", "()Landroid/content/res/Resources;")
++                                   .callMethod<jobject>("getDisplayMetrics", "()Landroid/util/DisplayMetrics;");
++    if (!metrics.isValid())
++        return;
++    const double density = metrics.getField<jfloat>("density");
++    const int w = metrics.getField<jint>("widthPixels"), h = metrics.getField<jint>("heightPixels");
++    if (density <= 0 || w <= 0 || h <= 0)
++        return;
++    const double shortSideDp = std::min(w, h) / density;
++    const double factor = std::clamp(shortSideDp / 900.0, 0.65, 1.0);
++    if (factor < 0.95)
++        qputenv("QT_SCALE_FACTOR", QByteArray::number(factor, 'f', 2));
++}
++
 +void setupEnvironment()
 +{
++    setupCompactScaling();
 +    // Draw Qt Creator's own menu bar: on Android a native menu bar would end up in the
 +    // (absent) action bar overflow menu.
 +    QCoreApplication::setAttribute(Qt::AA_DontUseNativeMenuBar);
@@ -2371,6 +2408,26 @@ index 11cfb717..fe0a1ace 100644
 +if (ANDROID AND TARGET Android)
 +  set_target_properties(Android PROPERTIES OUTPUT_NAME AndroidDevPlugin)
 +endif()
+diff --git a/src/plugins/android/androiddevice.cpp b/src/plugins/android/androiddevice.cpp
+index 249a97de..ce65b399 100644
+--- a/src/plugins/android/androiddevice.cpp
++++ b/src/plugins/android/androiddevice.cpp
+@@ -909,7 +909,14 @@ static void handleDevicesListChange(const QString &serialNumber)
+         dirtySerial = dirtySerial.mid(4);
+     if (dirtySerial.startsWith("00"))
+         dirtySerial = dirtySerial.mid(4);
+-    const bool isEmulator = dirtySerial.startsWith("emulator");
++    bool isEmulator = dirtySerial.startsWith("emulator");
++#ifdef Q_OS_ANDROID
++    // qt-android-fullport: a phone with "adb tcpip 5555" shows up to an adb server on the
++    // device itself as emulator-5554 (adb probes local port 5555 for emulators). Only a real
++    // emulator has an AVD name; anything else is this device, connected over loopback.
++    if (isEmulator && emulatorName(dirtySerial).trimmed().isEmpty())
++        isEmulator = false;
++#endif
+ 
+     const QString &serial = dirtySerial;
+     const QString stateStr = serialBits.at(1).trimmed();
 diff --git a/src/plugins/android/androidrunnerworker.cpp b/src/plugins/android/androidrunnerworker.cpp
 index e228b075..5010c830 100644
 --- a/src/plugins/android/androidrunnerworker.cpp
