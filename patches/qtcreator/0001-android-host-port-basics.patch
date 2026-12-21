@@ -145,10 +145,10 @@ index 8b66cb09..6f640e3e 100644
      // Make sure we honor the system's proxy settings
 diff --git a/src/app/qtide_android.cpp b/src/app/qtide_android.cpp
 new file mode 100644
-index 00000000..ebcb0372
+index 00000000..2c1aca05
 --- /dev/null
 +++ b/src/app/qtide_android.cpp
-@@ -0,0 +1,952 @@
+@@ -0,0 +1,974 @@
 +// Copyright (C) 2026 qt-android-fullport contributors
 +// SPDX-License-Identifier: GPL-3.0-only WITH Qt-GPL-exception-1.0
 +
@@ -959,8 +959,30 @@ index 00000000..ebcb0372
 +    }
 +};
 +
++// An IDE's text fields hold code, paths and names: the soft keyboard must not capitalise
++// the first letter ("names" → "Names") or replace words with its predictions. Set on every
++// text widget when it is first polished, before it can take focus.
++class CodeInputHintsFilter : public QObject
++{
++public:
++    bool eventFilter(QObject *watched, QEvent *event) override
++    {
++        if (event->type() == QEvent::Polish && watched->isWidgetType()) {
++            auto w = static_cast<QWidget *>(watched);
++            if (w->testAttribute(Qt::WA_InputMethodEnabled)
++                && (w->inherits("QLineEdit") || w->inherits("QPlainTextEdit")
++                    || w->inherits("QTextEdit") || w->inherits("QAbstractSpinBox"))) {
++                w->setInputMethodHints(w->inputMethodHints() | Qt::ImhNoAutoUppercase
++                                       | Qt::ImhNoPredictiveText);
++            }
++        }
++        return false;
++    }
++};
++
 +static void setupTouchSupport()
 +{
++    qApp->installEventFilter(new CodeInputHintsFilter);
 +    qApp->installEventFilter(new DialogFrameFilter);
 +    qApp->installEventFilter(new LongPressFilter);
 +    qApp->installEventFilter(new TouchScrollFilter);

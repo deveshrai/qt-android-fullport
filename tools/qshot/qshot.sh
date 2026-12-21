@@ -1,5 +1,5 @@
 #!/bin/sh
-# qshot.sh <app executable> <output prefix> [sizes]: screenshots of a desktop Qt app at
+# qshot.sh <app executable> <output prefix> [sizes] [app arguments...]: screenshots of a desktop Qt app at
 # several window sizes (default phone, foldable, desktop), without showing anything.
 # QSHOT_STATES="nav.currentRow=1;nav.currentRow=2" also visits pages (see qshot.cpp).
 set -e
@@ -13,5 +13,7 @@ if [ ! -f "$LIB" ] || [ "$HERE/qshot.cpp" -nt "$LIB" ]; then
         -I"$QT/lib/QtCore.framework/Headers" -I"$QT/lib/QtGui.framework/Headers" \
         -I"$QT/lib/QtWidgets.framework/Headers" -Wl,-rpath,"$QT/lib"
 fi
-QSHOT_OUT="$2" QSHOT_SIZES="${3:-400x860,900x700,1280x800}" QT_QPA_PLATFORM=offscreen \
-    DYLD_INSERT_LIBRARIES="$LIB" "$1"
+APP=$1 OUT=$2 SIZES=${3:-400x860,900x700,1280x800}
+shift 3 2>/dev/null || shift $#
+QSHOT_OUT="$OUT" QSHOT_SIZES="$SIZES" QT_QPA_PLATFORM=offscreen \
+    DYLD_INSERT_LIBRARIES="$LIB" "$APP" "$@"

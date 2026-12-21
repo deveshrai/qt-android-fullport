@@ -141,3 +141,11 @@ Legend: ✅ verified (emulator; 📱 = also on a Galaxy Tab SM-X840, Android 17)
   `QScroller::grabGesture(viewport, LeftMouseButtonGesture)` (works on the Fold)
 - 🛠 tools/qshot: screenshots of a desktop Qt app at phone/foldable/desktop sizes (offscreen),
   listing widgets that are too wide; used to check the samples are responsive
+- ⚠️ Qt for Android, native menu bar: a QMainWindow with a QMenuBar gets Android's action bar
+  (⋮ menu), but the window is laid out as if it weren't there until the next resize: its
+  top (toolbar, first line) hides under the bar and taps hit the wrong widgets. Samples set
+  `Qt::AA_DontUseNativeMenuBar` (menus in the window, as on desktop). To fix in Qt.
+- ✅📱 Soft keyboard in Quarry's text fields: no auto-capitals or word predictions (code, paths)
+- ✅📱 JsPad (samples/quarry/JsPad, port of PeroxIDE's js-pad): CMake + Widgets + Qt Qml
+  (QJSEngine on a worker thread), a Qt resource font, a promoted editor widget; built and run
+  from Quarry on the Fold
