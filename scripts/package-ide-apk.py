@@ -138,6 +138,20 @@ def stage_qt(dst):
                 elfs.append(p)
     for i in range(0, len(elfs), 200):
         subprocess.run([strip, "--strip-unneeded", *elfs[i:i + 200]], check=True)
+    # On Android, QFactoryLoader looks for libplugins_<type>_*.so directly in the plugin root (the
+    # flat APK layout). Link them there so Qt tools that run on the device (svgtoqml needs the
+    # "minimal" QPA plugin) find their plugins.
+    for dirpath, _, files in os.walk(f"{q}/plugins"):
+        if dirpath == f"{q}/plugins":
+            continue
+        for n in files:
+            if n.startswith("libplugins_") and n.endswith(".so") and not os.path.lexists(f"{q}/plugins/{n}"):
+                os.symlink(os.path.relpath(f"{dirpath}/{n}", f"{q}/plugins"), f"{q}/plugins/{n}")
+    # Qt's libraries find each other (RUNPATH is not inherited from the executable on bionic).
+    for n in os.listdir(f"{q}/lib"):
+        p = f"{q}/lib/{n}"
+        if n.endswith(".so") and not os.path.islink(p) and is_elf(p):
+            subprocess.run([PATCHELF, "--set-rpath", "$ORIGIN", p], check=True)
     for sub in ("bin", "libexec"):
         for n in os.listdir(f"{q}/{sub}"):
             p = f"{q}/{sub}/{n}"

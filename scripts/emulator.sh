@@ -4,7 +4,8 @@ set -euo pipefail
 S="${ANDROID_SDK_ROOT:-$HOME/Library/Android/sdk}"; ADB="$S/platform-tools/adb"; AVD=QtIDE_Tablet35
 case "${1:-}" in
   start)
-    "$S/emulator/emulator" -avd "$AVD" -no-snapshot-save -no-boot-anim -gpu host >/dev/null 2>&1 &
+    nohup "$S/emulator/emulator" -avd "$AVD" -no-snapshot-save -no-boot-anim -gpu host >/dev/null 2>&1 &
+    disown
     "$ADB" wait-for-device
     until [ "$("$ADB" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; do sleep 2; done
     "$ADB" root >/dev/null; "$ADB" wait-for-device

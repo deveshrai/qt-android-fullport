@@ -1,0 +1,26 @@
+--- a/qtbase/src/corelib/kernel/qjnihelpers.cpp
++++ b/qtbase/src/corelib/kernel/qjnihelpers.cpp
+@@ -17,6 +17,7 @@
+ #include <QtCore/qregularexpression.h>
+ #endif
+ 
++#include <android/api-level.h>
+ #include <android/log.h>
+ #include <deque>
+ #include <memory>
+@@ -411,8 +412,13 @@
+ jint QtAndroidPrivate::androidSdkVersion()
+ {
+     static jint sdkVersion = 0;
+-    if (!sdkVersion)
+-        sdkVersion = QJniObject::getStaticField<jint>("android/os/Build$VERSION", "SDK_INT");
++    if (!sdkVersion) {
++        // qt-android-fullport: Qt command-line tools run on the device without a Java VM.
++        if (!javaVM())
++            sdkVersion = android_get_device_api_level();
++        else
++            sdkVersion = QJniObject::getStaticField<jint>("android/os/Build$VERSION", "SDK_INT");
++    }
+     return sdkVersion;
+ }
+ 

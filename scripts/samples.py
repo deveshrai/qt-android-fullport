@@ -134,10 +134,10 @@ def run_apk(apk, runs):
         subprocess.run([ADB, "exec-out", "run-as", "io.qtide", "cat", apk], stdout=f, check=True)
     pkg = re.search(r"package: name='([^']+)'", sh([os.path.expanduser("~/Library/Android/sdk/build-tools/37.0.0/aapt2"), "dump", "badging", local]).stdout)
     pkg = pkg.group(1) if pkg else "?"
-    inst = sh([ADB, "install", "-r", "-g", local])
+    inst = sh([ADB, "install", "--no-incremental", "-r", "-g", local])
     if "INSTALL_FAILED_UPDATE_INCOMPATIBLE" in inst.stdout + inst.stderr:
         sh([ADB, "uninstall", pkg])  # left over from another signing key
-        inst = sh([ADB, "install", "-r", "-g", local])
+        inst = sh([ADB, "install", "--no-incremental", "-r", "-g", local])
     if "Success" not in inst.stdout:
         status, detail = "INSTALL_FAIL", (inst.stdout + inst.stderr).strip()[-200:]
     else:
