@@ -149,3 +149,9 @@ Legend: ✅ verified (emulator; 📱 = also on a Galaxy Tab SM-X840, Android 17)
 - ✅📱 JsPad (samples/quarry/JsPad, port of PeroxIDE's js-pad): CMake + Widgets + Qt Qml
   (QJSEngine on a worker thread), a Qt resource font, a promoted editor widget; built and run
   from Quarry on the Fold
+- ✅📱 NotesVault (samples/quarry/NotesVault, port of PeroxIDE's notes-vault): CMake + Widgets,
+  UI in code, Markdown reading view, tasks, wiki links, backlinks; built and run from Quarry
+  on the Fold (docs/quarry-notesvault.png)
+- ℹ️ Responsive breakpoints in samples are in font heights, not pixels: Android's default font
+  is much larger relative to the window than a desktop's, so pixel breakpoints cram layouts
+- ℹ️ Android's fonts render ☐/☑ as odd fallback glyphs; □/▣ render cleanly
