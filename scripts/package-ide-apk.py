@@ -259,6 +259,7 @@ AutomatiKitCreation=true
 
 [Terminal]
 ShellPath={DEV_USR}/bin/bash
+FontFamily=Source Code Pro
 
 [Settings]
 InstallSettings={DEV_FILES}/qtcreator/share/qtcreator

@@ -42,8 +42,9 @@ Legend: ✅ verified (emulator) · 🔧 works with caveats · ⬜ not yet checke
 - ⬜ Clean, rebuild, switching build configurations
 
 ## Tools
-- ⬜ Integrated terminal: bash with the toolchain environment, colours, keyboard input
-- ⬜ Git: status, diff, commit, clone (over HTTPS)
+- ✅ Integrated terminal: bash in the project dir with the toolchain environment, colours,
+  soft-keyboard input (git, cmake, ls --color checked). Font: Source Code Pro from next build
+- 🔧 Git: works from the terminal (init/status); Qt Creator's Git UI not yet checked
 - ⬜ Debugging: breakpoints, stepping and locals with lldb/lldb-server on the same device
 
 ## Look and feel
