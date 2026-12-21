@@ -144,10 +144,10 @@ index 8b66cb09..6f640e3e 100644
      // Make sure we honor the system's proxy settings
 diff --git a/src/app/qtide_android.cpp b/src/app/qtide_android.cpp
 new file mode 100644
-index 00000000..e75aeaca
+index 00000000..767a3122
 --- /dev/null
 +++ b/src/app/qtide_android.cpp
-@@ -0,0 +1,479 @@
+@@ -0,0 +1,504 @@
 +// Copyright (C) 2026 qt-android-fullport contributors
 +// SPDX-License-Identifier: GPL-3.0-only WITH Qt-GPL-exception-1.0
 +
@@ -619,6 +619,31 @@ index 00000000..e75aeaca
 +        setTreeWritable(files(c.root + "/examples"), false);
 +        if (stamp.open(QIODevice::WriteOnly | QIODevice::Truncate))
 +            stamp.write(want);
++    }
++    // Examples copied to ~/projects before Welcome made copies writable kept read-only
++    // permissions and could not be configured. Repair them once.
++    if (QFile fixed(files(".qtide/projects.writable")); !fixed.exists()) {
++        // Only add write (and directory search) bits: keep executables executable.
++        const QString projects = files("home/projects");
++        const auto addWrite = [](const QFileInfo &fi) {
++            QFile::Permissions p = QFile::permissions(fi.filePath()) | QFile::WriteOwner
++                                   | QFile::WriteUser | QFile::ReadOwner | QFile::ReadUser;
++            if (fi.isDir())
++                p |= QFile::ExeOwner | QFile::ExeUser;
++            QFile::setPermissions(fi.filePath(), p);
++        };
++        if (QFileInfo(projects).isDir()) {
++            addWrite(QFileInfo(projects));
++            QDirIterator it(projects, QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden
++                                          | QDir::System, QDirIterator::Subdirectories);
++            while (it.hasNext()) {
++                const QFileInfo fi = it.nextFileInfo();
++                if (!fi.isSymLink())
++                    addWrite(fi);
++            }
++        }
++        if (fixed.open(QIODevice::WriteOnly))
++            fixed.write("1");
 +    }
 +    linkPlugins();
 +    writeGradleDefaults();
@@ -2368,7 +2393,7 @@ index e228b075..5010c830 100644
  }
  
 diff --git a/src/plugins/android/androidtoolmenu.cpp b/src/plugins/android/androidtoolmenu.cpp
-index c761b588..c1d50281 100644
+index c761b588..d3b15871 100644
 --- a/src/plugins/android/androidtoolmenu.cpp
 +++ b/src/plugins/android/androidtoolmenu.cpp
 @@ -2,6 +2,8 @@
@@ -2400,10 +2425,13 @@ index c761b588..c1d50281 100644
  #include <QCoreApplication>
  #include <QDialogButtonBox>
  #include <QFileDialog>
-@@ -39,6 +47,17 @@
+@@ -39,6 +47,20 @@
  #include <QMessageBox>
  #include <QPushButton>
  #include <QScrollArea>
++#include <QThread>
++
++#include <functional>
 +#include <QTimer>
 +
 +#ifdef Q_OS_ANDROID
@@ -2418,7 +2446,7 @@ index c761b588..c1d50281 100644
  
  using namespace ProjectExplorer;
  using namespace QtTaskTree;
-@@ -348,6 +367,130 @@ static void installApkFile()
+@@ -348,6 +370,139 @@ static void installApkFile()
      GlobalTaskTree::start(recipe);
  }
  
@@ -2485,8 +2513,17 @@ index c761b588..c1d50281 100644
 +    }
 +    for (int p : std::as_const(open)) {
 +        const QString addr = QString("127.0.0.1:%1").arg(p);
-+        if (runAdb({"connect", addr}, 5).contains("connected to"))
-+            return addr;
++        if (!runAdb({"connect", addr}, 5).contains("connected to"))
++            continue;
++        // adb "connects" to any listening TCP port; only adbd completes the handshake and
++        // shows up as a device. Drop the others so they don't linger as offline devices.
++        for (int i = 0; i < 6; ++i) {
++            const QString state = runAdb({"-s", addr, "get-state"}, 3).trimmed();
++            if (state == "device" || state == "unauthorized")
++                return addr;
++            QThread::msleep(300);
++        }
++        runAdb({"disconnect", addr}, 3);
 +    }
 +    return {};
 +}
@@ -2549,21 +2586,30 @@ index c761b588..c1d50281 100644
  void setupAndroidToolsMenu()
  {
      Core::MenuBuilder devMenu(ANDROID_TOOLS_MENU_ID);
-@@ -391,6 +534,22 @@ void setupAndroidToolsMenu()
+@@ -391,6 +546,31 @@ void setupAndroidToolsMenu()
          }
      };
  
 +#ifdef Q_OS_ANDROID
 +    // The IDE's adb server dies with the app: reconnect to the last wireless-debugging address.
-+    QTimer::singleShot(3000, Core::ICore::instance(), [] {
++    // Retried a few times: right after a (re)start adbd or the network may not be ready yet.
++    static const std::function<void(int)> reconnect = [](int attempt) {
 +        const QString addr = Core::ICore::settings()->value("Android/QtIdeLastConnect").toString();
 +        if (addr.isEmpty())
 +            return;
 +        auto p = new Process(Core::ICore::instance());
 +        p->setCommand({AndroidConfig::adbToolPath(), {"connect", addr}});
-+        QObject::connect(p, &Process::done, p, &QObject::deleteLater);
++        QObject::connect(p, &Process::done, p, [p, attempt] {
++            const bool ok = p->allOutput().contains("connected to");
++            p->deleteLater();
++            static const int delaysMs[] = {10000, 30000, 60000};
++            if (!ok && attempt < int(std::size(delaysMs)))
++                QTimer::singleShot(delaysMs[attempt], Core::ICore::instance(),
++                                   [attempt] { reconnect(attempt + 1); });
++        });
 +        p->start();
-+    });
++    };
++    QTimer::singleShot(3000, Core::ICore::instance(), [] { reconnect(0); });
 +    Core::ActionBuilder(Core::ActionManager::instance(), "Android.Tools.ConnectThisDevice")
 +        .setText(Android::Tr::tr("Connect This Device (Wireless Debugging)..."))
 +        .addOnTriggered(&connectThisDevice).addToContainer(ANDROID_TOOLS_MENU_ID);
@@ -2629,29 +2675,45 @@ index cb1b6e25..8bbe89f7 100644
      return !totalRam || *totalRam >= minRam;
  }
 diff --git a/src/plugins/projectexplorer/kitmanager.cpp b/src/plugins/projectexplorer/kitmanager.cpp
-index 7a0cdfb2..610999c4 100644
+index 7a0cdfb2..d435d58a 100644
 --- a/src/plugins/projectexplorer/kitmanager.cpp
 +++ b/src/plugins/projectexplorer/kitmanager.cpp
-@@ -242,6 +242,18 @@ void KitManager::restoreKits()
+@@ -242,6 +242,34 @@ void KitManager::restoreKits()
          }
      }
  
 +#ifdef Q_OS_ANDROID
 +    // On an Android host a "Desktop" kit would build programs for the IDE's own sandbox, not
-+    // apps: only the Android plugin's kits are useful. Drop auto-detected desktop kits.
++    // apps: only the Android plugin's kits are useful. Drop desktop kits, including ones
++    // saved by earlier versions.
 +    for (auto it = resultList.begin(); it != resultList.end();) {
-+        if ((*it)->detectionSource().isAutoDetected()
-+            && RunDeviceTypeKitAspect::deviceTypeId(it->get()) == Constants::DESKTOP_DEVICE_TYPE)
++        if (RunDeviceTypeKitAspect::deviceTypeId(it->get()) == Constants::DESKTOP_DEVICE_TYPE)
 +            it = resultList.erase(it);
 +        else
 +            ++it;
++    }
++    // Earlier Quarry builds auto-created a kit named after the toolchain ABI, which the
++    // Android plugin later turned into a duplicate of its own kit. Drop it when the real one
++    // is there.
++    const bool haveAndroidKit = Utils::anyOf(resultList, [](const std::unique_ptr<Kit> &k) {
++        return k->detectionSource().isAutoDetected()
++               && RunDeviceTypeKitAspect::deviceTypeId(k.get()) == "Android.Device.Type";
++    });
++    if (haveAndroidKit) {
++        for (auto it = resultList.begin(); it != resultList.end();) {
++            if (!(*it)->detectionSource().isAutoDetected()
++                && (*it)->unexpandedDisplayName() == "arm-linux-android-elf-64bit")
++                it = resultList.erase(it);
++            else
++                ++it;
++        }
 +    }
 +#endif
 +
      const Abis abisOfBinary = d->m_binaryForKit.isEmpty()
              ? Abis() : Abi::abisOfBinary(d->m_binaryForKit);
      const bool haveKitForBinary = abisOfBinary.isEmpty()
-@@ -254,7 +266,9 @@ void KitManager::restoreKits()
+@@ -254,7 +282,9 @@ void KitManager::restoreKits()
      if (resultList.empty() || !haveKitForBinary) {
          // No kits exist yet, so let's try to autoconfigure some from the toolchains we know.
          decltype(resultList) tempList;
@@ -2680,6 +2742,45 @@ index 37fdbff1..30c2731b 100644
      }
  
      QString buildKey() const;
+diff --git a/src/plugins/qtsupport/gettingstartedwelcomepage.cpp b/src/plugins/qtsupport/gettingstartedwelcomepage.cpp
+index 08d2d573..35a7f5b7 100644
+--- a/src/plugins/qtsupport/gettingstartedwelcomepage.cpp
++++ b/src/plugins/qtsupport/gettingstartedwelcomepage.cpp
+@@ -32,6 +32,8 @@
+ 
+ #include <qapplicationstatic.h>
+ #include <QDesktopServices>
++#include <QDirIterator>
++#include <QFile>
+ #include <QDialogButtonBox>
+ #include <QElapsedTimer>
+ #include <QGridLayout>
+@@ -145,6 +147,25 @@ static FilePath copyToAlternativeLocation(const FilePath &proFile,
+             Result<> result = projectDir.copyRecursively(targetDir);
+ 
+             if (result) {
++#ifdef Q_OS_ANDROID
++                // qt-android-fullport: Quarry ships the examples read-only, and the copy keeps
++                // those permissions. Make the copy the user's to edit and build in.
++                {
++                    const auto makeWritable = [](const QString &path, bool dir) {
++                        QFile::setPermissions(path, QFile::permissions(path) | QFile::WriteOwner
++                                                        | QFile::ReadOwner
++                                                        | (dir ? QFile::ExeOwner : QFile::Permissions()));
++                    };
++                    makeWritable(targetDir.path(), true);
++                    QDirIterator it(targetDir.path(), QDir::AllEntries | QDir::NoDotAndDotDot
++                                                          | QDir::Hidden | QDir::System,
++                                    QDirIterator::Subdirectories);
++                    while (it.hasNext()) {
++                        it.next();
++                        makeWritable(it.filePath(), it.fileInfo().isDir() && !it.fileInfo().isSymLink());
++                    }
++                }
++#endif
+                 // set vars to new location
+                 const FilePaths::Iterator end = filesToOpen.end();
+                 for (FilePaths::Iterator it = filesToOpen.begin(); it != end; ++it) {
 diff --git a/src/shared/qtsingleapplication/qtsingleapplication.cpp b/src/shared/qtsingleapplication/qtsingleapplication.cpp
 index c0640abd..249da8dd 100644
 --- a/src/shared/qtsingleapplication/qtsingleapplication.cpp

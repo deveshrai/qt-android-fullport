@@ -1,6 +1,15 @@
 --- a/qtbase/src/plugins/platforms/android/qandroidplatformopenglwindow.cpp
 +++ b/qtbase/src/plugins/platforms/android/qandroidplatformopenglwindow.cpp
-@@ -65,7 +65,10 @@
+@@ -4,6 +4,8 @@
+ // Qt-Security score:significant reason:default
+ 
+ #include "qandroidplatformopenglwindow.h"
++#include <QtCore/qpointer.h>
++#include <QtCore/qtimer.h>
+ 
+ #include "androidjnimain.h"
+ #include "qandroideventdispatcher.h"
+@@ -65,7 +67,18 @@
          static constexpr char funcName[] = "QAndroidPlatformOpenGLWindow::eglSurface()";
          QtAndroidPrivate::AndroidDeadlockProtector protector(funcName);
          if (!protector.acquire()) {
@@ -9,6 +18,14 @@
 +            // is being resumed while an app keeps rendering in the background). Skip this
 +            // frame rather than abort; the next frame after the resume creates the surface.
 +            qWarning("Failed to acquire deadlock protector for %s; skipping frame.", funcName);
-             return m_eglSurface;
++            // Nothing else asks for this frame again, so the window would keep showing a
++            // stale image while still taking input. Expose it again once the UI thread is free.
++            QPointer<QWindow> w = window();
++            QTimer::singleShot(50, w, [w] {
++                if (w && w->isVisible())
++                    QWindowSystemInterface::handleExposeEvent(w, QRect(QPoint(0, 0), w->geometry().size()));
++            });
++            return m_eglSurface;
          }
  
+         createSurface();

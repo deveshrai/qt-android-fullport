@@ -83,3 +83,18 @@ Legend: ✅ verified (emulator; 📱 = also on a Galaxy Tab SM-X840, Android 17)
   Android loads plugins RTLD_LOCAL and typeinfo without a key function is per-library
 - "Android build SDK version is not defined": sdkmanager (cmdline-tools jars) is now shipped
 - CMake from the IDE: the on-device NDK always uses the legacy toolchain file
+
+## Debugging (2026-12-21, Galaxy Tab, DeX)
+- ✅📱 F5 on WordCounter: build, deploy, lldb-server via run-as, attach. Stops at a breakpoint in
+  main() and in MainWindow::countWords; Locals, Stack (incl. moc frames), Breakpoints views;
+  Continue; Shift+F5 stops the app; the IDE stays up (docs/quarry-debugger-*.png)
+- ✅📱 Startup reconnect retries the saved wireless-debugging address (3 s, +10 s, +30 s, +60 s);
+  the port scan disconnects ports that are not adbd
+
+## Examples and kits
+- ✅📱 Welcome → Example → Copy Project and Open: the copy is writable, configures, shows the
+  full tree, builds and runs (Qt Quick Controls Contact List, docs/quarry-contactlist-run.png)
+- ✅📱 Only the "Qt 6.12.0 for Android arm64-v8a" kit is offered (stale ABI-named and desktop
+  kits are dropped)
+- ✅📱 Qt patch 0008 now re-exposes a window after a skipped frame (the IDE could freeze on a
+  stale image after another app's window closed)

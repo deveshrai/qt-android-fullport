@@ -10,6 +10,8 @@ IDE is designed for a real keyboard, a mouse or touchpad, and a big screen.
 
 ![Quarry in Samsung DeX: Calqlatr built in the IDE and running beside it](docs/qtide-tablet-dex-run.png)
 
+![Debugging an app on the same tablet: stopped at a breakpoint, with the stack and locals](docs/quarry-debugger-locals.png)
+
 ## What's inside
 
 One sideloaded APK (`io.qtide`) carries everything. On first launch it unpacks about
@@ -35,9 +37,11 @@ This is early. Builds are numbered `0.1.aN` and published as pre-releases.
 |---|---|
 | ✅ | 245 of Qt's 277 examples build on the device and run (the other 32 can't target Android); see [docs/SAMPLES.md](docs/SAMPLES.md) |
 | ✅ | New Project wizard → build → deploy → run, all from the IDE (emulator and a Galaxy Tab on Android 17, in DeX and in tablet mode) |
-| ✅ | clangd diagnostics, integrated terminal, Help and Examples, app output |
-| 🔧 | C++ debugging: lldb attaches on the device; finishing the IDE side |
-| 🔧 | Qt Designer form editor; code completion; QML tooling: being checked |
+| ✅ | C++ debugging on the device: breakpoints, stack, locals, continue and stop, from the IDE |
+| ✅ | Qt Widgets Designer form editor, including drag and drop from the widget box |
+| ✅ | clangd code completion and diagnostics, integrated terminal, Help, app output |
+| ✅ | Examples open as a writable copy in `~/projects`, with the full source tree |
+| 🔧 | QML tooling (qmlls), Android Keystore for credentials: not checked yet |
 
 The full checklist is in [docs/USABILITY.md](docs/USABILITY.md).
 
@@ -76,6 +80,7 @@ arm64 tablet emulator that's used for testing. The design is described in
 - Android 15+ shows an "app compatibility / 16 KB" notice for this debuggable build.
   The libraries are 16 KB-aligned but stored compressed. Tap *Don't show again*.
 - In the project tree, files open with a double tap.
+- Closing a Qt Quick app's window can log a crash backtrace in Application Output.
 - Credentials are stored in app-private settings, not yet in the Android Keystore.
 
 ## Licenses and trademarks

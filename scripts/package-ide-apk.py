@@ -276,7 +276,7 @@ Settings\\AutoRestoreLastSession=true
     if not os.path.exists(sdktool):
         sdktool = shutil.which("sdktool") or sdktool
     subprocess.run([sdktool, f"--sdkpath={q}/share/qtcreator/QtProject/qtcreator", "addQt",
-                    "--id", "qtide.qt6.android", "--name", f"Qt {QT_VER} for Android (QtIDE)",
+                    "--id", "qtide.qt6.android", "--name", f"Qt {QT_VER} for Android (Quarry)",
                     "--qmake", f"{DEV_QT}/bin/qmake", "--type", "Qt4ProjectManager.QtVersion.Android",
                     "--abis", "arm64-v8a"], check=True)
 
