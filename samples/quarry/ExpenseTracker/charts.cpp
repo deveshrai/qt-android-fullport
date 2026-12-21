@@ -14,7 +14,7 @@ static const QColor kMuted(0x64, 0x74, 0x8b);
 DonutChart::DonutChart(QWidget *parent)
     : QWidget(parent)
 {
-    setMinimumSize(180, 180);
+    setMinimumSize(120, 120);
 }
 
 void DonutChart::setSlices(const QList<Slice> &slices, const QString &centerText)

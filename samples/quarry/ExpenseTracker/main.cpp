@@ -3,7 +3,9 @@
 #include "mainwindow.h"
 #include "store.h"
 
+#include <QAbstractItemView>
 #include <QApplication>
+#include <QScroller>
 #include <QMessageBox>
 #include <QPalette>
 #include <QStyle>
@@ -38,5 +40,16 @@ int main(int argc, char *argv[])
 
     MainWindow window;
     window.show();
+#ifdef Q_OS_ANDROID
+    // Touch screens: Qt Widgets doesn't scroll with a finger by itself. Let a drag scroll
+    // (and flick) every scrolling view; taps still select and click.
+    for (QAbstractScrollArea *area : window.findChildren<QAbstractScrollArea *>()) {
+        QScroller::grabGesture(area->viewport(), QScroller::LeftMouseButtonGesture);
+        if (auto view = qobject_cast<QAbstractItemView *>(area)) {
+            view->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
+            view->setHorizontalScrollMode(QAbstractItemView::ScrollPerPixel);
+        }
+    }
+#endif
     return app.exec();
 }

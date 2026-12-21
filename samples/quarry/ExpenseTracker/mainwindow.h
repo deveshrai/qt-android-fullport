@@ -15,7 +15,11 @@ public:
     explicit MainWindow(QWidget *parent = nullptr);
     ~MainWindow() override;
 
+protected:
+    void resizeEvent(QResizeEvent *event) override;
+
 private:
+    void applyLayout(bool narrow);
     void refresh();
     void refreshDashboard();
     void refreshTransactions();
@@ -30,4 +34,6 @@ private:
     QDate m_month;
     QSqlQueryModel *m_txModel = nullptr;
     QTimer m_deleteArm;
+    int m_layoutMode = -1; // 0 wide, 1 narrow
+    int m_tilesMode = -1;  // 0 one row, 1 two by two
 };

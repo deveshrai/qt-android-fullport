@@ -3208,6 +3208,29 @@ index 7a0cdfb2..d435d58a 100644
  
          // Now make the "best" temporary kits permanent. The logic is as follows:
          //     - If the user has requested a kit for a given binary and one or more kits
+diff --git a/src/plugins/projectexplorer/projecttreewidget.cpp b/src/plugins/projectexplorer/projecttreewidget.cpp
+index 1cfc5f41..79988911 100644
+--- a/src/plugins/projectexplorer/projecttreewidget.cpp
++++ b/src/plugins/projectexplorer/projecttreewidget.cpp
+@@ -292,6 +292,18 @@ ProjectTreeWidget::ProjectTreeWidget()
+             m_view, &QTreeView::expand);
+     connect(m_view, &QAbstractItemView::activated,
+             this, &ProjectTreeWidget::openItem);
++#ifdef Q_OS_ANDROID
++    // Touch: one tap opens a file, or opens/closes a folder (the arrows are small for fingers).
++    connect(m_view, &QAbstractItemView::clicked, this, [this](const QModelIndex &index) {
++        if (QGuiApplication::keyboardModifiers() != Qt::NoModifier)
++            return; // extending a selection
++        Node *node = m_model->nodeForIndex(index);
++        if (node && node->asFileNode())
++            openItem(index);
++        else if (m_model->hasChildren(index))
++            m_view->setExpanded(index, !m_view->isExpanded(index));
++    });
++#endif
+     connect(m_view->selectionModel(), &QItemSelectionModel::currentChanged,
+             this, &ProjectTreeWidget::handleCurrentItemChange);
+     connect(m_view, &QWidget::customContextMenuRequested,
 diff --git a/src/plugins/projectexplorer/runcontrol.h b/src/plugins/projectexplorer/runcontrol.h
 index 37fdbff1..30c2731b 100644
 --- a/src/plugins/projectexplorer/runcontrol.h

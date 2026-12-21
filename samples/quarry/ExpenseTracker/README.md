@@ -21,6 +21,13 @@ an Android tablet/foldable; the same source builds on desktop Qt.
 Data stays on the device in SQLite (`QStandardPaths::AppDataLocation`). The first start loads
 a year of sample data, the same as the original's (same generator and seed).
 
+## Any screen size
+
+The layout follows the window width: below 760 px the sidebar becomes a row of tabs and
+the dashboard stacks into one scrolling column; below 1100 px the stat tiles go two by two;
+narrow screens drop the less important table columns. On Android, every scrolling view
+scrolls with a finger (`QScroller`).
+
 ## How it's made
 
 A qmake project (`ExpenseTracker.pro`): Qt Widgets + Qt SQL (the SQLite driver).

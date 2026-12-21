@@ -136,3 +136,8 @@ Legend: ✅ verified (emulator; 📱 = also on a Galaxy Tab SM-X840, Android 17)
   built, deployed and run from Quarry on the Fold (docs/quarry-expensetracker-dashboard.png)
 - ✅📱 Quarry's samples (samples/quarry: GraphingCalculator, WordCounter, ExpenseTracker) are
   bundled and copied to ~/projects on first start, once each; existing folders are left alone
+- ✅📱 Project tree: one tap opens a file, or opens/closes a folder (Android)
+- ℹ️ Qt Widgets apps on Android don't scroll with a finger by themselves; the samples use
+  `QScroller::grabGesture(viewport, LeftMouseButtonGesture)` (works on the Fold)
+- 🛠 tools/qshot: screenshots of a desktop Qt app at phone/foldable/desktop sizes (offscreen),
+  listing widgets that are too wide; used to check the samples are responsive

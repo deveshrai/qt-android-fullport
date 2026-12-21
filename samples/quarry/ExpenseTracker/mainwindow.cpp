@@ -6,7 +6,9 @@
 #include "transactiondialog.h"
 
 #include <QDir>
+#include <QGridLayout>
 #include <QHeaderView>
+#include <QResizeEvent>
 #include <QInputDialog>
 #include <QLocale>
 #include <QProgressBar>
@@ -23,12 +25,13 @@ static QString monthName(const QDate &d)
 
 // A stat tile: a small title, the amount, and how it compares with the month before.
 static QString tile(const QString &title, const QString &value, const QString &delta,
-                    bool good)
+                    bool good, bool narrow)
 {
     return QStringLiteral("<div style='color:#64748b'>%1</div>"
-                          "<div style='font-size:22pt;font-weight:600'>%2</div>"
+                          "<div style='font-size:%5pt;font-weight:600'>%2</div>"
                           "<div style='color:%3'>%4</div>")
-        .arg(title, value, good ? QStringLiteral("#16a34a") : QStringLiteral("#dc2626"), delta);
+        .arg(title, value, good ? QStringLiteral("#16a34a") : QStringLiteral("#dc2626"), delta,
+             QString::number(narrow ? 15 : 22));
 }
 
 static void setupTable(QTableWidget *t, const QStringList &headers)
@@ -73,6 +76,10 @@ MainWindow::MainWindow(QWidget *parent)
         "  border: none; color: #0f172a; }"
         "QPushButton { background: #4f46e5; color: white; border-radius: 8px; padding: 8px 14px; }"
         "QPushButton:pressed { background: #4338ca; }"));
+
+    // The wide layout's minimum width must not stop the window getting narrow enough to
+    // switch to the narrow one (resizeEvent picks the layout).
+    layout()->setSizeConstraint(QLayout::SetNoConstraint);
 
     ui->pages->setCurrentIndex(0);
     ui->nav->setCurrentRow(0);
@@ -203,6 +210,110 @@ MainWindow::MainWindow(QWidget *parent)
     refresh();
 }
 
+// Below this width (a phone, or a foldable folded) the sidebar becomes a row of tabs and
+// the dashboard stacks into one scrolling column.
+static constexpr int kNarrowWidth = 760;
+
+void MainWindow::resizeEvent(QResizeEvent *event)
+{
+    QMainWindow::resizeEvent(event);
+    const int width = event->size().width();
+    const bool wasNarrow = m_layoutMode == 1;
+    applyLayout(width < kNarrowWidth);
+    if (m_layoutMode == 1)
+        ui->nav->setGridSize(QSize((width - 4) / ui->nav->count(), ui->nav->height() - 4));
+    if (wasNarrow != (m_layoutMode == 1))
+        refresh();
+    // Stat tiles: four in a row when there's room for the amounts, else two by two.
+    const bool twoByTwo = width < 1100;
+    if (m_tilesMode != int(twoByTwo)) {
+        m_tilesMode = int(twoByTwo);
+        QLabel *tiles[] = {ui->incomeTile, ui->spendingTile, ui->netTile, ui->rateTile};
+        for (int i = 0; i < 4; ++i) {
+            ui->tilesGrid->removeWidget(tiles[i]);
+            ui->tilesGrid->addWidget(tiles[i], twoByTwo ? i / 2 : 0, twoByTwo ? i % 2 : i);
+        }
+    }
+}
+
+void MainWindow::applyLayout(bool narrow)
+{
+    if (m_layoutMode == int(narrow))
+        return;
+    m_layoutMode = int(narrow);
+
+    // Navigation: a sidebar, or a strip of tabs across the top.
+    ui->rootLayout->setDirection(narrow ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
+    ui->nav->setFlow(narrow ? QListView::LeftToRight : QListView::TopToBottom);
+    ui->nav->setWrapping(false);
+    ui->nav->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    ui->nav->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    static const char *const wideNames[] = {"Dashboard", "Transactions", "Recurring", "Reports", "Settings"};
+    static const char *const narrowNames[] = {"Home", "Activity", "Repeats", "Reports", "Settings"};
+    for (int i = 0; i < ui->nav->count(); ++i)
+        ui->nav->item(i)->setText(tr(narrow ? narrowNames[i] : wideNames[i]));
+    ui->dashboardLayout->setContentsMargins(narrow ? QMargins(8, 8, 8, 8) : QMargins(11, 11, 11, 11));
+    ui->tilesGrid->setSpacing(narrow ? 8 : 14);
+    ui->chartsRow->setSpacing(narrow ? 8 : 14);
+    ui->listsRow->setSpacing(narrow ? 8 : 14);
+    if (narrow) {
+        const int h = ui->nav->sizeHintForRow(0) + 8;
+        ui->nav->setMinimumSize(0, h);
+        ui->nav->setMaximumSize(QWIDGETSIZE_MAX, h);
+        // Five tabs sharing the width.
+        ui->nav->setStyleSheet(QStringLiteral("QListWidget#nav { padding: 0; }"
+                                              "QListWidget#nav::item { padding: 8px 0; margin: 2px; }"));
+        for (int i = 0; i < ui->nav->count(); ++i)
+            ui->nav->item(i)->setTextAlignment(Qt::AlignCenter);
+        ui->nav->setUniformItemSizes(true);
+    } else {
+        ui->nav->setMinimumSize(200, 0);
+        ui->nav->setMaximumSize(200, QWIDGETSIZE_MAX);
+        ui->nav->setStyleSheet({});
+        ui->nav->setGridSize({});
+        for (int i = 0; i < ui->nav->count(); ++i)
+            ui->nav->item(i)->setTextAlignment(Qt::AlignLeft | Qt::AlignVCenter);
+    }
+
+    // Charts and lists: side by side, or one under the other.
+    const auto dir = narrow ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight;
+    ui->chartsRow->setDirection(dir);
+    ui->listsRow->setDirection(dir);
+    ui->monthRow->setSpacing(narrow ? 4 : 6);
+    ui->quickAddButton->setText(narrow ? tr("Add") : tr("Add transaction"));
+
+    // Transactions: the search box gets its own row; tags and notes columns hide.
+    QWidget *filters[] = {ui->typeCombo, ui->categoryCombo, ui->addButton, ui->editButton,
+                          ui->deleteButton};
+    for (QComboBox *c : {ui->typeCombo, ui->categoryCombo}) {
+        c->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+        c->setMinimumContentsLength(6);
+    }
+    ui->filterGrid->removeWidget(ui->searchEdit);
+    for (QWidget *w : filters)
+        ui->filterGrid->removeWidget(w);
+    if (narrow) { // search / type, category / add, edit, delete
+        ui->filterGrid->addWidget(ui->searchEdit, 0, 0, 1, 6);
+        ui->filterGrid->addWidget(filters[0], 1, 0, 1, 3);
+        ui->filterGrid->addWidget(filters[1], 1, 3, 1, 3);
+        for (int i = 2; i < 5; ++i)
+            ui->filterGrid->addWidget(filters[i], 2, (i - 2) * 2, 1, 2);
+    } else {
+        ui->filterGrid->addWidget(ui->searchEdit, 0, 0);
+        for (int i = 0; i < 5; ++i)
+            ui->filterGrid->addWidget(filters[i], 0, i + 1);
+    }
+    for (int c = 0; c < 6; ++c)
+        ui->filterGrid->setColumnStretch(c, narrow || c == 0 ? 1 : 0);
+    ui->addButton->setText(narrow ? tr("Add") : tr("Add…"));
+    ui->editButton->setText(narrow ? tr("Edit") : tr("Edit…"));
+    if (m_txModel->columnCount() > 6) {
+        ui->txView->setColumnHidden(2, narrow);
+        ui->txView->setColumnHidden(5, narrow);
+        ui->txView->setColumnHidden(6, narrow);
+    }
+}
+
 MainWindow::~MainWindow()
 {
     delete ui;
@@ -238,13 +349,13 @@ void MainWindow::refreshDashboard()
     };
     const double rate = in > 0 ? 100.0 * double(in - out) / double(in) : 0.0;
     const double ratePrev = inPrev > 0 ? 100.0 * double(inPrev - outPrev) / double(inPrev) : 0.0;
-    ui->incomeTile->setText(tile(tr("Income"), Money::format(in), delta(in, inPrev), in >= inPrev));
-    ui->spendingTile->setText(tile(tr("Spending"), Money::format(out), delta(out, outPrev), out <= outPrev));
+    ui->incomeTile->setText(tile(tr("Income"), Money::format(in), delta(in, inPrev), in >= inPrev, m_layoutMode == 1));
+    ui->spendingTile->setText(tile(tr("Spending"), Money::format(out), delta(out, outPrev), out <= outPrev, m_layoutMode == 1));
     ui->netTile->setText(tile(tr("Net"), Money::signedFormat(in - out),
                               tr("last month %1").arg(Money::signedFormat(inPrev - outPrev)),
-                              in - out >= 0));
+                              in - out >= 0, m_layoutMode == 1));
     ui->rateTile->setText(tile(tr("Savings rate"), QStringLiteral("%1%").arg(rate, 0, 'f', 1),
-                               tr("last month %1%").arg(ratePrev, 0, 'f', 1), rate >= ratePrev));
+                               tr("last month %1%").arg(ratePrev, 0, 'f', 1), rate >= ratePrev, m_layoutMode == 1));
 
     QList<FlowChart::Month> months;
     for (int i = 5; i >= 0; --i) {
@@ -352,6 +463,9 @@ void MainWindow::refreshTransactions()
     q.exec();
     m_txModel->setQuery(std::move(q));
     ui->txView->hideColumn(0);
+    ui->txView->setColumnHidden(2, m_layoutMode == 1);
+    ui->txView->setColumnHidden(5, m_layoutMode == 1);
+    ui->txView->setColumnHidden(6, m_layoutMode == 1);
     ui->txView->resizeColumnsToContents();
 }
 

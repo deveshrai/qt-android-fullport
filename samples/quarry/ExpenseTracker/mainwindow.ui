@@ -30,6 +30,17 @@
     <item>
      <widget class="QStackedWidget" name="pages">
       <widget class="QWidget" name="dashboardPage">
+       <layout class="QVBoxLayout" name="dashboardPageLayout">
+        <property name="leftMargin"><number>0</number></property>
+        <property name="topMargin"><number>0</number></property>
+        <property name="rightMargin"><number>0</number></property>
+        <property name="bottomMargin"><number>0</number></property>
+        <item>
+         <widget class="QScrollArea" name="dashboardScroll">
+          <property name="frameShape"><enum>QFrame::NoFrame</enum></property>
+          <property name="horizontalScrollBarPolicy"><enum>Qt::ScrollBarAlwaysOff</enum></property>
+          <property name="widgetResizable"><bool>true</bool></property>
+          <widget class="QWidget" name="dashboardContent">
        <layout class="QVBoxLayout" name="dashboardLayout">
         <property name="spacing"><number>14</number></property>
         <item>
@@ -54,12 +65,12 @@
          </layout>
         </item>
         <item>
-         <layout class="QHBoxLayout" name="tilesRow">
+         <layout class="QGridLayout" name="tilesGrid">
           <property name="spacing"><number>14</number></property>
-          <item><widget class="QLabel" name="incomeTile"><property name="text"><string>Income</string></property></widget></item>
-          <item><widget class="QLabel" name="spendingTile"><property name="text"><string>Spending</string></property></widget></item>
-          <item><widget class="QLabel" name="netTile"><property name="text"><string>Net</string></property></widget></item>
-          <item><widget class="QLabel" name="rateTile"><property name="text"><string>Savings rate</string></property></widget></item>
+          <item row="0" column="0"><widget class="QLabel" name="incomeTile"><property name="text"><string>Income</string></property><property name="wordWrap"><bool>true</bool></property></widget></item>
+          <item row="0" column="1"><widget class="QLabel" name="spendingTile"><property name="text"><string>Spending</string></property><property name="wordWrap"><bool>true</bool></property></widget></item>
+          <item row="0" column="2"><widget class="QLabel" name="netTile"><property name="text"><string>Net</string></property><property name="wordWrap"><bool>true</bool></property></widget></item>
+          <item row="0" column="3"><widget class="QLabel" name="rateTile"><property name="text"><string>Savings rate</string></property><property name="wordWrap"><bool>true</bool></property></widget></item>
          </layout>
         </item>
         <item>
@@ -91,7 +102,7 @@
            <widget class="QGroupBox" name="latestBox">
             <property name="title"><string>Latest transactions</string></property>
             <layout class="QVBoxLayout" name="latestLayout">
-             <item><widget class="QTableWidget" name="latestTable"/></item>
+             <item><widget class="QTableWidget" name="latestTable"><property name="minimumSize"><size><width>0</width><height>300</height></size></property></widget></item>
             </layout>
            </widget>
           </item>
@@ -99,24 +110,28 @@
            <widget class="QGroupBox" name="budgetBox">
             <property name="title"><string>Budgets (double-click to set a limit)</string></property>
             <layout class="QVBoxLayout" name="budgetLayout">
-             <item><widget class="QTableWidget" name="budgetTable"/></item>
+             <item><widget class="QTableWidget" name="budgetTable"><property name="minimumSize"><size><width>0</width><height>300</height></size></property></widget></item>
             </layout>
            </widget>
           </item>
          </layout>
         </item>
        </layout>
+          </widget>
+         </widget>
+        </item>
+       </layout>
       </widget>
       <widget class="QWidget" name="transactionsPage">
        <layout class="QVBoxLayout" name="transactionsLayout">
         <item>
-         <layout class="QHBoxLayout" name="filterRow">
-          <item><widget class="QLineEdit" name="searchEdit"><property name="placeholderText"><string>Search payee, note or tag</string></property><property name="clearButtonEnabled"><bool>true</bool></property></widget></item>
-          <item><widget class="QComboBox" name="typeCombo"/></item>
-          <item><widget class="QComboBox" name="categoryCombo"/></item>
-          <item><widget class="QPushButton" name="addButton"><property name="text"><string>Add…</string></property></widget></item>
-          <item><widget class="QPushButton" name="editButton"><property name="text"><string>Edit…</string></property></widget></item>
-          <item><widget class="QPushButton" name="deleteButton"><property name="text"><string>Delete</string></property></widget></item>
+         <layout class="QGridLayout" name="filterGrid">
+          <item row="0" column="0"><widget class="QLineEdit" name="searchEdit"><property name="placeholderText"><string>Search payee, note or tag</string></property><property name="clearButtonEnabled"><bool>true</bool></property></widget></item>
+          <item row="0" column="1"><widget class="QComboBox" name="typeCombo"/></item>
+          <item row="0" column="2"><widget class="QComboBox" name="categoryCombo"/></item>
+          <item row="0" column="3"><widget class="QPushButton" name="addButton"><property name="text"><string>Add…</string></property></widget></item>
+          <item row="0" column="4"><widget class="QPushButton" name="editButton"><property name="text"><string>Edit…</string></property></widget></item>
+          <item row="0" column="5"><widget class="QPushButton" name="deleteButton"><property name="text"><string>Delete</string></property></widget></item>
          </layout>
         </item>
         <item><widget class="QTableView" name="txView"/></item>
