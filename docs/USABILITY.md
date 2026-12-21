@@ -3,7 +3,7 @@
 "Fully usable" means a developer can do all of this in Qt Creator on the tablet, from the UI,
 with no scripts. Each item is checked on the emulator first, then on real hardware.
 
-Legend: ✅ verified (emulator) · 🔧 works with caveats · ⬜ not yet checked · ❌ known broken
+Legend: ✅ verified (emulator; 📱 = also on a Galaxy Tab SM-X840, Android 17) · 🔧 works with caveats · ⬜ not yet checked · ❌ known broken
 
 ## Start-up and setup
 - ✅ Install the APK, first launch unpacks the Toolchain Set, Qt, NDK, SDK and docs
@@ -37,8 +37,10 @@ Legend: ✅ verified (emulator) · 🔧 works with caveats · ⬜ not yet checke
 - ✅ Deploy to the same tablet: Tools → Android → Connect This Device (Wireless Debugging).
   Pair once with the pairing code; afterwards the IDE reconnects to the last address at start.
   Termux's adb has no mDNS, so the port shown under "IP address & Port" is typed in
-- ✅ Run: the app installs and launches on the tablet (docs/qtide-run-from-ide.png)
-- ⬜ Application Output shows the app's logcat
+- ✅📱 Run: the app installs and launches on the tablet (docs/qtide-run-from-ide.png).
+  Real tablet in DeX: Examples → Calqlatr → configure → build (1m36s) → pair/connect →
+  Run; the app opens in its own window next to the IDE (docs/qtide-tablet-dex-run.png)
+- ✅📱 Application Output shows the app's logcat
 - ⬜ Clean, rebuild, switching build configurations
 
 ## Tools
