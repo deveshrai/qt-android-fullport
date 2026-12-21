@@ -1,0 +1,40 @@
+--- a/qtbase/src/plugins/platforms/android/qandroidplatformdrag.h
++++ b/qtbase/src/plugins/platforms/android/qandroidplatformdrag.h
+@@ -6,6 +6,7 @@
+ #define QANDROIDPLATFORMDRAG_H
+ 
+ #include <qpa/qplatformdrag.h>
++#include <QtGui/private/qsimpledrag_p.h>
+ #include <QtCore/qjnitypes.h>
+ #include <QtCore/qjniobject.h>
+ #include <QtCore/qjniarray.h>
+@@ -55,6 +56,9 @@
+     std::unique_ptr<QMimeData> m_externalMimeData; // Mime data for an incoming cross-process drag
+     Qt::DropAction m_executedAction = Qt::IgnoreAction;
+     QEventLoop *m_dragLoop = nullptr;
++    // qt-android-fullport: drags whose data no other app can use (only application-specific
++    // formats, e.g. Qt Widgets Designer) stay inside Qt; any pointer or touch input drives them.
++    QSimpleDrag m_internalDrag;
+ 
+     // The live drag handler, touched only on the Qt GUI thread.
+     static QAndroidPlatformDrag *s_currentDrag;
+--- a/qtbase/src/plugins/platforms/android/qandroidplatformdrag.cpp
++++ b/qtbase/src/plugins/platforms/android/qandroidplatformdrag.cpp
+@@ -145,6 +145,9 @@
+         }
+     }
+ 
++    if (mimeTypes.isEmpty())
++        return m_internalDrag.drag(drag);
++
+     // Drag shadow from the QDrag pixmap.
+     Bitmap shadowBitmap = QJniObject();
+     QPixmap pixmap = drag->pixmap();
+@@ -183,6 +186,7 @@
+ 
+ void QAndroidPlatformDrag::cancelDrag()
+ {
++    m_internalDrag.cancelDrag();
+     if (m_dragManager.isValid())
+         m_dragManager.callMethod<void>("cancelDrag");
+     if (m_dragLoop)

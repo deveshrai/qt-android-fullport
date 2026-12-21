@@ -144,10 +144,10 @@ index 8b66cb09..6f640e3e 100644
      // Make sure we honor the system's proxy settings
 diff --git a/src/app/qtide_android.cpp b/src/app/qtide_android.cpp
 new file mode 100644
-index 00000000..d1750a71
+index 00000000..e75aeaca
 --- /dev/null
 +++ b/src/app/qtide_android.cpp
-@@ -0,0 +1,454 @@
+@@ -0,0 +1,479 @@
 +// Copyright (C) 2026 qt-android-fullport contributors
 +// SPDX-License-Identifier: GPL-3.0-only WITH Qt-GPL-exception-1.0
 +
@@ -160,6 +160,7 @@ index 00000000..d1750a71
 +#include <QContextMenuEvent>
 +#include <QCoreApplication>
 +#include <QDialog>
++#include <QDrag>
 +#include <QInputMethod>
 +#include <QKeyEvent>
 +#include <QMouseEvent>
@@ -282,6 +283,15 @@ index 00000000..d1750a71
 +        const QFileInfo fi = it.nextFileInfo();
 +        if (fi.isSymLink())
 +            continue;
++        if (!writable) {
++            // Leave what Qt Creator writes into a project opened in place (by older versions)
++            // alone: its .qtcreator settings and build directories.
++            const QStringList parts = QDir(root).relativeFilePath(fi.filePath()).split('/');
++            if (std::any_of(parts.cbegin(), parts.cend(), [](const QString &s) {
++                    return s == ".qtcreator" || s.startsWith("build");
++                }))
++                continue;
++        }
 +        if (fi.isDir()) {
 +            if (writable)
 +                apply(fi.filePath(), true);
@@ -434,7 +444,14 @@ index 00000000..d1750a71
 +        case QEvent::MouseButtonPress: {
 +            auto me = static_cast<QMouseEvent *>(ev);
 +            auto w = qobject_cast<QWidget *>(obj);
-+            if (w && me->button() == Qt::LeftButton) {
++            // Only fingers and pens: a real mouse or touchpad (keyboard-and-mouse setups,
++            // DeX, Googlebooks) has a right button, and a held left button must stay a
++            // press, e.g. to start a drag in the form editor.
++            const QPointingDevice *dev = me->pointingDevice();
++            const bool touch = me->source() != Qt::MouseEventNotSynthesized
++                               || (dev && dev->type() != QInputDevice::DeviceType::Mouse
++                                   && dev->type() != QInputDevice::DeviceType::TouchPad);
++            if (w && touch && me->button() == Qt::LeftButton) {
 +                m_target = w;
 +                m_globalPos = me->globalPosition().toPoint();
 +                m_timer.start();
@@ -483,6 +500,12 @@ index 00000000..d1750a71
 +private:
 +    void fire()
 +    {
++        // A drag in progress (e.g. from the form editor's widget box) owns the gesture.
++        const QWidgetList tops = QApplication::topLevelWidgets();
++        for (QWidget *top : tops) {
++            if (top->findChild<QDrag *>())
++                return;
++        }
 +        QWidget *w = QApplication::widgetAt(m_globalPos);
 +        if (!w)
 +            w = m_target;
@@ -553,8 +576,8 @@ index 00000000..d1750a71
 +    const QString appData = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
 +    if (QFileInfo(appData).canonicalFilePath() != QFileInfo(files()).canonicalFilePath()
 +        && !QFileInfo(files()).isDir()) {
-+        QMessageBox::critical(nullptr, "QtIDE",
-+                              QString("QtIDE must be installed as io.qtide for the primary user "
++        QMessageBox::critical(nullptr, "Quarry",
++                              QString("Quarry must be installed as io.qtide for the primary user "
 +                                      "(files directory %1 not found).").arg(files()));
 +        return false;
 +    }
@@ -566,8 +589,8 @@ index 00000000..d1750a71
 +    }
 +
 +    if (!todo.isEmpty()) {
-+        QProgressDialog dialog(QCoreApplication::translate("QtIde", "Setting up QtIDE…"), {}, 0, 0);
-+        dialog.setWindowTitle("QtIDE");
++        QProgressDialog dialog(QCoreApplication::translate("QtIde", "Setting up Quarry…"), {}, 0, 0);
++        dialog.setWindowTitle("Quarry");
 +        dialog.setMinimumDuration(0);
 +        dialog.setCancelButton(nullptr);
 +        dialog.setWindowModality(Qt::ApplicationModal);
@@ -575,7 +598,7 @@ index 00000000..d1750a71
 +        for (const Component &c : std::as_const(todo)) {
 +            QString error;
 +            if (!unpack(c, dialog, &error)) {
-+                QMessageBox::critical(nullptr, "QtIDE", error);
++                QMessageBox::critical(nullptr, "Quarry", error);
 +                return false;
 +            }
 +        }
@@ -588,12 +611,14 @@ index 00000000..d1750a71
 +        if (c.name != "docs")
 +            continue;
 +        QFile stamp(files(".qtide/docs.readonly"));
-+        if (stamp.open(QIODevice::ReadOnly) && stamp.readAll().trimmed() == c.version.toUtf8())
++        const QByteArray want = c.version.toUtf8() + " rule2"; // bump when the rule changes
++        if (stamp.open(QIODevice::ReadOnly) && stamp.readAll().trimmed() == want)
 +            break;
 +        stamp.close();
++        setTreeWritable(files(c.root + "/examples"), true);  // undo older rules first
 +        setTreeWritable(files(c.root + "/examples"), false);
 +        if (stamp.open(QIODevice::WriteOnly | QIODevice::Truncate))
-+            stamp.write(c.version.toUtf8());
++            stamp.write(want);
 +    }
 +    linkPlugins();
 +    writeGradleDefaults();

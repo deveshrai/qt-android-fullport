@@ -1,43 +1,86 @@
-# qt-android-fullport
+# Quarry
 
-Qt Creator running natively on Android tablets (arm64, Android 12+) that builds,
-deploys and runs Qt 6 Android apps on the device itself.
+**Qt development on Android, for keyboard and mouse.**
 
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the design.
+Quarry is Qt Creator 20 and Qt 6.12, running natively on Android. It's made for Android
+devices you use like a laptop: tablets with a keyboard cover, Samsung DeX, and
+Googlebooks. You write, build, run and debug Qt apps on the device itself, with no PC and
+no Termux. The APK installs on any arm64 phone or tablet with Android 12 or later, but the
+IDE is designed for a real keyboard, a mouse or touchpad, and a big screen.
+
+![Quarry in Samsung DeX: Calqlatr built in the IDE and running beside it](docs/qtide-tablet-dex-run.png)
+
+## What's inside
+
+One sideloaded APK (`io.qtide`) carries everything. On first launch it unpacks about
+3 GB into its private storage:
+
+- **Qt Creator 20.0.2**: editor, clangd code model, CMake projects, Qt's examples and
+  documentation, an integrated terminal, Git, Android deploy and run.
+- **Qt 6.12.0 for Android arm64**, with its build tools (moc, rcc, qmlcachegen,
+  androiddeployqt and so on) built to run on Android.
+- **A pinned toolchain**: clang/lld 21, CMake, Ninja, JDK 17, Gradle, Python, lldb, Git
+  and bash. They are Termux packages relocated into the app, with no Termux app needed.
+- **The parts of the Android NDK and SDK** needed to build APKs: sysroot, platform 37,
+  build-tools jars and sdkmanager.
+
+Apps you build install on the same device through Android's **Wireless debugging**,
+which the IDE connects to itself (Tools → Android → Connect This Device).
 
 ## Status
 
-| # | Milestone | State |
-|---|---|---|
-| 1 | Qt 6.12.0 for Android with on-device tools | ✅ moc, rcc, qmlcachegen, androiddeployqt verified on the emulator |
-| 2 | Qt Creator 20.0.2 cross-built for Android | ✅ builds (all selected plugins) |
-| — | [Spike 0001](docs/spike-0001-on-device-build.md): build a Qt app *on* Android | ✅ analogclock built, installed and run on-device |
-| 3 | Toolchain Set (pinned, relocated Termux packages) | ✅ builds and relocates (90 packages); on-device check pending |
-| 4 | Self-contained IDE APK (`io.qtide`) with integrated terminal | 🔧 launches on the emulator: first-run unpack, plugins, toolchain detection ([screenshot](docs/qtide-first-launch.png)) |
-| 5 | All samples build on-device and run | todo |
-| 6 | Debugging, HTTPS CA bundle, OpenSSL in Qt | todo |
+This is early. Builds are numbered `0.1.aN` and published as pre-releases.
 
-The design follows perox-tools: an integrated terminal and a bundled toolchain, with no
-Termux app needed. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+| | |
+|---|---|
+| ✅ | 245 of Qt's 277 examples build on the device and run (the other 32 can't target Android); see [docs/SAMPLES.md](docs/SAMPLES.md) |
+| ✅ | New Project wizard → build → deploy → run, all from the IDE (emulator and a Galaxy Tab on Android 17, in DeX and in tablet mode) |
+| ✅ | clangd diagnostics, integrated terminal, Help and Examples, app output |
+| 🔧 | C++ debugging: lldb attaches on the device; finishing the IDE side |
+| 🔧 | Qt Designer form editor; code completion; QML tooling: being checked |
 
-## Building (on macOS)
+The full checklist is in [docs/USABILITY.md](docs/USABILITY.md).
+
+## Install
+
+1. Download the newest `QT6.12+QTCreator…apk` from
+   [Releases](https://github.com/deveshrai/qt-android-fullport/releases).
+2. Install it: `adb install -r <file>.apk`, or open it on the device and allow installs
+   from that source. A newer build installs over an older one and keeps your projects.
+3. Open **Quarry**. The first launch unpacks the toolchain, which takes a few minutes.
+4. To run your apps on the same device, turn on Settings → Developer options →
+   **Wireless debugging**. Then in Quarry use Tools → Android → **Connect This Device**:
+   pair once with the code Android shows, then Connect. Quarry reconnects by itself after
+   that.
+
+Projects live in `~/projects` inside the app. Qt's examples are read-only; opening one
+copies it there first.
+
+## Building Quarry (on macOS)
 
     scripts/fetch-sources.sh
-    scripts/build-qt-android.sh          # milestone 1
-    scripts/build-qtcreator-android.sh   # milestone 2
-    scripts/build-toolchain-set.py       # milestone 3
+    scripts/build-openssl-android.sh
+    scripts/build-qt-android.sh           # Qt for Android, with on-device tools
+    scripts/build-qtcreator-android.sh    # Qt Creator cross-built for Android
+    scripts/build-toolchain-set.py        # pinned, relocated toolchain
+    scripts/stage-device-payload.sh       # NDK/SDK subset
+    scripts/package-ide-apk.py            # the APK, into dist/
 
-## Testing
+Changes to Qt and Qt Creator are kept as patches in `patches/`. `scripts/qtide-dev-cycle.sh`
+packages, installs and launches on a connected device. `scripts/emulator.sh` starts the
+arm64 tablet emulator that's used for testing. The design is described in
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-`scripts/emulator.sh start|stop` boots the arm64 API 35 tablet AVD (QtIDE_Tablet35).
-`scripts/termux-run.sh` and `termux/bootstrap.sh` were used for spike 0001 only; the IDE
-itself does not need Termux.
+## Known issues
 
-## Known gaps / TODO
+- Android 15+ shows an "app compatibility / 16 KB" notice for this debuggable build.
+  The libraries are 16 KB-aligned but stored compressed. Tap *Don't show again*.
+- In the project tree, files open with a double tap.
+- Credentials are stored in app-private settings, not yet in the Android Keystore.
 
-- **TLS:** Qt for Android is currently built **without OpenSSL** (`QT_CONFIG(ssl)` off).
-  Rebuild Qt with `-openssl-runtime` and OpenSSL 3 headers/libs (e.g. KDAB's
-  `android_openssl`), and ship `libssl_3.so`/`libcrypto_3.so` in the IDE APK. Needed for
-  HTTPS in Qt Creator (extension manager, downloads). Gradle/JDK TLS is unaffected.
-- **Keychain:** credentials are stored in plain text in app-private settings; move to the
-  Android Keystore.
+## Licenses and trademarks
+
+Quarry is built from Qt Creator (GPL-3.0 with exceptions), Qt (LGPL-3.0/GPL), LLVM, CMake,
+OpenJDK, Gradle and Termux packages, each under its own license. The patches and scripts
+here produce it from those sources. Qt and Qt Creator are trademarks of The Qt Company.
+Quarry is an independent project, not affiliated with or endorsed by The Qt Company.

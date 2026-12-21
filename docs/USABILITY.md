@@ -17,6 +17,9 @@ Legend: ✅ verified (emulator; 📱 = also on a Galaxy Tab SM-X840, Android 17)
 - ✅ No first-run noise (Lua language-server errors and the "Link with Qt" prompt are gone)
 
 ## Projects
+- ✅📱 Projects show their full source tree; bundled examples open as a copy in ~/projects
+- ✅📱 WordCounter (a port of a PeroxIDE sample: form + code-behind) created, edited, built
+  and run from the IDE (samples/quarry/WordCounter, docs/quarry-wordcounter.png)
 - ✅ File → New Project → Qt Widgets Application (CMake) → configures and builds
   (docs/qtide-build-from-ide.png); default location ~/projects
 - ✅ File → Open Project with Qt's own file dialog (Android's picker can't see app files)
@@ -26,7 +29,8 @@ Legend: ✅ verified (emulator; 📱 = also on a Galaxy Tab SM-X840, Android 17)
 
 ## Editing
 - ✅ clangd: semantic highlighting and live diagnostics
-- ⬜ Completion, follow symbol; QML editing with qmlls
+- ✅📱 Code completion (clangd), including members of uic-generated form classes
+- ⬜ Follow symbol; QML editing with qmlls
 - 🔧 Soft keyboard: works; dialogs are moved above the keyboard. Hardware keyboard shortcuts
   not yet checked
 - ✅ Touch: long press opens context menus; Back closes the top popup/dialog/extra window
@@ -43,6 +47,13 @@ Legend: ✅ verified (emulator; 📱 = also on a Galaxy Tab SM-X840, Android 17)
   Run; the app opens in its own window next to the IDE (docs/qtide-tablet-dex-run.png)
 - ✅📱 Application Output shows the app's logcat
 - ⬜ Clean, rebuild, switching build configurations
+
+## Form editor
+- ✅📱 Qt Widgets Designer in the IDE (Design mode): widget box, object inspector, property
+  editor, action and signal/slot editors (docs/quarry-form-editor.png)
+- ✅📱 Drag a widget from the widget box into a form, by touch or mouse
+  (docs/quarry-form-editor-drop.png). Qt patch 0010: in-app drags no longer go through
+  Android's cross-app drag; patch 0009 fixes a crash-free failure in that path
 
 ## Tools
 - ✅ Integrated terminal: bash in the project dir with the toolchain environment, colours,

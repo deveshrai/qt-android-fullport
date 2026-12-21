@@ -18,7 +18,7 @@ PLUGINS="Core;TextEditor;ProjectExplorer;CppEditor;CMakeProjectManager;QmakeProj
 PLUGINS+=";QtSupport;Android;Debugger;LanguageClient;ClangCodeModel;QmlJSEditor;QmlJSTools"
 PLUGINS+=";ResourceEditor;VcsBase;Git;DiffEditor;Terminal;Help;Welcome;ImageViewer;Todo"
 PLUGINS+=";GenericProjectManager;CompilationDatabaseProjectManager;Beautifier;Macros"
-PLUGINS+=";ExtensionManager;Lua;FakeVim;EmacsKeys;BinEditor;SerialTerminal;Gradle;CodePaster"
+PLUGINS+=";ExtensionManager;Lua;FakeVim;EmacsKeys;BinEditor;SerialTerminal;Gradle;CodePaster;Designer"
 
 # Apply our Qt Creator patches (idempotent).
 for p in "$ROOT"/patches/qtcreator/*.patch; do

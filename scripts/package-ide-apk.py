@@ -454,7 +454,7 @@ def main():
             s["android-deploy-plugins"] += ";" + path
     s["android-package-source-directory"] = APKSRC
     s["android-package-name"] = "io.qtide"
-    s["android-app-name"] = "QtIDE"
+    s["android-app-name"] = "Quarry"
     s["android-min-sdk-version"] = "28"
     s["android-target-sdk-version"] = "28"
     s["android-version-code"] = "1"

@@ -1,0 +1,19 @@
+--- a/qtbase/src/android/jar/src/org/qtproject/qt/android/QtDragManager.java
++++ b/qtbase/src/android/jar/src/org/qtproject/qt/android/QtDragManager.java
+@@ -60,11 +60,15 @@
+     }
+ 
+     @UsedFromNativeCode
+-    void startDrag(QtWindow sourceWindow, String[] mimeTypes, String[] clipData,
++    void startDrag(QtWindow sourceWindow, String[] mimeTypesIn, String[] clipDataIn,
+                    Bitmap shadowBitmap, int hotSpotX, int hotSpotY)
+     {
+         if (sourceWindow == null)
+             return;
++        // An empty QStringList arrives as null (e.g. a drag with only application-specific
++        // formats, such as Qt Widgets Designer's widget box).
++        final String[] mimeTypes = mimeTypesIn != null ? mimeTypesIn : new String[0];
++        final String[] clipData = clipDataIn != null ? clipDataIn : new String[0];
+ 
+         // Post even when inactive so the drag loop is never left waiting on a parked action.
+         QtNative.runAction(() -> {
