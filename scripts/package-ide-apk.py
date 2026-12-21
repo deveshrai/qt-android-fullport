@@ -119,6 +119,11 @@ def stage_qt(dst):
     s = re.sub(r"(?m)^HostBinaries=.*$", "HostBinaries=bin", s)
     s = re.sub(r"(?m)^HostLibraryExecutables=.*$", "HostLibraryExecutables=libexec", s)
     write(conf, s)
+    # qmake6 is a hardlink to qmake on the build host; components carry no hardlinks, and two
+    # separate copies make Qt Creator register the same Qt twice (sdktool + PATH detection).
+    if os.path.exists(f"{q}/bin/qmake6"):
+        os.remove(f"{q}/bin/qmake6")
+        os.symlink("qmake", f"{q}/bin/qmake6")
     rewrite_text_tree(q, [(MAC_QT, DEV_QT), (MAC_HOST_QT, DEV_QT), (MAC_NDK, DEV_NDK), (MAC_SDK, DEV_SDK)])
     shutil.copy2(f"{MAC_NDK}/toolchains/llvm/prebuilt/darwin-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so",
                  f"{q}/lib/libc++_shared.so")
@@ -243,6 +248,10 @@ ShellPath={DEV_USR}/bin/bash
 
 [Settings]
 InstallSettings={DEV_FILES}/qtcreator/share/qtcreator
+
+[Directories]
+Projects={DEV_FILES}/home/projects
+UseProjectsDirectory=true
 """)
     # Register the Qt version (the Android plugin then creates the kit).
     sdktool = f"{HOME}/Qt/Tools/sdktool/libexec/sdktool"

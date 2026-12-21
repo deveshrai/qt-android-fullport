@@ -144,10 +144,10 @@ index 8b66cb09..6f640e3e 100644
      // Make sure we honor the system's proxy settings
 diff --git a/src/app/qtide_android.cpp b/src/app/qtide_android.cpp
 new file mode 100644
-index 00000000..74f424c9
+index 00000000..c8e4de1e
 --- /dev/null
 +++ b/src/app/qtide_android.cpp
-@@ -0,0 +1,240 @@
+@@ -0,0 +1,368 @@
 +// Copyright (C) 2026 qt-android-fullport contributors
 +// SPDX-License-Identifier: GPL-3.0-only WITH Qt-GPL-exception-1.0
 +
@@ -156,7 +156,15 @@ index 00000000..74f424c9
 +#include <utils/filepath.h>
 +#include <utils/unarchiver.h>
 +
++#include <QApplication>
++#include <QContextMenuEvent>
 +#include <QCoreApplication>
++#include <QDialog>
++#include <QInputMethod>
++#include <QMouseEvent>
++#include <QPointer>
++#include <QScreen>
++#include <QTimer>
 +#include <QDir>
 +#include <QEventLoop>
 +#include <QFile>
@@ -183,6 +191,9 @@ index 00000000..74f424c9
 +
 +void setupEnvironment()
 +{
++    // Draw Qt Creator's own menu bar: on Android a native menu bar would end up in the
++    // (absent) action bar overflow menu.
++    QCoreApplication::setAttribute(Qt::AA_DontUseNativeMenuBar);
 +    const QString usr = files("usr");
 +    const QString qt = files("opt/qt/6.12.0/android_arm64_v8a");
 +    auto set = [](const char *name, const QString &value) { qputenv(name, value.toUtf8()); };
@@ -347,6 +358,122 @@ index 00000000..74f424c9
 +        out.write((lines.join('\n') + '\n').toUtf8());
 +}
 +
++// ---- touch and soft-keyboard support ---------------------------------------------------------
++
++// Qt Widgets has no "long press = right click". Turn a press held still for 500 ms into a
++// QContextMenuEvent for the widget under the finger, and swallow the matching release.
++class LongPressFilter final : public QObject
++{
++public:
++    LongPressFilter()
++    {
++        m_timer.setSingleShot(true);
++        m_timer.setInterval(500);
++        connect(&m_timer, &QTimer::timeout, this, &LongPressFilter::fire);
++    }
++
++protected:
++    bool eventFilter(QObject *obj, QEvent *ev) override
++    {
++        switch (ev->type()) {
++        case QEvent::MouseButtonPress: {
++            auto me = static_cast<QMouseEvent *>(ev);
++            auto w = qobject_cast<QWidget *>(obj);
++            if (w && me->button() == Qt::LeftButton) {
++                m_target = w;
++                m_globalPos = me->globalPosition().toPoint();
++                m_timer.start();
++            }
++            break;
++        }
++        case QEvent::MouseMove: {
++            auto me = static_cast<QMouseEvent *>(ev);
++            if (m_timer.isActive()
++                && (me->globalPosition().toPoint() - m_globalPos).manhattanLength() > 24)
++                m_timer.stop();
++            break;
++        }
++        case QEvent::MouseButtonRelease:
++            m_timer.stop();
++            if (m_swallowRelease) {
++                m_swallowRelease = false;
++                return true;
++            }
++            break;
++        default:
++            break;
++        }
++        return false;
++    }
++
++private:
++    void fire()
++    {
++        QWidget *w = QApplication::widgetAt(m_globalPos);
++        if (!w)
++            w = m_target;
++        if (!w)
++            return;
++        m_swallowRelease = true;
++        // Deliver to the deepest widget; it propagates to parents that handle context menus.
++        QContextMenuEvent cme(QContextMenuEvent::Mouse, w->mapFromGlobal(m_globalPos), m_globalPos);
++        QCoreApplication::sendEvent(w, &cme);
++    }
++
++    QTimer m_timer;
++    QPointer<QWidget> m_target;
++    QPoint m_globalPos;
++    bool m_swallowRelease = false;
++};
++
++// Dialogs are separate top-level windows that Android's adjustResize does not move: keep the
++// active dialog above the soft keyboard while it is shown, and put it back afterwards.
++static void keepDialogAboveKeyboard()
++{
++    static QPointer<QWidget> moved;
++    static QRect original;
++    QInputMethod *im = QGuiApplication::inputMethod();
++    const QRectF kb = im->keyboardRectangle();
++    QWidget *dlg = QApplication::activeModalWidget();
++    if (!dlg)
++        dlg = qobject_cast<QDialog *>(QApplication::activeWindow()); // not the main window
++    if (!im->isVisible() || kb.isEmpty()) {
++        if (moved)
++            moved->setGeometry(original);
++        moved = nullptr;
++        return;
++    }
++    if (!dlg)
++        return;
++    const QRect screen = dlg->screen()->geometry();
++    const int kbTop = screen.top() + screen.height() - int(kb.height());
++    if (moved != dlg) {
++        if (moved)
++            moved->setGeometry(original);
++        moved = dlg;
++        original = dlg->geometry();
++    }
++    QRect g = original;
++    if (g.bottom() > kbTop) {
++        const int top = screen.top();
++        g.moveBottom(kbTop);
++        if (g.top() < top) {
++            g.setTop(top);
++            g.setBottom(kbTop);
++        }
++        dlg->setGeometry(g);
++    }
++}
++
++static void setupTouchSupport()
++{
++    qApp->installEventFilter(new LongPressFilter);
++    QObject::connect(QGuiApplication::inputMethod(), &QInputMethod::visibleChanged, qApp,
++                     [] { QTimer::singleShot(150, qApp, &keepDialogAboveKeyboard); });
++    QObject::connect(QGuiApplication::inputMethod(), &QInputMethod::keyboardRectangleChanged, qApp,
++                     [] { QTimer::singleShot(150, qApp, &keepDialogAboveKeyboard); });
++}
++
 +bool ensureInstalled()
 +{
 +    const QString appData = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
@@ -384,6 +511,7 @@ index 00000000..74f424c9
 +        QDir().mkpath(files(QString::fromLatin1(dir)));
 +    linkPlugins();
 +    writeGradleDefaults();
++    setupTouchSupport();
 +    return true;
 +}
 +

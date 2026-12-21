@@ -47,6 +47,22 @@ open(p,'w').write(s)
 EOF
 done
 
+# CMake's built-in Android support (ANDROID_USE_LEGACY_TOOLCHAIN_FILE=OFF, which Qt Creator passes)
+# derives --target for desktop hosts only; on an Android host always use the legacy toolchain file.
+python3 - "$OUT/ndk/build/cmake/android.toolchain.cmake" <<'EOF'
+import sys
+p = sys.argv[1]; s = open(p).read()
+old = 'if(_USE_LEGACY_TOOLCHAIN_FILE)\n  include('
+assert old in s, p
+new = ('# qt-android-fullport: CMake\'s own Android support does not handle an Android host.\n'
+       'if(CMAKE_HOST_SYSTEM_NAME STREQUAL Android)\n'
+       '  set(_USE_LEGACY_TOOLCHAIN_FILE true)\n'
+       'endif()\n')
+if new not in s:
+    s = s.replace(old, new + old, 1)
+open(p, 'w').write(s)
+EOF
+
 echo "== SDK ($API, build-tools $BT)"
 P="$SDK/platforms/$API"
 mkdir -p "$OUT/sdk/platforms/$API"
