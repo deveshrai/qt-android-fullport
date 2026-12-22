@@ -249,3 +249,9 @@ Legend: ✅ verified (emulator; 📱 = also on a Galaxy Tab SM-X840, Android 17)
 - ℹ️ Android Widgets apps: QFontDatabase's FixedFont is Roboto (name Droid Sans Mono first); a light
   app should call styleHints()->setColorScheme(Qt::ColorScheme::Light) or the status bar's icons
   stay white on the light window
+- ✅📱 Assistant (samples/quarry/Assistant, port of PeroxIDE's ai-assistant): Qt Quick + llama.cpp
+  1.2.0 in-process (libllama + ggml CPU, builds in ~80 s on the Fold). Model downloaded in the app;
+  0.5B answers with tool calls at 66 tok/s on the Fold; Ollama/OpenAI engines, MCP over stdio and
+  HTTP checked on the Mac (llama-server); built in Quarry and resized on the Fold
+  (docs/quarry-assistant.png)
+- ℹ️ Qt SQL: an empty QString() binds as NULL; NOT NULL text columns need QString("") instead
