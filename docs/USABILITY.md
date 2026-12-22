@@ -161,3 +161,8 @@ Legend: ✅ verified (emulator; 📱 = also on a Galaxy Tab SM-X840, Android 17)
 - ℹ️ QML: `set_source_files_properties(... QT_QML_SINGLETON_TYPE)` must come before
   `qt_add_qml_module`; the Basic style follows a dark system palette unless the window sets one;
   ◷ and ✕ are missing from Android's fonts
+- ✅📱 Barista (samples/quarry/Barista, port of PeroxIDE's barista): pure QML (a JS singleton,
+  a Canvas cup with layers, waves and steam, Timer-driven brewing); brewed on the Fold
+  (docs/quarry-barista.png)
+- ℹ️ QML Basic style on Android: set every palette role (window, base, button, mid, midlight,
+  dark, …) or the unset ones follow a dark system theme (slider and switch tracks went black)

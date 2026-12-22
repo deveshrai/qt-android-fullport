@@ -10,7 +10,8 @@ ApplicationWindow {
     visible: true
     title: qsTr("Team Kanban")
     color: Theme.background
-    // A light design everywhere: the Basic style would follow a dark system theme.
+    // A light design everywhere: the Basic style would follow a dark system theme, so every
+    // palette role is set (sliders and switches use midlight).
     palette.window: Theme.background
     palette.windowText: Theme.text
     palette.base: Theme.surface
@@ -22,6 +23,13 @@ ApplicationWindow {
     palette.placeholderText: Theme.muted
     palette.mid: Theme.line
     palette.light: Theme.surface
+    palette.midlight: "#e5e7eb"
+    palette.shadow: "#9ca3af"
+    palette.alternateBase: "#f9fafb"
+    palette.toolTipBase: "#1f2328"
+    palette.toolTipText: "white"
+    palette.brightText: "white"
+    palette.link: Theme.accent
     palette.dark: "#9ca3af"
 
     property string startPage: ""
