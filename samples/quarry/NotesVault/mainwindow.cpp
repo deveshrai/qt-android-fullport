@@ -1,4 +1,5 @@
 #include "mainwindow.h"
+#include "navbar.h"
 
 #include "markdown.h"
 
@@ -144,12 +145,38 @@ MainWindow::MainWindow(QWidget *parent)
     m_pages->addWidget(buildTagsPage());
     m_pages->addWidget(buildSettingsPage());
     m_root->addWidget(m_pages, 1);
+
+    // A phone: the pages in a bar along the bottom (as Android apps have), New note as the
+    // round button above it, Today beside the search box.
+    m_navBar = new NavBar;
+    m_navBar->setAccent(QColor(0xc2, 0x41, 0x0c));
+    m_navBar->addPage(QStringLiteral("📝"), tr("Notes"));
+    m_navBar->addPage(QStringLiteral("🏷️"), tr("Tags"));
+    m_navBar->addPage(QStringLiteral("⚙️"), tr("Settings"));
+    m_navBar->hide();
+    m_root->insertWidget(0, m_navBar); // bottom, as the root runs bottom to top on a phone
+    connect(m_navBar, &NavBar::picked, this, [this](int i) { m_nav->button(i)->click(); });
+    m_fab = new QToolButton(central);
+    m_fab->setText(QStringLiteral("+"));
+    m_fab->setToolTip(tr("New note"));
+    {
+        const int e = fontMetrics().height();
+        m_fab->setFixedSize(3 * e, 3 * e);
+        m_fab->setStyleSheet(QStringLiteral("QToolButton { background: #c2410c; color: white; border: none;"
+                                            " border-radius: %1px; font-size: %2px; font-weight: 600; }"
+                                            "QToolButton:pressed { background: #9a3412; }")
+                                 .arg(int(1.5 * e)).arg(int(1.4 * e)));
+    }
+    m_fab->hide();
     setCentralWidget(central);
+    central->installEventFilter(this); // the round button keeps to its corner
     // The wide layout's minimum must not keep the window from narrowing to the phone one.
     layout()->setSizeConstraint(QLayout::SetNoConstraint);
 
     connect(m_nav, &QButtonGroup::idClicked, this, [this](int id) {
         m_pages->setCurrentIndex(id);
+        m_navBar->setCurrent(id);
+        updateFab();
         if (id == 1)
             refreshTags();
         if (id == 2)
@@ -162,6 +189,8 @@ MainWindow::MainWindow(QWidget *parent)
         m_title->setFocus();
         m_title->selectAll();
     });
+    connect(m_fab, &QToolButton::clicked, newButton, &QToolButton::click);
+    connect(m_todayInline, &QToolButton::clicked, todayButton, &QToolButton::click);
     connect(todayButton, &QToolButton::clicked, this, [this] {
         showPage(QStringLiteral("notes"));
         openNote(m_vault.daily(QDate::currentDate()));
@@ -206,7 +235,14 @@ QWidget *MainWindow::buildNotesPage()
     m_list->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     // Rows are as tall as their text at the list's width: measure again when it changes.
     m_list->viewport()->installEventFilter(this);
-    lv->addWidget(m_search);
+    m_todayInline = new QToolButton;
+    m_todayInline->setObjectName(QStringLiteral("mode"));
+    m_todayInline->setText(QStringLiteral("📅 ") + tr("Today"));
+    m_todayInline->hide();
+    auto searchRow = new QHBoxLayout;
+    searchRow->addWidget(m_search, 1);
+    searchRow->addWidget(m_todayInline);
+    lv->addLayout(searchRow);
     lv->addWidget(m_folder);
     lv->addWidget(m_list, 1);
     connect(m_search, &QLineEdit::textChanged, this, &MainWindow::refreshList);
@@ -405,6 +441,7 @@ void MainWindow::resizeEvent(QResizeEvent *event)
             setMode(2);
     }
     applyLayout(width < kNarrowEms * em);
+    updateFab(); // it follows the window's corner
 }
 
 void MainWindow::applyLayout(bool narrow)
@@ -412,16 +449,11 @@ void MainWindow::applyLayout(bool narrow)
     if (m_narrow == int(narrow))
         return;
     m_narrow = int(narrow);
-    // The rail: down the left side, or a tab bar along the bottom.
+    // The rail down the left side, or (phone) the NavBar along the bottom.
     m_root->setDirection(narrow ? QBoxLayout::BottomToTop : QBoxLayout::LeftToRight);
-    m_railLayout->setDirection(narrow ? QBoxLayout::LeftToRight : QBoxLayout::TopToBottom);
-    m_railLayout->setContentsMargins(narrow ? QMargins(4, 4, 4, 4) : QMargins(8, 12, 8, 12));
-    m_rail->setFixedWidth(narrow ? QWIDGETSIZE_MAX : 7 * fontMetrics().height());
-    m_newButton->setText(narrow ? tr("+ New") : tr("+ New note"));
-    for (QToolButton *b : m_rail->findChildren<QToolButton *>())
-        b->setStyleSheet(narrow ? QStringLiteral("padding: 8px 2px;") : QString());
-    if (narrow)
-        m_rail->setMinimumWidth(0);
+    m_rail->setVisible(!narrow);
+    m_navBar->setVisible(narrow);
+    m_todayInline->setVisible(narrow);
     // Notes: the list beside the note, or one of them at a time.
     m_listPane->setFixedWidth(narrow ? QWIDGETSIZE_MAX : 16 * fontMetrics().height());
     if (narrow)
@@ -435,6 +467,20 @@ void MainWindow::applyLayout(bool narrow)
         m_listPane->show();
         m_notePane->show();
     }
+    updateFab();
+}
+
+// The round New note button: on a phone, over the list of notes, above the NavBar.
+void MainWindow::updateFab()
+{
+    const bool show = m_narrow == 1 && m_pages->currentIndex() == 0 && !m_listPane->isHidden();
+    m_fab->setVisible(show);
+    if (!show)
+        return;
+    const int e = fontMetrics().height();
+    QWidget *c = centralWidget();
+    m_fab->move(c->width() - m_fab->width() - e, c->height() - m_navBar->height() - m_fab->height() - e);
+    m_fab->raise();
 }
 
 void MainWindow::showNoteOnPhone(bool show)
@@ -443,6 +489,7 @@ void MainWindow::showNoteOnPhone(bool show)
         return;
     m_listPane->setVisible(!show);
     m_notePane->setVisible(show);
+    updateFab();
 }
 
 void MainWindow::showPage(const QString &page)
@@ -637,6 +684,8 @@ void MainWindow::refreshSettings()
 
 bool MainWindow::eventFilter(QObject *watched, QEvent *event)
 {
+    if (watched == centralWidget() && event->type() == QEvent::Resize)
+        updateFab();
     if (watched == m_list->viewport() && event->type() == QEvent::Resize) {
         auto resize = static_cast<QResizeEvent *>(event);
         if (resize->size().width() != resize->oldSize().width())

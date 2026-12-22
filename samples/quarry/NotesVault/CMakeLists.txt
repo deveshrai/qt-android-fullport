@@ -10,6 +10,7 @@ qt_standard_project_setup()
 qt_add_executable(NotesVault
     main.cpp
     mainwindow.h mainwindow.cpp
+    navbar.h navbar.cpp
     vault.h vault.cpp
     markdown.h markdown.cpp
     samples.h

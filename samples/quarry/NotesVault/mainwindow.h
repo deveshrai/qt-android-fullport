@@ -59,6 +59,10 @@ private:
     QBoxLayout *m_railLayout = nullptr;
     QButtonGroup *m_nav = nullptr;
     QToolButton *m_newButton = nullptr;
+    class NavBar *m_navBar = nullptr;     // a phone's pages, along the bottom
+    QToolButton *m_fab = nullptr;         // a phone's New note: the round button above the bar
+    QToolButton *m_todayInline = nullptr; // a phone's Today: beside the search box
+    void updateFab();
     QStackedWidget *m_pages = nullptr;
 
     QBoxLayout *m_notesLayout = nullptr;
