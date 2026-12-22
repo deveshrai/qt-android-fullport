@@ -231,3 +231,10 @@ Legend: ✅ verified (emulator; 📱 = also on a Galaxy Tab SM-X840, Android 17)
   https, and a mask takes about a second on the Fold; pop art, own SVG tracer, stencils exported
   into an Android folder through the folder picker (docs/quarry-popstencil.png)
 - ℹ️ qt_add_qml_module RESOURCES are under :/qt/qml/<URI>/, not :/
+- ✅📱 Point Cloud Studio (samples/quarry/PointCloud, port of PeroxIDE's point-cloud): scans to
+  printable meshes (PCA normals, signed distance + surface nets, terrain grids, Taubin smoothing),
+  matching the original's meshes to the triangle; points and mesh drawn by the GPU (instanced
+  sphere impostors in a QQuickRhiItem); the vase meshes in about 1 s on the Fold; built in Quarry
+  and resized on the Fold (docs/quarry-pointcloud.png)
+- ℹ️ A QML singleton file (pragma Singleton) needs set_source_files_properties(... QT_QML_SINGLETON_TYPE
+  TRUE) before qt_add_qml_module, or it's undefined at run time
