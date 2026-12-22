@@ -45,7 +45,8 @@ static void shoot()
         return;
     }
     // QSHOT_STATES="nav.currentRow=0;nav.currentRow=1": before each round of shots, set a
-    // property on the named child (e.g. switch page). Files get "-s<n>" in their names.
+    // property on the named child, or on the window itself as "root" (e.g. switch page). The
+    // states add up, round by round. Files get "-s<n>" in their names.
     QStringList states = qEnvironmentVariable("QSHOT_STATES").split(QLatin1Char(';'), Qt::SkipEmptyParts);
     if (states.isEmpty())
         states << QString();
@@ -56,7 +57,7 @@ static void shoot()
         const QString target = state.section(QLatin1Char('.'), 0, 0);
         const QString prop = state.section(QLatin1Char('.'), 1).section(QLatin1Char('='), 0, 0);
         const QString value = state.section(QLatin1Char('='), 1);
-        QObject *o = root->findChild<QObject *>(target);
+        QObject *o = target == QLatin1String("root") ? root : root->findChild<QObject *>(target); // "root": the window
         if (!o || !o->setProperty(prop.toLatin1(), value))
             fprintf(stderr, "qshot: could not set %s\n", qPrintable(state));
         settle(300);

@@ -13,8 +13,10 @@ ApplicationWindow {
     title: qsTr("Graphing Calculator")
     color: "#0b0e13"
 
-    // Side by side on a tablet or desktop; stacked on a phone.
+    // Side by side on a tablet or desktop. On a phone, one at a time: the calculator or
+    // the graph, picked at the top (as the original's phone layout).
     readonly property bool wide: width >= 900
+    property int pane: 0 // on a phone: 0 the calculator, 1 the graph
 
     // The keypad: rows of [label, role]. Change the keypad by editing this list.
     readonly property var keys: [
@@ -38,23 +40,38 @@ ApplicationWindow {
                 plot.fn1 = text
                 plot.mode = 0
             }
+            window.pane = 1
         }
     }
 
     GridLayout {
         anchors.fill: parent
-        anchors.margins: 18
+        anchors.margins: window.wide ? 18 : 8
         columns: window.wide ? 2 : 1
         columnSpacing: 18
-        rowSpacing: 18
+        rowSpacing: 8
+
+        RowLayout {
+            visible: !window.wide
+            Layout.fillWidth: true
+            Segmented {
+                Layout.alignment: Qt.AlignHCenter
+                Layout.fillWidth: true
+                Layout.maximumWidth: implicitWidth
+                items: [qsTr("Calculator"), qsTr("Graph")]
+                current: window.pane
+                onPicked: (index) => window.pane = index
+            }
+            Item { Layout.fillWidth: true }
+            Button { text: qsTr("About"); onClicked: about.open() }
+        }
 
         Card {
             id: calcCard
+            visible: window.wide || window.pane === 0
             Layout.preferredWidth: window.wide ? 400 : -1
             Layout.fillWidth: !window.wide
-            Layout.fillHeight: window.wide
-            Layout.preferredHeight: window.wide ? -1 : implicitHeight
-            implicitHeight: 600
+            Layout.fillHeight: true
 
             // The display: DEG/RAD, Ans, the expression and the result.
             Rectangle {
@@ -124,9 +141,12 @@ ApplicationWindow {
                 }
             }
 
-            // The keypad: a Key per item of `keys`.
+            // The keypad: a Key per item of `keys`. Keys are 46 high where there's room and
+            // shrink (to 30) where there isn't: a phone's or a foldable's large text.
             ColumnLayout {
                 Layout.fillWidth: true
+                Layout.fillHeight: true
+                Layout.maximumHeight: implicitHeight
                 spacing: 8
                 Repeater {
                     model: window.keys
@@ -134,12 +154,15 @@ ApplicationWindow {
                         id: keyRow
                         required property var modelData
                         Layout.fillWidth: true
+                        Layout.fillHeight: true
                         spacing: 8
                         Repeater {
                             model: keyRow.modelData
                             Key {
                                 required property var modelData
                                 Layout.fillWidth: true
+                                Layout.fillHeight: true
+                                Layout.minimumHeight: 30
                                 label: modelData[0]
                                 role: modelData[1]
                                 onClicked: calc.keyPressed(label)
@@ -150,19 +173,18 @@ ApplicationWindow {
             }
 
             Text {
+                visible: historyList.height > 30
                 text: qsTr("HISTORY")
                 color: "#7f8aa0"
                 font.pixelSize: 12
                 font.weight: Font.DemiBold
                 font.letterSpacing: 1
-                visible: window.wide
             }
             ListView {
                 id: historyList
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                Layout.minimumHeight: 80
-                visible: window.wide
+                Layout.minimumHeight: 0
                 clip: true
                 model: calc.history
                 delegate: ItemDelegate {
@@ -183,6 +205,7 @@ ApplicationWindow {
         }
 
         Card {
+            visible: window.wide || window.pane === 1
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.minimumHeight: 320
@@ -195,22 +218,27 @@ ApplicationWindow {
                     current: plot.mode
                     onPicked: (index) => plot.mode = index
                 }
+                Item { Layout.fillWidth: true; visible: !hint.visible }
                 Text {
+                    id: hint
+                    visible: window.wide
                     Layout.fillWidth: true
                     horizontalAlignment: Text.AlignRight
                     text: plot.mode === 0 ? qsTr("Drag to pan · scroll or pinch to zoom · double-click to reset")
-                                          : qsTr("Drag to turn · scroll or pinch to zoom · double-click to reset")
+                                          : qsTr("Drag to turn · two fingers or right-drag to slide · scroll or pinch to zoom")
                     color: "#6f7b90"
                     font.pixelSize: 13
                     elide: Text.ElideRight
                 }
-                Button { text: qsTr("Reset view"); onClicked: plot.resetView() }
-                Button { text: qsTr("About"); onClicked: about.open() }
+                Button { text: window.wide ? qsTr("Reset view") : qsTr("Reset"); onClicked: plot.mode === 0 ? plot.resetView() : surface.resetView() }
+                Button { text: qsTr("About"); visible: window.wide; onClicked: about.open() }
             }
 
-            RowLayout {
+            GridLayout {
                 Layout.fillWidth: true
-                spacing: 10
+                columns: window.wide ? 3 : 1
+                columnSpacing: 10
+                rowSpacing: 8
                 visible: plot.mode === 0
                 FnField { Layout.fillWidth: true; dot: "#4c8dff"; error: plot.errors[0]; text: plot.fn1; onTextChanged: plot.fn1 = text }
                 FnField { Layout.fillWidth: true; dot: "#ff9f43"; error: plot.errors[1]; text: plot.fn2; onTextChanged: plot.fn2 = text }
@@ -234,13 +262,44 @@ ApplicationWindow {
                 border.width: 1
                 border.color: "#0dffffff"
                 clip: true
+                // The 2D graph (QPainter). It also checks the functions for the fields.
                 PlotItem {
                     id: plot
+                    objectName: "plot"
                     anchors.fill: parent
+                    visible: mode === 0
+                }
+                // The 3D surface, drawn by the GPU.
+                SurfaceView {
+                    id: surface
+                    anchors.fill: parent
+                    visible: plot.mode === 1
+                    expression: plot.fnZ
+                    Repeater {
+                        model: [["x", surface.xLabel], ["y", surface.yLabel], ["z", surface.zLabel]]
+                        Text {
+                            required property var modelData
+                            x: modelData[1].x - 4
+                            y: modelData[1].y - 8
+                            text: modelData[0]
+                            color: "#7f8aa0"
+                            font.pixelSize: 13
+                        }
+                    }
+                    Text {
+                        anchors.left: parent.left
+                        anchors.bottom: parent.bottom
+                        anchors.margins: 14
+                        text: surface.info
+                        color: "#7f8aa0"
+                        font.pixelSize: 13
+                    }
                 }
                 PinchHandler {
                     target: null
-                    onScaleChanged: (delta) => plot.zoomAt(delta, centroid.position.x, centroid.position.y)
+                    onScaleChanged: (delta) => plot.mode === 0 ? plot.zoomAt(delta, centroid.position.x, centroid.position.y)
+                                                               : surface.zoomBy(delta)
+                    onTranslationChanged: (delta) => { if (plot.mode === 1) surface.slideBy(delta.x, delta.y) }
                 }
             }
         }

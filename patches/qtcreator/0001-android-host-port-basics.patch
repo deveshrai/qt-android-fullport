@@ -145,10 +145,10 @@ index 8b66cb09..6f640e3e 100644
      // Make sure we honor the system's proxy settings
 diff --git a/src/app/qtide_android.cpp b/src/app/qtide_android.cpp
 new file mode 100644
-index 00000000..2c1aca05
+index 00000000..c8c713f7
 --- /dev/null
 +++ b/src/app/qtide_android.cpp
-@@ -0,0 +1,974 @@
+@@ -0,0 +1,992 @@
 +// Copyright (C) 2026 qt-android-fullport contributors
 +// SPDX-License-Identifier: GPL-3.0-only WITH Qt-GPL-exception-1.0
 +
@@ -185,6 +185,7 @@ index 00000000..2c1aca05
 +#include <QEventLoop>
 +#include <QFile>
 +#include <QFileInfo>
++#include <QFontDatabase>
 +#include <QMessageBox>
 +#include <QProgressDialog>
 +#include <QStandardPaths>
@@ -1041,6 +1042,22 @@ index 00000000..2c1aca05
 +        list.write(offered.join('\n').toUtf8() + '\n');
 +}
 +
++// Fonts: the ones bundled (opt/fonts) and the user's (~/.local/share/fonts, where Preferences ›
++// Text Editor › Add Font puts them; Android has no way to install one). Symbols Android's own
++// fonts lack (☐ ✕ ◷ ✎ ⤢ …) come from Noto Sans Symbols 2 and Noto Sans Math, whatever the font.
++static void loadFonts()
++{
++    for (const QString &dir : {files("opt/fonts"), files("home/.local/share/fonts")}) {
++        const auto entries = QDir(dir).entryInfoList({"*.ttf", "*.otf", "*.ttc"}, QDir::Files);
++        for (const QFileInfo &fi : entries)
++            QFontDatabase::addApplicationFont(fi.absoluteFilePath());
++    }
++    for (const char *family : {"Noto Sans Symbols 2", "Noto Sans Math"}) {
++        if (QFontDatabase::hasFamily(QString::fromLatin1(family)))
++            QFontDatabase::addApplicationFallbackFontFamily(QChar::Script_Common, QString::fromLatin1(family));
++    }
++}
++
 +bool ensureInstalled()
 +{
 +    const QString appData = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
@@ -1118,6 +1135,7 @@ index 00000000..2c1aca05
 +    }
 +    linkPlugins();
 +    writeGradleDefaults();
++    loadFonts();
 +    setupTouchSupport();
 +    return true;
 +}
@@ -3364,6 +3382,77 @@ index 35fe4eca..ac418b59 100644
      if (Utils::HostOsInfo::isMacHost())
          return 12;
      if (Utils::HostOsInfo::isAnyUnixHost())
+diff --git a/src/plugins/texteditor/fontsettingspage.cpp b/src/plugins/texteditor/fontsettingspage.cpp
+index 60a1e3f0..1ea341fb 100644
+--- a/src/plugins/texteditor/fontsettingspage.cpp
++++ b/src/plugins/texteditor/fontsettingspage.cpp
+@@ -22,7 +22,10 @@
+ #include <QCheckBox>
+ #include <QComboBox>
+ #include <QDebug>
++#include <QDir>
+ #include <QFileDialog>
++#include <QRegularExpression>
++#include <QFile>
+ #include <QFontComboBox>
+ #include <QFontDatabase>
+ #include <QGroupBox>
+@@ -129,6 +132,43 @@ public:
+ 
+         m_fontComboBox = new QFontComboBox;
+         m_fontComboBox->setCurrentFont(m_value.family());
++#ifdef Q_OS_ANDROID
++        // Android has no way to install a font: Quarry loads the fonts in ~/.local/share/fonts
++        // at every start, and this copies one there.
++        auto addFontButton = new QPushButton(Tr::tr("Add Font..."));
++        addFontButton->setToolTip(Tr::tr("Copies a TrueType or OpenType font into "
++                                         "~/.local/share/fonts, where Quarry finds it at every start."));
++        connect(addFontButton, &QPushButton::clicked, this, [this] {
++            const QString file = QFileDialog::getOpenFileName(this, Tr::tr("Add Font"), {},
++                                                              Tr::tr("Fonts (*.ttf *.otf *.ttc)"));
++            if (file.isEmpty())
++                return;
++            QFile in(file);
++            if (!in.open(QIODevice::ReadOnly)) {
++                QMessageBox::warning(this, Tr::tr("Add Font"), in.errorString());
++                return;
++            }
++            const QByteArray data = in.readAll();
++            const int id = QFontDatabase::addApplicationFontFromData(data);
++            const QStringList families = id < 0 ? QStringList() : QFontDatabase::applicationFontFamilies(id);
++            if (families.isEmpty()) {
++                QMessageBox::warning(this, Tr::tr("Add Font"), Tr::tr("That file isn't a font Qt can read."));
++                return;
++            }
++            // A picked file may be a content: URI: name the copy after the font.
++            const QString dir = QDir::homePath() + "/.local/share/fonts";
++            QDir().mkpath(dir);
++            const QString suffix = data.startsWith("OTTO") ? QString(".otf") : data.startsWith("ttcf") ? QString(".ttc") : QString(".ttf");
++            QString name = families.first();
++            name.replace(QRegularExpression("[^A-Za-z0-9]+"), "-");
++            QFile out(dir + '/' + name + suffix);
++            if (!out.open(QIODevice::WriteOnly | QIODevice::Truncate) || out.write(data) != data.size()) {
++                QMessageBox::warning(this, Tr::tr("Add Font"), out.errorString());
++                return;
++            }
++            m_fontComboBox->setCurrentFont(QFont(families.first()));
++        });
++#endif
+ 
+         m_sizeComboBox = new QComboBox;
+         m_sizeComboBox->setEditable(true);
+@@ -165,7 +205,11 @@ public:
+                         Tr::tr("Zoom:"), m_zoomSpinBox, Space(20),
+                         Tr::tr("Line spacing:"), m_lineSpacingSpinBox, m_lineSpacingWarningLabel, st
+                     },
++#ifdef Q_OS_ANDROID
++                    Row { m_antialias, st, addFontButton }
++#else
+                     m_antialias
++#endif
+                 }
+             },
+             Group {
 diff --git a/src/shared/qtsingleapplication/qtsingleapplication.cpp b/src/shared/qtsingleapplication/qtsingleapplication.cpp
 index c0640abd..249da8dd 100644
 --- a/src/shared/qtsingleapplication/qtsingleapplication.cpp

@@ -135,6 +135,11 @@ def stage_qt(dst):
                  f"{q}/lib/libc++_shared.so")
     # OpenSSL that Qt's CMake bundles into apps (OPENSSL_ROOT_DIR, set by QtIDE).
     shutil.copytree(f"{ROOT}/dist/openssl/lib", f"{q}/openssl")
+    # Symbol fonts every app gets (the Android template's assets; patch 0014 loads them).
+    fonts = f"{q}/src/android/templates/assets/fonts"
+    os.makedirs(fonts, exist_ok=True)
+    for name in ("NotoSansSymbols2-Regular.ttf", "NotoSansMath-Regular.ttf", "OFL-NotoSansSymbols2.txt", "OFL-NotoSansMath.txt"):
+        shutil.copy2(f"{ROOT}/assets/fonts/{name}", f"{fonts}/{name}")
     for sub in ("doc", "examples"):   # the "docs" component
         shutil.rmtree(f"{q}/{sub}", ignore_errors=True)
         os.symlink(f"../../../qt-docs/{sub}", f"{q}/{sub}")
@@ -314,6 +319,11 @@ def example_supported(proj_dir):
     return True
 
 
+def stage_fonts(dst):
+    # Fonts for Quarry (editor choices, and symbol fallbacks Android's fonts lack), with licences.
+    shutil.copytree(f"{ROOT}/assets/fonts", f"{dst}/opt/fonts")
+
+
 def stage_samples(dst):
     # Quarry's own samples (ports of PeroxIDE's), copied to ~/projects on first start.
     shutil.copytree(f"{ROOT}/samples/quarry", f"{dst}/opt/quarry-samples",
@@ -361,6 +371,7 @@ COMPONENTS = [  # name, root (relative to files/), stage function
     ("qtcreator", "qtcreator", stage_qtcreator),
     ("docs", "opt/qt-docs", stage_docs),
     ("samples", "opt/quarry-samples", stage_samples),
+    ("fonts", "opt/fonts", stage_fonts),
 ]
 
 

@@ -203,3 +203,11 @@ Legend: ✅ verified (emulator; 📱 = also on a Galaxy Tab SM-X840, Android 17)
   QJSValue::toVariant()
 - ℹ️ tools/qshot keeps test runs' data under $HOME: it interposes QStandardPaths::writableLocation
   (macOS ignores $HOME, and Qt's test mode doesn't move ~/Library) and uses INI settings
+- ✅📱 Fonts: Quarry bundles Noto Sans Symbols 2 and Noto Sans Math as fallbacks (Android's own fonts
+  lack ☐ ☑ ✕ ◷ ✎ ⤢ …), and JetBrains Mono and Fira Code for the editor. Preferences › Text Editor ›
+  Add Font… copies any .ttf/.otf into ~/.local/share/fonts (Android has no way to install one).
+  Apps built in Quarry get the two symbol fonts too (patch 0014: the Android font database reads
+  the app's assets/fonts; Quarry's Android template carries them)
+- ✅📱 Graphing Calculator's 3D surface is now on the GPU (QQuickRhiItem + qt_add_shaders, no Quick3D),
+  as the original's newer 3D View; built with qsb on the Fold and turned by touch. Phone layout
+  as the original's: Calculator | Graph switch

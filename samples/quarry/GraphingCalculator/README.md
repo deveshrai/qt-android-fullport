@@ -9,11 +9,13 @@ graph of up to three functions, and a 3D surface you turn with a finger or the m
 
 | File | What's in it |
 |---|---|
-| `Main.qml` | The window. The keypad is a `Key` per item of `keys`, a list of rows written in the file. Side by side on a tablet, stacked on a phone. |
+| `Main.qml` | The window. The keypad is a `Key` per item of `keys`, a list of rows written in the file. Side by side on a tablet; on a phone, the calculator or the graph, picked at the top. Keys shrink to fit short windows. |
 | `Key.qml`, `FnField.qml`, `Segmented.qml`, `Card.qml` | The parts: a key (its role picks its colours), a function field (red border when it doesn't parse), a row of pills, a rounded panel. |
 | `expr.h/.cpp` | Expressions: tokenizer and recursive-descent parser into a tree, evaluated as often as a plot needs; result formatting. Plain C++17, the same grammar, errors and formatting as the original. |
 | `calculator.h/.cpp` | `Calculator` (QML type): the keypad, evaluation, Ans, history. |
-| `plotitem.h/.cpp` | `PlotItem` (QML type, `QQuickPaintedItem`): the 2D graph and the 3D surface (48 × 48 quads, perspective, lit, back to front). Drag, scroll, pinch, double-click. |
+| `plotitem.h/.cpp` | `PlotItem` (QML type, `QQuickPaintedItem`): the 2D graph. It also checks the functions for the fields. Drag, scroll, pinch, double-click. |
+| `surfaceview.h/.cpp` | `SurfaceView` (QML type, `QQuickRhiItem`): the 3D surface on the GPU (Metal, Vulkan, Direct3D or OpenGL ES, whichever the window uses): 96 × 96 cells, coloured by height, lit, 4× multisampled, in a box. Drag to turn, two fingers or right-drag to slide, scroll or pinch to zoom. The mesh is rebuilt only when the function changes. Needs Qt 6.7+, `GuiPrivate` (QRhi) and Shader Tools. |
+| `shaders/` | Its vertex and fragment shaders, compiled for every graphics API by `qt_add_shaders` (qsb). |
 | `tests/expr_test.cpp` | The original's expression tests: `c++ -std=c++17 -I.. expr_test.cpp ../expr.cpp && ./a.out` |
 
 Made in Quarry: File → New Project → Qt Quick Application (with Git), then these files;
