@@ -145,10 +145,10 @@ index 8b66cb09..6f640e3e 100644
      // Make sure we honor the system's proxy settings
 diff --git a/src/app/qtide_android.cpp b/src/app/qtide_android.cpp
 new file mode 100644
-index 00000000..5d9d25b3
+index 00000000..27af93bb
 --- /dev/null
 +++ b/src/app/qtide_android.cpp
-@@ -0,0 +1,1093 @@
+@@ -0,0 +1,1099 @@
 +// Copyright (C) 2026 qt-android-fullport contributors
 +// SPDX-License-Identifier: GPL-3.0-only WITH Qt-GPL-exception-1.0
 +
@@ -383,8 +383,11 @@ index 00000000..5d9d25b3
 +    unarchiver.setDestination(FilePath::fromString(files()));
 +    QEventLoop loop;
 +    QObject::connect(&unarchiver, &Unarchiver::progress, &dialog, [&dialog, &c](const FilePath &p) {
++        // Elided to the dialog's width: a long file name would widen it off a phone's screen.
++        const QString name = dialog.fontMetrics().elidedText(p.fileName(), Qt::ElideMiddle,
++                                                             dialog.width() * 8 / 10);
 +        dialog.setLabelText(QCoreApplication::translate("QtIde", "Installing %1…\n%2")
-+                                .arg(c.name, p.fileName()));
++                                .arg(c.name, name));
 +    });
 +    QObject::connect(&unarchiver, &Unarchiver::done, &loop, &QEventLoop::quit);
 +    unarchiver.start();
@@ -1182,6 +1185,9 @@ index 00000000..5d9d25b3
 +        dialog.setMinimumDuration(0);
 +        dialog.setCancelButton(nullptr);
 +        dialog.setWindowModality(Qt::ApplicationModal);
++        if (const QScreen *screen = QGuiApplication::primaryScreen()) // fixed: labels change
++            dialog.setFixedWidth(qMin(screen->availableGeometry().width() * 9 / 10,
++                                      dialog.fontMetrics().averageCharWidth() * 40));
 +        dialog.show();
 +        for (const Component &c : std::as_const(todo)) {
 +            QString error;
@@ -2948,10 +2954,19 @@ index 8b27ffe4..29f0133e 100644
                                                       ? QLatin1String("qtcreator_process_stub.exe")
                                                       : QLatin1String("qtcreator_process_stub")));
 diff --git a/src/plugins/android/CMakeLists.txt b/src/plugins/android/CMakeLists.txt
-index 11cfb717..fe0a1ace 100644
+index 11cfb717..de1cc191 100644
 --- a/src/plugins/android/CMakeLists.txt
 +++ b/src/plugins/android/CMakeLists.txt
-@@ -59,3 +59,9 @@ qtc_add_resources(Android "images"
+@@ -28,6 +28,8 @@ add_qtc_plugin(Android
+     androidsettingswidget.cpp androidsettingswidget.h
+     androidtoolchain.cpp androidtoolchain.h
+     androidtoolmenu.cpp androidtoolmenu.h
++    quarrytools.cpp quarrytools.h
++    qrcodegen/qrcodegen.cpp qrcodegen/qrcodegen.hpp
+     androidutils.cpp androidutils.h
+     avdcreatordialog.cpp avdcreatordialog.h
+     avdmanageroutputparser.cpp avdmanageroutputparser.h
+@@ -59,3 +61,9 @@ qtc_add_resources(Android "images"
      images/androiddevicesmall.png
      images/androiddevicesmall@2x.png
  )
@@ -2961,6 +2976,46 @@ index 11cfb717..fe0a1ace 100644
 +if (ANDROID AND TARGET Android)
 +  set_target_properties(Android PROPERTIES OUTPUT_NAME AndroidDevPlugin)
 +endif()
+diff --git a/src/plugins/android/androiddeployqtstep.cpp b/src/plugins/android/androiddeployqtstep.cpp
+index 50d69273..619c7f90 100644
+--- a/src/plugins/android/androiddeployqtstep.cpp
++++ b/src/plugins/android/androiddeployqtstep.cpp
+@@ -10,6 +10,7 @@
+ #include "androidqtversion.h"
+ #include "androidtr.h"
+ #include "androidutils.h"
++#include "quarrytools.h"
+ 
+ #include <coreplugin/icore.h>
+ #include <coreplugin/messagemanager.h>
+@@ -41,6 +42,7 @@
+ 
+ #include <QLoggingCategory>
+ #include <QMessageBox>
++#include <QTimer>
+ #include <QPushButton>
+ #include <QRegularExpression>
+ 
+@@ -180,6 +182,9 @@ bool AndroidDeployQtStep::init()
+     const auto dev = std::dynamic_pointer_cast<const AndroidDevice>(RunDeviceKitAspect::device(kit()));
+     if (!dev) {
+         reportWarningOrError(Tr::tr("No valid deployment device is set."), Task::Error);
++#ifdef Q_OS_ANDROID // qt-android-fullport: show where to connect one
++        QTimer::singleShot(0, [] { showQuarryDevices(); });
++#endif
+         return false;
+     }
+ 
+@@ -204,6 +209,9 @@ bool AndroidDeployQtStep::init()
+     if (!dev->canHandleDeployments()) {
+         reportWarningOrError(Tr::tr("The deployment device \"%1\" is disconnected.")
+                              .arg(dev->displayName()), Task::Error);
++#ifdef Q_OS_ANDROID // qt-android-fullport: show where to (re)connect it
++        QTimer::singleShot(0, [] { showQuarryDevices(); });
++#endif
+         return false;
+     }
+ 
 diff --git a/src/plugins/android/androiddevice.cpp b/src/plugins/android/androiddevice.cpp
 index 249a97de..ce65b399 100644
 --- a/src/plugins/android/androiddevice.cpp
@@ -2982,10 +3037,26 @@ index 249a97de..ce65b399 100644
      const QString &serial = dirtySerial;
      const QString stateStr = serialBits.at(1).trimmed();
 diff --git a/src/plugins/android/androidplugin.cpp b/src/plugins/android/androidplugin.cpp
-index 36185318..3638f713 100644
+index 36185318..ab3f62d9 100644
 --- a/src/plugins/android/androidplugin.cpp
 +++ b/src/plugins/android/androidplugin.cpp
-@@ -122,8 +122,11 @@ class AndroidPlugin final : public ExtensionSystem::IPlugin
+@@ -16,6 +16,7 @@
+ #include "androidsettingswidget.h"
+ #include "androidtoolchain.h"
+ #include "androidtoolmenu.h"
++#include "quarrytools.h"
+ #include "androidtr.h"
+ 
+ #ifdef WITH_TESTS
+@@ -102,6 +103,7 @@ class AndroidPlugin final : public ExtensionSystem::IPlugin
+ 
+         setupJavaEditor();
+         setupAndroidToolsMenu();
++        setupQuarryTools(); // qt-android-fullport: Devices, Export APK, App Settings
+ 
+         connect(KitManager::instance(), &KitManager::kitsLoaded, this, &AndroidPlugin::kitsRestored,
+                 Qt::SingleShotConnection);
+@@ -122,8 +124,11 @@ class AndroidPlugin final : public ExtensionSystem::IPlugin
                                                  &QtSupport::QtVersion::isAndroidQtVersion)
                                                  .isEmpty();
  
@@ -3019,19 +3090,20 @@ index e228b075..5010c830 100644
  }
  
 diff --git a/src/plugins/android/androidtoolmenu.cpp b/src/plugins/android/androidtoolmenu.cpp
-index c761b588..d3b15871 100644
+index c761b588..06aba934 100644
 --- a/src/plugins/android/androidtoolmenu.cpp
 +++ b/src/plugins/android/androidtoolmenu.cpp
-@@ -2,6 +2,8 @@
+@@ -1,6 +1,9 @@
+ // Copyright (C) 2025 The Qt Company Ltd.
  // SPDX-License-Identifier: LicenseRef-Qt-Commercial OR GPL-3.0-only WITH Qt-GPL-exception-1.0
  #include "androidtoolmenu.h"
- 
-+#include "androidconfigurations.h"
++#include "quarrytools.h"
 +
++#include "androidconfigurations.h"
+ 
  #include "androidconstants.h"
  #include "androiddevice.h"
- #include "androidmanifesteditor.h"
-@@ -13,6 +15,7 @@
+@@ -13,6 +16,7 @@
  #include "splashscreencontainerwidget.h"
  
  #include <coreplugin/actionmanager/actionmanager.h>
@@ -3039,7 +3111,7 @@ index c761b588..d3b15871 100644
  #include <coreplugin/editormanager/ieditor.h>
  #include <coreplugin/editormanager/editormanager.h>
  #include <coreplugin/messagemanager.h>
-@@ -32,6 +35,11 @@
+@@ -32,6 +36,11 @@
  #include <utils/qtcprocess.h>
  
  #include <QAction>
@@ -3051,7 +3123,7 @@ index c761b588..d3b15871 100644
  #include <QCoreApplication>
  #include <QDialogButtonBox>
  #include <QFileDialog>
-@@ -39,6 +47,20 @@
+@@ -39,6 +48,20 @@
  #include <QMessageBox>
  #include <QPushButton>
  #include <QScrollArea>
@@ -3072,36 +3144,1581 @@ index c761b588..d3b15871 100644
  
  using namespace ProjectExplorer;
  using namespace QtTaskTree;
-@@ -348,6 +370,139 @@ static void installApkFile()
+@@ -348,6 +371,7 @@ static void installApkFile()
      GlobalTaskTree::start(recipe);
  }
  
++
+ void setupAndroidToolsMenu()
+ {
+     Core::MenuBuilder devMenu(ANDROID_TOOLS_MENU_ID);
+@@ -391,6 +415,31 @@ void setupAndroidToolsMenu()
+         }
+     };
+ 
 +#ifdef Q_OS_ANDROID
-+// qt-android-fullport: deploy to the tablet QtIDE runs on. adb reaches the device's own adbd
-+// over Wireless debugging (Developer options), paired once with a pairing code.
-+static QString runAdb(const QStringList &args, int timeoutS = 15)
-+{
-+    Process p;
-+    p.setCommand({AndroidConfig::adbToolPath(), args});
-+    p.runBlocking(std::chrono::seconds(timeoutS));
-+    return p.allOutput().trimmed();
++    // The IDE's adb server dies with the app: reconnect to the last wireless-debugging address.
++    // Retried a few times: right after a (re)start adbd or the network may not be ready yet.
++    static const std::function<void(int)> reconnect = [](int attempt) {
++        const QString addr = Core::ICore::settings()->value("Android/QtIdeLastConnect").toString();
++        if (addr.isEmpty())
++            return;
++        auto p = new Process(Core::ICore::instance());
++        p->setCommand({AndroidConfig::adbToolPath(), {"connect", addr}});
++        QObject::connect(p, &Process::done, p, [p, attempt] {
++            const bool ok = p->allOutput().contains("connected to");
++            p->deleteLater();
++            static const int delaysMs[] = {10000, 30000, 60000};
++            if (!ok && attempt < int(std::size(delaysMs)))
++                QTimer::singleShot(delaysMs[attempt], Core::ICore::instance(),
++                                   [attempt] { reconnect(attempt + 1); });
++        });
++        p->start();
++    };
++    QTimer::singleShot(3000, Core::ICore::instance(), [] { reconnect(0); });
++    Core::ActionBuilder(Core::ActionManager::instance(), "Android.Tools.ConnectThisDevice")
++        .setText(Android::Tr::tr("Devices..."))
++        .addOnTriggered([] { showQuarryDevices(); }).addToContainer(ANDROID_TOOLS_MENU_ID);
++#endif
++
+     Core::ActionBuilder(Core::ActionManager::instance(), "Android.Tools.InstallApkFile")
+         .setText(Android::Tr::tr("Install an APK File"))
+         .addOnTriggered(installApkFile).addToContainer(ANDROID_TOOLS_MENU_ID);
+diff --git a/src/plugins/android/qrcodegen/qrcodegen.cpp b/src/plugins/android/qrcodegen/qrcodegen.cpp
+new file mode 100644
+index 00000000..9aa91b44
+--- /dev/null
++++ b/src/plugins/android/qrcodegen/qrcodegen.cpp
+@@ -0,0 +1,829 @@
++/* 
++ * QR Code generator library (C++)
++ * 
++ * Copyright (c) Project Nayuki. (MIT License)
++ * https://www.nayuki.io/page/qr-code-generator-library
++ * 
++ * Permission is hereby granted, free of charge, to any person obtaining a copy of
++ * this software and associated documentation files (the "Software"), to deal in
++ * the Software without restriction, including without limitation the rights to
++ * use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of
++ * the Software, and to permit persons to whom the Software is furnished to do so,
++ * subject to the following conditions:
++ * - The above copyright notice and this permission notice shall be included in
++ *   all copies or substantial portions of the Software.
++ * - The Software is provided "as is", without warranty of any kind, express or
++ *   implied, including but not limited to the warranties of merchantability,
++ *   fitness for a particular purpose and noninfringement. In no event shall the
++ *   authors or copyright holders be liable for any claim, damages or other
++ *   liability, whether in an action of contract, tort or otherwise, arising from,
++ *   out of or in connection with the Software or the use or other dealings in the
++ *   Software.
++ */
++
++#include <algorithm>
++#include <cassert>
++#include <climits>
++#include <cstddef>
++#include <cstdlib>
++#include <cstring>
++#include <sstream>
++#include <utility>
++#include "qrcodegen.hpp"
++
++using std::int8_t;
++using std::uint8_t;
++using std::size_t;
++using std::vector;
++
++
++namespace qrcodegen {
++
++/*---- Class QrSegment ----*/
++
++QrSegment::Mode::Mode(int mode, int cc0, int cc1, int cc2) :
++		modeBits(mode) {
++	numBitsCharCount[0] = cc0;
++	numBitsCharCount[1] = cc1;
++	numBitsCharCount[2] = cc2;
 +}
 +
-+// "adb mdns services" lists e.g. "adb-XYZ	_adb-tls-connect._tcp	192.168.1.5:37123"
-+static QString discoverConnectAddress()
++
++int QrSegment::Mode::getModeBits() const {
++	return modeBits;
++}
++
++
++int QrSegment::Mode::numCharCountBits(int ver) const {
++	return numBitsCharCount[(ver + 7) / 17];
++}
++
++
++const QrSegment::Mode QrSegment::Mode::NUMERIC     (0x1, 10, 12, 14);
++const QrSegment::Mode QrSegment::Mode::ALPHANUMERIC(0x2,  9, 11, 13);
++const QrSegment::Mode QrSegment::Mode::BYTE        (0x4,  8, 16, 16);
++const QrSegment::Mode QrSegment::Mode::KANJI       (0x8,  8, 10, 12);
++const QrSegment::Mode QrSegment::Mode::ECI         (0x7,  0,  0,  0);
++
++
++QrSegment QrSegment::makeBytes(const vector<uint8_t> &data) {
++	if (data.size() > static_cast<unsigned int>(INT_MAX))
++		throw std::length_error("Data too long");
++	BitBuffer bb;
++	for (uint8_t b : data)
++		bb.appendBits(b, 8);
++	return QrSegment(Mode::BYTE, static_cast<int>(data.size()), std::move(bb));
++}
++
++
++QrSegment QrSegment::makeNumeric(const char *digits) {
++	BitBuffer bb;
++	int accumData = 0;
++	int accumCount = 0;
++	int charCount = 0;
++	for (; *digits != '\0'; digits++, charCount++) {
++		char c = *digits;
++		if (c < '0' || c > '9')
++			throw std::domain_error("String contains non-numeric characters");
++		accumData = accumData * 10 + (c - '0');
++		accumCount++;
++		if (accumCount == 3) {
++			bb.appendBits(static_cast<uint32_t>(accumData), 10);
++			accumData = 0;
++			accumCount = 0;
++		}
++	}
++	if (accumCount > 0)  // 1 or 2 digits remaining
++		bb.appendBits(static_cast<uint32_t>(accumData), accumCount * 3 + 1);
++	return QrSegment(Mode::NUMERIC, charCount, std::move(bb));
++}
++
++
++QrSegment QrSegment::makeAlphanumeric(const char *text) {
++	BitBuffer bb;
++	int accumData = 0;
++	int accumCount = 0;
++	int charCount = 0;
++	for (; *text != '\0'; text++, charCount++) {
++		const char *temp = std::strchr(ALPHANUMERIC_CHARSET, *text);
++		if (temp == nullptr)
++			throw std::domain_error("String contains unencodable characters in alphanumeric mode");
++		accumData = accumData * 45 + static_cast<int>(temp - ALPHANUMERIC_CHARSET);
++		accumCount++;
++		if (accumCount == 2) {
++			bb.appendBits(static_cast<uint32_t>(accumData), 11);
++			accumData = 0;
++			accumCount = 0;
++		}
++	}
++	if (accumCount > 0)  // 1 character remaining
++		bb.appendBits(static_cast<uint32_t>(accumData), 6);
++	return QrSegment(Mode::ALPHANUMERIC, charCount, std::move(bb));
++}
++
++
++vector<QrSegment> QrSegment::makeSegments(const char *text) {
++	// Select the most efficient segment encoding automatically
++	vector<QrSegment> result;
++	if (*text == '\0');  // Leave result empty
++	else if (isNumeric(text))
++		result.push_back(makeNumeric(text));
++	else if (isAlphanumeric(text))
++		result.push_back(makeAlphanumeric(text));
++	else {
++		vector<uint8_t> bytes;
++		for (; *text != '\0'; text++)
++			bytes.push_back(static_cast<uint8_t>(*text));
++		result.push_back(makeBytes(bytes));
++	}
++	return result;
++}
++
++
++QrSegment QrSegment::makeEci(long assignVal) {
++	BitBuffer bb;
++	if (assignVal < 0)
++		throw std::domain_error("ECI assignment value out of range");
++	else if (assignVal < (1 << 7))
++		bb.appendBits(static_cast<uint32_t>(assignVal), 8);
++	else if (assignVal < (1 << 14)) {
++		bb.appendBits(2, 2);
++		bb.appendBits(static_cast<uint32_t>(assignVal), 14);
++	} else if (assignVal < 1000000L) {
++		bb.appendBits(6, 3);
++		bb.appendBits(static_cast<uint32_t>(assignVal), 21);
++	} else
++		throw std::domain_error("ECI assignment value out of range");
++	return QrSegment(Mode::ECI, 0, std::move(bb));
++}
++
++
++QrSegment::QrSegment(const Mode &md, int numCh, const std::vector<bool> &dt) :
++		mode(&md),
++		numChars(numCh),
++		data(dt) {
++	if (numCh < 0)
++		throw std::domain_error("Invalid value");
++}
++
++
++QrSegment::QrSegment(const Mode &md, int numCh, std::vector<bool> &&dt) :
++		mode(&md),
++		numChars(numCh),
++		data(std::move(dt)) {
++	if (numCh < 0)
++		throw std::domain_error("Invalid value");
++}
++
++
++int QrSegment::getTotalBits(const vector<QrSegment> &segs, int version) {
++	int result = 0;
++	for (const QrSegment &seg : segs) {
++		int ccbits = seg.mode->numCharCountBits(version);
++		if (seg.numChars >= (1L << ccbits))
++			return -1;  // The segment's length doesn't fit the field's bit width
++		if (4 + ccbits > INT_MAX - result)
++			return -1;  // The sum will overflow an int type
++		result += 4 + ccbits;
++		if (seg.data.size() > static_cast<unsigned int>(INT_MAX - result))
++			return -1;  // The sum will overflow an int type
++		result += static_cast<int>(seg.data.size());
++	}
++	return result;
++}
++
++
++bool QrSegment::isNumeric(const char *text) {
++	for (; *text != '\0'; text++) {
++		char c = *text;
++		if (c < '0' || c > '9')
++			return false;
++	}
++	return true;
++}
++
++
++bool QrSegment::isAlphanumeric(const char *text) {
++	for (; *text != '\0'; text++) {
++		if (std::strchr(ALPHANUMERIC_CHARSET, *text) == nullptr)
++			return false;
++	}
++	return true;
++}
++
++
++const QrSegment::Mode &QrSegment::getMode() const {
++	return *mode;
++}
++
++
++int QrSegment::getNumChars() const {
++	return numChars;
++}
++
++
++const std::vector<bool> &QrSegment::getData() const {
++	return data;
++}
++
++
++const char *QrSegment::ALPHANUMERIC_CHARSET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:";
++
++
++
++/*---- Class QrCode ----*/
++
++int QrCode::getFormatBits(Ecc ecl) {
++	switch (ecl) {
++		case Ecc::LOW     :  return 1;
++		case Ecc::MEDIUM  :  return 0;
++		case Ecc::QUARTILE:  return 3;
++		case Ecc::HIGH    :  return 2;
++		default:  throw std::logic_error("Unreachable");
++	}
++}
++
++
++QrCode QrCode::encodeText(const char *text, Ecc ecl) {
++	vector<QrSegment> segs = QrSegment::makeSegments(text);
++	return encodeSegments(segs, ecl);
++}
++
++
++QrCode QrCode::encodeBinary(const vector<uint8_t> &data, Ecc ecl) {
++	vector<QrSegment> segs{QrSegment::makeBytes(data)};
++	return encodeSegments(segs, ecl);
++}
++
++
++QrCode QrCode::encodeSegments(const vector<QrSegment> &segs, Ecc ecl,
++		int minVersion, int maxVersion, int mask, bool boostEcl) {
++	if (!(MIN_VERSION <= minVersion && minVersion <= maxVersion && maxVersion <= MAX_VERSION) || mask < -1 || mask > 7)
++		throw std::invalid_argument("Invalid value");
++	
++	// Find the minimal version number to use
++	int version, dataUsedBits;
++	for (version = minVersion; ; version++) {
++		int dataCapacityBits = getNumDataCodewords(version, ecl) * 8;  // Number of data bits available
++		dataUsedBits = QrSegment::getTotalBits(segs, version);
++		if (dataUsedBits != -1 && dataUsedBits <= dataCapacityBits)
++			break;  // This version number is found to be suitable
++		if (version >= maxVersion) {  // All versions in the range could not fit the given data
++			std::ostringstream sb;
++			if (dataUsedBits == -1)
++				sb << "Segment too long";
++			else {
++				sb << "Data length = " << dataUsedBits << " bits, ";
++				sb << "Max capacity = " << dataCapacityBits << " bits";
++			}
++			throw data_too_long(sb.str());
++		}
++	}
++	assert(dataUsedBits != -1);
++	
++	// Increase the error correction level while the data still fits in the current version number
++	for (Ecc newEcl : {Ecc::MEDIUM, Ecc::QUARTILE, Ecc::HIGH}) {  // From low to high
++		if (boostEcl && dataUsedBits <= getNumDataCodewords(version, newEcl) * 8)
++			ecl = newEcl;
++	}
++	
++	// Concatenate all segments to create the data bit string
++	BitBuffer bb;
++	for (const QrSegment &seg : segs) {
++		bb.appendBits(static_cast<uint32_t>(seg.getMode().getModeBits()), 4);
++		bb.appendBits(static_cast<uint32_t>(seg.getNumChars()), seg.getMode().numCharCountBits(version));
++		bb.insert(bb.end(), seg.getData().begin(), seg.getData().end());
++	}
++	assert(bb.size() == static_cast<unsigned int>(dataUsedBits));
++	
++	// Add terminator and pad up to a byte if applicable
++	size_t dataCapacityBits = static_cast<size_t>(getNumDataCodewords(version, ecl)) * 8;
++	assert(bb.size() <= dataCapacityBits);
++	bb.appendBits(0, std::min(4, static_cast<int>(dataCapacityBits - bb.size())));
++	bb.appendBits(0, (8 - static_cast<int>(bb.size() % 8)) % 8);
++	assert(bb.size() % 8 == 0);
++	
++	// Pad with alternating bytes until data capacity is reached
++	for (uint8_t padByte = 0xEC; bb.size() < dataCapacityBits; padByte ^= 0xEC ^ 0x11)
++		bb.appendBits(padByte, 8);
++	
++	// Pack bits into bytes in big endian
++	vector<uint8_t> dataCodewords(bb.size() / 8);
++	for (size_t i = 0; i < bb.size(); i++)
++		dataCodewords.at(i >> 3) |= (bb.at(i) ? 1 : 0) << (7 - (i & 7));
++	
++	// Create the QR Code object
++	return QrCode(version, ecl, dataCodewords, mask);
++}
++
++
++QrCode::QrCode(int ver, Ecc ecl, const vector<uint8_t> &dataCodewords, int msk) :
++		// Initialize fields and check arguments
++		version(ver),
++		errorCorrectionLevel(ecl) {
++	if (ver < MIN_VERSION || ver > MAX_VERSION)
++		throw std::domain_error("Version value out of range");
++	if (msk < -1 || msk > 7)
++		throw std::domain_error("Mask value out of range");
++	size = ver * 4 + 17;
++	size_t sz = static_cast<size_t>(size);
++	modules    = vector<vector<bool> >(sz, vector<bool>(sz));  // Initially all light
++	isFunction = vector<vector<bool> >(sz, vector<bool>(sz));
++	
++	// Compute ECC, draw modules
++	drawFunctionPatterns();
++	const vector<uint8_t> allCodewords = addEccAndInterleave(dataCodewords);
++	drawCodewords(allCodewords);
++	
++	// Do masking
++	if (msk == -1) {  // Automatically choose best mask
++		long minPenalty = LONG_MAX;
++		for (int i = 0; i < 8; i++) {
++			applyMask(i);
++			drawFormatBits(i);
++			long penalty = getPenaltyScore();
++			if (penalty < minPenalty) {
++				msk = i;
++				minPenalty = penalty;
++			}
++			applyMask(i);  // Undoes the mask due to XOR
++		}
++	}
++	assert(0 <= msk && msk <= 7);
++	mask = msk;
++	applyMask(msk);  // Apply the final choice of mask
++	drawFormatBits(msk);  // Overwrite old format bits
++	
++	isFunction.clear();
++	isFunction.shrink_to_fit();
++}
++
++
++int QrCode::getVersion() const {
++	return version;
++}
++
++
++int QrCode::getSize() const {
++	return size;
++}
++
++
++QrCode::Ecc QrCode::getErrorCorrectionLevel() const {
++	return errorCorrectionLevel;
++}
++
++
++int QrCode::getMask() const {
++	return mask;
++}
++
++
++bool QrCode::getModule(int x, int y) const {
++	return 0 <= x && x < size && 0 <= y && y < size && module(x, y);
++}
++
++
++void QrCode::drawFunctionPatterns() {
++	// Draw horizontal and vertical timing patterns
++	for (int i = 0; i < size; i++) {
++		setFunctionModule(6, i, i % 2 == 0);
++		setFunctionModule(i, 6, i % 2 == 0);
++	}
++	
++	// Draw 3 finder patterns (all corners except bottom right; overwrites some timing modules)
++	drawFinderPattern(3, 3);
++	drawFinderPattern(size - 4, 3);
++	drawFinderPattern(3, size - 4);
++	
++	// Draw numerous alignment patterns
++	const vector<int> alignPatPos = getAlignmentPatternPositions();
++	size_t numAlign = alignPatPos.size();
++	for (size_t i = 0; i < numAlign; i++) {
++		for (size_t j = 0; j < numAlign; j++) {
++			// Don't draw on the three finder corners
++			if (!((i == 0 && j == 0) || (i == 0 && j == numAlign - 1) || (i == numAlign - 1 && j == 0)))
++				drawAlignmentPattern(alignPatPos.at(i), alignPatPos.at(j));
++		}
++	}
++	
++	// Draw configuration data
++	drawFormatBits(0);  // Dummy mask value; overwritten later in the constructor
++	drawVersion();
++}
++
++
++void QrCode::drawFormatBits(int msk) {
++	// Calculate error correction code and pack bits
++	int data = getFormatBits(errorCorrectionLevel) << 3 | msk;  // errCorrLvl is uint2, msk is uint3
++	int rem = data;
++	for (int i = 0; i < 10; i++)
++		rem = (rem << 1) ^ ((rem >> 9) * 0x537);
++	int bits = (data << 10 | rem) ^ 0x5412;  // uint15
++	assert(bits >> 15 == 0);
++	
++	// Draw first copy
++	for (int i = 0; i <= 5; i++)
++		setFunctionModule(8, i, getBit(bits, i));
++	setFunctionModule(8, 7, getBit(bits, 6));
++	setFunctionModule(8, 8, getBit(bits, 7));
++	setFunctionModule(7, 8, getBit(bits, 8));
++	for (int i = 9; i < 15; i++)
++		setFunctionModule(14 - i, 8, getBit(bits, i));
++	
++	// Draw second copy
++	for (int i = 0; i < 8; i++)
++		setFunctionModule(size - 1 - i, 8, getBit(bits, i));
++	for (int i = 8; i < 15; i++)
++		setFunctionModule(8, size - 15 + i, getBit(bits, i));
++	setFunctionModule(8, size - 8, true);  // Always dark
++}
++
++
++void QrCode::drawVersion() {
++	if (version < 7)
++		return;
++	
++	// Calculate error correction code and pack bits
++	int rem = version;  // version is uint6, in the range [7, 40]
++	for (int i = 0; i < 12; i++)
++		rem = (rem << 1) ^ ((rem >> 11) * 0x1F25);
++	long bits = static_cast<long>(version) << 12 | rem;  // uint18
++	assert(bits >> 18 == 0);
++	
++	// Draw two copies
++	for (int i = 0; i < 18; i++) {
++		bool bit = getBit(bits, i);
++		int a = size - 11 + i % 3;
++		int b = i / 3;
++		setFunctionModule(a, b, bit);
++		setFunctionModule(b, a, bit);
++	}
++}
++
++
++void QrCode::drawFinderPattern(int x, int y) {
++	for (int dy = -4; dy <= 4; dy++) {
++		for (int dx = -4; dx <= 4; dx++) {
++			int dist = std::max(std::abs(dx), std::abs(dy));  // Chebyshev/infinity norm
++			int xx = x + dx, yy = y + dy;
++			if (0 <= xx && xx < size && 0 <= yy && yy < size)
++				setFunctionModule(xx, yy, dist != 2 && dist != 4);
++		}
++	}
++}
++
++
++void QrCode::drawAlignmentPattern(int x, int y) {
++	for (int dy = -2; dy <= 2; dy++) {
++		for (int dx = -2; dx <= 2; dx++)
++			setFunctionModule(x + dx, y + dy, std::max(std::abs(dx), std::abs(dy)) != 1);
++	}
++}
++
++
++void QrCode::setFunctionModule(int x, int y, bool isDark) {
++	size_t ux = static_cast<size_t>(x);
++	size_t uy = static_cast<size_t>(y);
++	modules   .at(uy).at(ux) = isDark;
++	isFunction.at(uy).at(ux) = true;
++}
++
++
++bool QrCode::module(int x, int y) const {
++	return modules.at(static_cast<size_t>(y)).at(static_cast<size_t>(x));
++}
++
++
++vector<uint8_t> QrCode::addEccAndInterleave(const vector<uint8_t> &data) const {
++	if (data.size() != static_cast<unsigned int>(getNumDataCodewords(version, errorCorrectionLevel)))
++		throw std::invalid_argument("Invalid argument");
++	
++	// Calculate parameter numbers
++	int numBlocks = NUM_ERROR_CORRECTION_BLOCKS[static_cast<int>(errorCorrectionLevel)][version];
++	int blockEccLen = ECC_CODEWORDS_PER_BLOCK  [static_cast<int>(errorCorrectionLevel)][version];
++	int rawCodewords = getNumRawDataModules(version) / 8;
++	int numShortBlocks = numBlocks - rawCodewords % numBlocks;
++	int shortBlockLen = rawCodewords / numBlocks;
++	
++	// Split data into blocks and append ECC to each block
++	vector<vector<uint8_t> > blocks;
++	const vector<uint8_t> rsDiv = reedSolomonComputeDivisor(blockEccLen);
++	for (int i = 0, k = 0; i < numBlocks; i++) {
++		vector<uint8_t> dat(data.cbegin() + k, data.cbegin() + (k + shortBlockLen - blockEccLen + (i < numShortBlocks ? 0 : 1)));
++		k += static_cast<int>(dat.size());
++		const vector<uint8_t> ecc = reedSolomonComputeRemainder(dat, rsDiv);
++		if (i < numShortBlocks)
++			dat.push_back(0);
++		dat.insert(dat.end(), ecc.cbegin(), ecc.cend());
++		blocks.push_back(std::move(dat));
++	}
++	
++	// Interleave (not concatenate) the bytes from every block into a single sequence
++	vector<uint8_t> result;
++	for (size_t i = 0; i < blocks.at(0).size(); i++) {
++		for (size_t j = 0; j < blocks.size(); j++) {
++			// Skip the padding byte in short blocks
++			if (i != static_cast<unsigned int>(shortBlockLen - blockEccLen) || j >= static_cast<unsigned int>(numShortBlocks))
++				result.push_back(blocks.at(j).at(i));
++		}
++	}
++	assert(result.size() == static_cast<unsigned int>(rawCodewords));
++	return result;
++}
++
++
++void QrCode::drawCodewords(const vector<uint8_t> &data) {
++	if (data.size() != static_cast<unsigned int>(getNumRawDataModules(version) / 8))
++		throw std::invalid_argument("Invalid argument");
++	
++	size_t i = 0;  // Bit index into the data
++	// Do the funny zigzag scan
++	for (int right = size - 1; right >= 1; right -= 2) {  // Index of right column in each column pair
++		if (right == 6)
++			right = 5;
++		for (int vert = 0; vert < size; vert++) {  // Vertical counter
++			for (int j = 0; j < 2; j++) {
++				size_t x = static_cast<size_t>(right - j);  // Actual x coordinate
++				bool upward = ((right + 1) & 2) == 0;
++				size_t y = static_cast<size_t>(upward ? size - 1 - vert : vert);  // Actual y coordinate
++				if (!isFunction.at(y).at(x) && i < data.size() * 8) {
++					modules.at(y).at(x) = getBit(data.at(i >> 3), 7 - static_cast<int>(i & 7));
++					i++;
++				}
++				// If this QR Code has any remainder bits (0 to 7), they were assigned as
++				// 0/false/light by the constructor and are left unchanged by this method
++			}
++		}
++	}
++	assert(i == data.size() * 8);
++}
++
++
++void QrCode::applyMask(int msk) {
++	if (msk < 0 || msk > 7)
++		throw std::domain_error("Mask value out of range");
++	size_t sz = static_cast<size_t>(size);
++	for (size_t y = 0; y < sz; y++) {
++		for (size_t x = 0; x < sz; x++) {
++			bool invert;
++			switch (msk) {
++				case 0:  invert = (x + y) % 2 == 0;                    break;
++				case 1:  invert = y % 2 == 0;                          break;
++				case 2:  invert = x % 3 == 0;                          break;
++				case 3:  invert = (x + y) % 3 == 0;                    break;
++				case 4:  invert = (x / 3 + y / 2) % 2 == 0;            break;
++				case 5:  invert = x * y % 2 + x * y % 3 == 0;          break;
++				case 6:  invert = (x * y % 2 + x * y % 3) % 2 == 0;    break;
++				case 7:  invert = ((x + y) % 2 + x * y % 3) % 2 == 0;  break;
++				default:  throw std::logic_error("Unreachable");
++			}
++			modules.at(y).at(x) = modules.at(y).at(x) ^ (invert & !isFunction.at(y).at(x));
++		}
++	}
++}
++
++
++long QrCode::getPenaltyScore() const {
++	long result = 0;
++	
++	// Adjacent modules in row having same color, and finder-like patterns
++	for (int y = 0; y < size; y++) {
++		bool runColor = false;
++		int runX = 0;
++		std::array<int,7> runHistory = {};
++		for (int x = 0; x < size; x++) {
++			if (module(x, y) == runColor) {
++				runX++;
++				if (runX == 5)
++					result += PENALTY_N1;
++				else if (runX > 5)
++					result++;
++			} else {
++				finderPenaltyAddHistory(runX, runHistory);
++				if (!runColor)
++					result += finderPenaltyCountPatterns(runHistory) * PENALTY_N3;
++				runColor = module(x, y);
++				runX = 1;
++			}
++		}
++		result += finderPenaltyTerminateAndCount(runColor, runX, runHistory) * PENALTY_N3;
++	}
++	// Adjacent modules in column having same color, and finder-like patterns
++	for (int x = 0; x < size; x++) {
++		bool runColor = false;
++		int runY = 0;
++		std::array<int,7> runHistory = {};
++		for (int y = 0; y < size; y++) {
++			if (module(x, y) == runColor) {
++				runY++;
++				if (runY == 5)
++					result += PENALTY_N1;
++				else if (runY > 5)
++					result++;
++			} else {
++				finderPenaltyAddHistory(runY, runHistory);
++				if (!runColor)
++					result += finderPenaltyCountPatterns(runHistory) * PENALTY_N3;
++				runColor = module(x, y);
++				runY = 1;
++			}
++		}
++		result += finderPenaltyTerminateAndCount(runColor, runY, runHistory) * PENALTY_N3;
++	}
++	
++	// 2*2 blocks of modules having same color
++	for (int y = 0; y < size - 1; y++) {
++		for (int x = 0; x < size - 1; x++) {
++			bool  color = module(x, y);
++			if (  color == module(x + 1, y) &&
++			      color == module(x, y + 1) &&
++			      color == module(x + 1, y + 1))
++				result += PENALTY_N2;
++		}
++	}
++	
++	// Balance of dark and light modules
++	int dark = 0;
++	for (const vector<bool> &row : modules) {
++		for (bool color : row) {
++			if (color)
++				dark++;
++		}
++	}
++	int total = size * size;  // Note that size is odd, so dark/total != 1/2
++	// Compute the smallest integer k >= 0 such that (45-5k)% <= dark/total <= (55+5k)%
++	int k = static_cast<int>((std::abs(dark * 20L - total * 10L) + total - 1) / total) - 1;
++	assert(0 <= k && k <= 9);
++	result += k * PENALTY_N4;
++	assert(0 <= result && result <= 2568888L);  // Non-tight upper bound based on default values of PENALTY_N1, ..., N4
++	return result;
++}
++
++
++vector<int> QrCode::getAlignmentPatternPositions() const {
++	if (version == 1)
++		return vector<int>();
++	else {
++		int numAlign = version / 7 + 2;
++		int step = (version * 8 + numAlign * 3 + 5) / (numAlign * 4 - 4) * 2;
++		vector<int> result;
++		for (int i = 0, pos = size - 7; i < numAlign - 1; i++, pos -= step)
++			result.insert(result.begin(), pos);
++		result.insert(result.begin(), 6);
++		return result;
++	}
++}
++
++
++int QrCode::getNumRawDataModules(int ver) {
++	if (ver < MIN_VERSION || ver > MAX_VERSION)
++		throw std::domain_error("Version number out of range");
++	int result = (16 * ver + 128) * ver + 64;
++	if (ver >= 2) {
++		int numAlign = ver / 7 + 2;
++		result -= (25 * numAlign - 10) * numAlign - 55;
++		if (ver >= 7)
++			result -= 36;
++	}
++	assert(208 <= result && result <= 29648);
++	return result;
++}
++
++
++int QrCode::getNumDataCodewords(int ver, Ecc ecl) {
++	return getNumRawDataModules(ver) / 8
++		- ECC_CODEWORDS_PER_BLOCK    [static_cast<int>(ecl)][ver]
++		* NUM_ERROR_CORRECTION_BLOCKS[static_cast<int>(ecl)][ver];
++}
++
++
++vector<uint8_t> QrCode::reedSolomonComputeDivisor(int degree) {
++	if (degree < 1 || degree > 255)
++		throw std::domain_error("Degree out of range");
++	// Polynomial coefficients are stored from highest to lowest power, excluding the leading term which is always 1.
++	// For example the polynomial x^3 + 255x^2 + 8x + 93 is stored as the uint8 array {255, 8, 93}.
++	vector<uint8_t> result(static_cast<size_t>(degree));
++	result.at(result.size() - 1) = 1;  // Start off with the monomial x^0
++	
++	// Compute the product polynomial (x - r^0) * (x - r^1) * (x - r^2) * ... * (x - r^{degree-1}),
++	// and drop the highest monomial term which is always 1x^degree.
++	// Note that r = 0x02, which is a generator element of this field GF(2^8/0x11D).
++	uint8_t root = 1;
++	for (int i = 0; i < degree; i++) {
++		// Multiply the current product by (x - r^i)
++		for (size_t j = 0; j < result.size(); j++) {
++			result.at(j) = reedSolomonMultiply(result.at(j), root);
++			if (j + 1 < result.size())
++				result.at(j) ^= result.at(j + 1);
++		}
++		root = reedSolomonMultiply(root, 0x02);
++	}
++	return result;
++}
++
++
++vector<uint8_t> QrCode::reedSolomonComputeRemainder(const vector<uint8_t> &data, const vector<uint8_t> &divisor) {
++	vector<uint8_t> result(divisor.size());
++	for (uint8_t b : data) {  // Polynomial division
++		uint8_t factor = b ^ result.at(0);
++		result.erase(result.begin());
++		result.push_back(0);
++		for (size_t i = 0; i < result.size(); i++)
++			result.at(i) ^= reedSolomonMultiply(divisor.at(i), factor);
++	}
++	return result;
++}
++
++
++uint8_t QrCode::reedSolomonMultiply(uint8_t x, uint8_t y) {
++	// Russian peasant multiplication
++	int z = 0;
++	for (int i = 7; i >= 0; i--) {
++		z = (z << 1) ^ ((z >> 7) * 0x11D);
++		z ^= ((y >> i) & 1) * x;
++	}
++	assert(z >> 8 == 0);
++	return static_cast<uint8_t>(z);
++}
++
++
++int QrCode::finderPenaltyCountPatterns(const std::array<int,7> &runHistory) const {
++	int n = runHistory.at(1);
++	assert(n <= size * 3);
++	bool core = n > 0 && runHistory.at(2) == n && runHistory.at(3) == n * 3 && runHistory.at(4) == n && runHistory.at(5) == n;
++	return (core && runHistory.at(0) >= n * 4 && runHistory.at(6) >= n ? 1 : 0)
++	     + (core && runHistory.at(6) >= n * 4 && runHistory.at(0) >= n ? 1 : 0);
++}
++
++
++int QrCode::finderPenaltyTerminateAndCount(bool currentRunColor, int currentRunLength, std::array<int,7> &runHistory) const {
++	if (currentRunColor) {  // Terminate dark run
++		finderPenaltyAddHistory(currentRunLength, runHistory);
++		currentRunLength = 0;
++	}
++	currentRunLength += size;  // Add light border to final run
++	finderPenaltyAddHistory(currentRunLength, runHistory);
++	return finderPenaltyCountPatterns(runHistory);
++}
++
++
++void QrCode::finderPenaltyAddHistory(int currentRunLength, std::array<int,7> &runHistory) const {
++	if (runHistory.at(0) == 0)
++		currentRunLength += size;  // Add light border to initial run
++	std::copy_backward(runHistory.cbegin(), runHistory.cend() - 1, runHistory.end());
++	runHistory.at(0) = currentRunLength;
++}
++
++
++bool QrCode::getBit(long x, int i) {
++	return ((x >> i) & 1) != 0;
++}
++
++
++/*---- Tables of constants ----*/
++
++const int QrCode::PENALTY_N1 =  3;
++const int QrCode::PENALTY_N2 =  3;
++const int QrCode::PENALTY_N3 = 40;
++const int QrCode::PENALTY_N4 = 10;
++
++
++const int8_t QrCode::ECC_CODEWORDS_PER_BLOCK[4][41] = {
++	// Version: (note that index 0 is for padding, and is set to an illegal value)
++	//0,  1,  2,  3,  4,  5,  6,  7,  8,  9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40    Error correction level
++	{-1,  7, 10, 15, 20, 26, 18, 20, 24, 30, 18, 20, 24, 26, 30, 22, 24, 28, 30, 28, 28, 28, 28, 30, 30, 26, 28, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30},  // Low
++	{-1, 10, 16, 26, 18, 24, 16, 18, 22, 22, 26, 30, 22, 22, 24, 24, 28, 28, 26, 26, 26, 26, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28},  // Medium
++	{-1, 13, 22, 18, 26, 18, 24, 18, 22, 20, 24, 28, 26, 24, 20, 30, 24, 28, 28, 26, 30, 28, 30, 30, 30, 30, 28, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30},  // Quartile
++	{-1, 17, 28, 22, 16, 22, 28, 26, 26, 24, 28, 24, 28, 22, 24, 24, 30, 28, 28, 26, 28, 30, 24, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30},  // High
++};
++
++const int8_t QrCode::NUM_ERROR_CORRECTION_BLOCKS[4][41] = {
++	// Version: (note that index 0 is for padding, and is set to an illegal value)
++	//0, 1, 2, 3, 4, 5, 6, 7, 8, 9,10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40    Error correction level
++	{-1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 4,  4,  4,  4,  4,  6,  6,  6,  6,  7,  8,  8,  9,  9, 10, 12, 12, 12, 13, 14, 15, 16, 17, 18, 19, 19, 20, 21, 22, 24, 25},  // Low
++	{-1, 1, 1, 1, 2, 2, 4, 4, 4, 5, 5,  5,  8,  9,  9, 10, 10, 11, 13, 14, 16, 17, 17, 18, 20, 21, 23, 25, 26, 28, 29, 31, 33, 35, 37, 38, 40, 43, 45, 47, 49},  // Medium
++	{-1, 1, 1, 2, 2, 4, 4, 6, 6, 8, 8,  8, 10, 12, 16, 12, 17, 16, 18, 21, 20, 23, 23, 25, 27, 29, 34, 34, 35, 38, 40, 43, 45, 48, 51, 53, 56, 59, 62, 65, 68},  // Quartile
++	{-1, 1, 1, 2, 4, 4, 4, 5, 6, 8, 8, 11, 11, 16, 16, 18, 16, 19, 21, 25, 25, 25, 34, 30, 32, 35, 37, 40, 42, 45, 48, 51, 54, 57, 60, 63, 66, 70, 74, 77, 81},  // High
++};
++
++
++data_too_long::data_too_long(const std::string &msg) :
++	std::length_error(msg) {}
++
++
++
++/*---- Class BitBuffer ----*/
++
++BitBuffer::BitBuffer()
++	: std::vector<bool>() {}
++
++
++void BitBuffer::appendBits(std::uint32_t val, int len) {
++	if (len < 0 || len > 31 || val >> len != 0)
++		throw std::domain_error("Value out of range");
++	for (int i = len - 1; i >= 0; i--)  // Append bit by bit
++		this->push_back(((val >> i) & 1) != 0);
++}
++
++}
+diff --git a/src/plugins/android/qrcodegen/qrcodegen.hpp b/src/plugins/android/qrcodegen/qrcodegen.hpp
+new file mode 100644
+index 00000000..91354bbb
+--- /dev/null
++++ b/src/plugins/android/qrcodegen/qrcodegen.hpp
+@@ -0,0 +1,549 @@
++/* 
++ * QR Code generator library (C++)
++ * 
++ * Copyright (c) Project Nayuki. (MIT License)
++ * https://www.nayuki.io/page/qr-code-generator-library
++ * 
++ * Permission is hereby granted, free of charge, to any person obtaining a copy of
++ * this software and associated documentation files (the "Software"), to deal in
++ * the Software without restriction, including without limitation the rights to
++ * use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of
++ * the Software, and to permit persons to whom the Software is furnished to do so,
++ * subject to the following conditions:
++ * - The above copyright notice and this permission notice shall be included in
++ *   all copies or substantial portions of the Software.
++ * - The Software is provided "as is", without warranty of any kind, express or
++ *   implied, including but not limited to the warranties of merchantability,
++ *   fitness for a particular purpose and noninfringement. In no event shall the
++ *   authors or copyright holders be liable for any claim, damages or other
++ *   liability, whether in an action of contract, tort or otherwise, arising from,
++ *   out of or in connection with the Software or the use or other dealings in the
++ *   Software.
++ */
++
++#pragma once
++
++#include <array>
++#include <cstdint>
++#include <stdexcept>
++#include <string>
++#include <vector>
++
++
++namespace qrcodegen {
++
++/* 
++ * A segment of character/binary/control data in a QR Code symbol.
++ * Instances of this class are immutable.
++ * The mid-level way to create a segment is to take the payload data
++ * and call a static factory function such as QrSegment::makeNumeric().
++ * The low-level way to create a segment is to custom-make the bit buffer
++ * and call the QrSegment() constructor with appropriate values.
++ * This segment class imposes no length restrictions, but QR Codes have restrictions.
++ * Even in the most favorable conditions, a QR Code can only hold 7089 characters of data.
++ * Any segment longer than this is meaningless for the purpose of generating QR Codes.
++ */
++class QrSegment final {
++	
++	/*---- Public helper enumeration ----*/
++	
++	/* 
++	 * Describes how a segment's data bits are interpreted. Immutable.
++	 */
++	public: class Mode final {
++		
++		/*-- Constants --*/
++		
++		public: static const Mode NUMERIC;
++		public: static const Mode ALPHANUMERIC;
++		public: static const Mode BYTE;
++		public: static const Mode KANJI;
++		public: static const Mode ECI;
++		
++		
++		/*-- Fields --*/
++		
++		// The mode indicator bits, which is a uint4 value (range 0 to 15).
++		private: int modeBits;
++		
++		// Number of character count bits for three different version ranges.
++		private: int numBitsCharCount[3];
++		
++		
++		/*-- Constructor --*/
++		
++		private: Mode(int mode, int cc0, int cc1, int cc2);
++		
++		
++		/*-- Methods --*/
++		
++		/* 
++		 * (Package-private) Returns the mode indicator bits, which is an unsigned 4-bit value (range 0 to 15).
++		 */
++		public: int getModeBits() const;
++		
++		/* 
++		 * (Package-private) Returns the bit width of the character count field for a segment in
++		 * this mode in a QR Code at the given version number. The result is in the range [0, 16].
++		 */
++		public: int numCharCountBits(int ver) const;
++		
++	};
++	
++	
++	
++	/*---- Static factory functions (mid level) ----*/
++	
++	/* 
++	 * Returns a segment representing the given binary data encoded in
++	 * byte mode. All input byte vectors are acceptable. Any text string
++	 * can be converted to UTF-8 bytes and encoded as a byte mode segment.
++	 */
++	public: static QrSegment makeBytes(const std::vector<std::uint8_t> &data);
++	
++	
++	/* 
++	 * Returns a segment representing the given string of decimal digits encoded in numeric mode.
++	 */
++	public: static QrSegment makeNumeric(const char *digits);
++	
++	
++	/* 
++	 * Returns a segment representing the given text string encoded in alphanumeric mode.
++	 * The characters allowed are: 0 to 9, A to Z (uppercase only), space,
++	 * dollar, percent, asterisk, plus, hyphen, period, slash, colon.
++	 */
++	public: static QrSegment makeAlphanumeric(const char *text);
++	
++	
++	/* 
++	 * Returns a list of zero or more segments to represent the given text string. The result
++	 * may use various segment modes and switch modes to optimize the length of the bit stream.
++	 */
++	public: static std::vector<QrSegment> makeSegments(const char *text);
++	
++	
++	/* 
++	 * Returns a segment representing an Extended Channel Interpretation
++	 * (ECI) designator with the given assignment value.
++	 */
++	public: static QrSegment makeEci(long assignVal);
++	
++	
++	/*---- Public static helper functions ----*/
++	
++	/* 
++	 * Tests whether the given string can be encoded as a segment in numeric mode.
++	 * A string is encodable iff each character is in the range 0 to 9.
++	 */
++	public: static bool isNumeric(const char *text);
++	
++	
++	/* 
++	 * Tests whether the given string can be encoded as a segment in alphanumeric mode.
++	 * A string is encodable iff each character is in the following set: 0 to 9, A to Z
++	 * (uppercase only), space, dollar, percent, asterisk, plus, hyphen, period, slash, colon.
++	 */
++	public: static bool isAlphanumeric(const char *text);
++	
++	
++	
++	/*---- Instance fields ----*/
++	
++	/* The mode indicator of this segment. Accessed through getMode(). */
++	private: const Mode *mode;
++	
++	/* The length of this segment's unencoded data. Measured in characters for
++	 * numeric/alphanumeric/kanji mode, bytes for byte mode, and 0 for ECI mode.
++	 * Always zero or positive. Not the same as the data's bit length.
++	 * Accessed through getNumChars(). */
++	private: int numChars;
++	
++	/* The data bits of this segment. Accessed through getData(). */
++	private: std::vector<bool> data;
++	
++	
++	/*---- Constructors (low level) ----*/
++	
++	/* 
++	 * Creates a new QR Code segment with the given attributes and data.
++	 * The character count (numCh) must agree with the mode and the bit buffer length,
++	 * but the constraint isn't checked. The given bit buffer is copied and stored.
++	 */
++	public: QrSegment(const Mode &md, int numCh, const std::vector<bool> &dt);
++	
++	
++	/* 
++	 * Creates a new QR Code segment with the given parameters and data.
++	 * The character count (numCh) must agree with the mode and the bit buffer length,
++	 * but the constraint isn't checked. The given bit buffer is moved and stored.
++	 */
++	public: QrSegment(const Mode &md, int numCh, std::vector<bool> &&dt);
++	
++	
++	/*---- Methods ----*/
++	
++	/* 
++	 * Returns the mode field of this segment.
++	 */
++	public: const Mode &getMode() const;
++	
++	
++	/* 
++	 * Returns the character count field of this segment.
++	 */
++	public: int getNumChars() const;
++	
++	
++	/* 
++	 * Returns the data bits of this segment.
++	 */
++	public: const std::vector<bool> &getData() const;
++	
++	
++	// (Package-private) Calculates the number of bits needed to encode the given segments at
++	// the given version. Returns a non-negative number if successful. Otherwise returns -1 if a
++	// segment has too many characters to fit its length field, or the total bits exceeds INT_MAX.
++	public: static int getTotalBits(const std::vector<QrSegment> &segs, int version);
++	
++	
++	/*---- Private constant ----*/
++	
++	/* The set of all legal characters in alphanumeric mode, where
++	 * each character value maps to the index in the string. */
++	private: static const char *ALPHANUMERIC_CHARSET;
++	
++};
++
++
++
++/* 
++ * A QR Code symbol, which is a type of two-dimensional barcode.
++ * Invented by Denso Wave and described in the ISO/IEC 18004 standard.
++ * Instances of this class represent an immutable square grid of dark and light cells.
++ * The class provides static factory functions to create a QR Code from text or binary data.
++ * The class covers the QR Code Model 2 specification, supporting all versions (sizes)
++ * from 1 to 40, all 4 error correction levels, and 4 character encoding modes.
++ * 
++ * Ways to create a QR Code object:
++ * - High level: Take the payload data and call QrCode::encodeText() or QrCode::encodeBinary().
++ * - Mid level: Custom-make the list of segments and call QrCode::encodeSegments().
++ * - Low level: Custom-make the array of data codeword bytes (including
++ *   segment headers and final padding, excluding error correction codewords),
++ *   supply the appropriate version number, and call the QrCode() constructor.
++ * (Note that all ways require supplying the desired error correction level.)
++ */
++class QrCode final {
++	
++	/*---- Public helper enumeration ----*/
++	
++	/* 
++	 * The error correction level in a QR Code symbol.
++	 */
++	public: enum class Ecc {
++		LOW = 0 ,  // The QR Code can tolerate about  7% erroneous codewords
++		MEDIUM  ,  // The QR Code can tolerate about 15% erroneous codewords
++		QUARTILE,  // The QR Code can tolerate about 25% erroneous codewords
++		HIGH    ,  // The QR Code can tolerate about 30% erroneous codewords
++	};
++	
++	
++	// Returns a value in the range 0 to 3 (unsigned 2-bit integer).
++	private: static int getFormatBits(Ecc ecl);
++	
++	
++	
++	/*---- Static factory functions (high level) ----*/
++	
++	/* 
++	 * Returns a QR Code representing the given Unicode text string at the given error correction level.
++	 * As a conservative upper bound, this function is guaranteed to succeed for strings that have 2953 or fewer
++	 * UTF-8 code units (not Unicode code points) if the low error correction level is used. The smallest possible
++	 * QR Code version is automatically chosen for the output. The ECC level of the result may be higher than
++	 * the ecl argument if it can be done without increasing the version.
++	 */
++	public: static QrCode encodeText(const char *text, Ecc ecl);
++	
++	
++	/* 
++	 * Returns a QR Code representing the given binary data at the given error correction level.
++	 * This function always encodes using the binary segment mode, not any text mode. The maximum number of
++	 * bytes allowed is 2953. The smallest possible QR Code version is automatically chosen for the output.
++	 * The ECC level of the result may be higher than the ecl argument if it can be done without increasing the version.
++	 */
++	public: static QrCode encodeBinary(const std::vector<std::uint8_t> &data, Ecc ecl);
++	
++	
++	/*---- Static factory functions (mid level) ----*/
++	
++	/* 
++	 * Returns a QR Code representing the given segments with the given encoding parameters.
++	 * The smallest possible QR Code version within the given range is automatically
++	 * chosen for the output. Iff boostEcl is true, then the ECC level of the result
++	 * may be higher than the ecl argument if it can be done without increasing the
++	 * version. The mask number is either between 0 to 7 (inclusive) to force that
++	 * mask, or -1 to automatically choose an appropriate mask (which may be slow).
++	 * This function allows the user to create a custom sequence of segments that switches
++	 * between modes (such as alphanumeric and byte) to encode text in less space.
++	 * This is a mid-level API; the high-level API is encodeText() and encodeBinary().
++	 */
++	public: static QrCode encodeSegments(const std::vector<QrSegment> &segs, Ecc ecl,
++		int minVersion=1, int maxVersion=40, int mask=-1, bool boostEcl=true);  // All optional parameters
++	
++	
++	
++	/*---- Instance fields ----*/
++	
++	// Immutable scalar parameters:
++	
++	/* The version number of this QR Code, which is between 1 and 40 (inclusive).
++	 * This determines the size of this barcode. */
++	private: int version;
++	
++	/* The width and height of this QR Code, measured in modules, between
++	 * 21 and 177 (inclusive). This is equal to version * 4 + 17. */
++	private: int size;
++	
++	/* The error correction level used in this QR Code. */
++	private: Ecc errorCorrectionLevel;
++	
++	/* The index of the mask pattern used in this QR Code, which is between 0 and 7 (inclusive).
++	 * Even if a QR Code is created with automatic masking requested (mask = -1),
++	 * the resulting object still has a mask value between 0 and 7. */
++	private: int mask;
++	
++	// Private grids of modules/pixels, with dimensions of size*size:
++	
++	// The modules of this QR Code (false = light, true = dark).
++	// Immutable after constructor finishes. Accessed through getModule().
++	private: std::vector<std::vector<bool> > modules;
++	
++	// Indicates function modules that are not subjected to masking. Discarded when constructor finishes.
++	private: std::vector<std::vector<bool> > isFunction;
++	
++	
++	
++	/*---- Constructor (low level) ----*/
++	
++	/* 
++	 * Creates a new QR Code with the given version number,
++	 * error correction level, data codeword bytes, and mask number.
++	 * This is a low-level API that most users should not use directly.
++	 * A mid-level API is the encodeSegments() function.
++	 */
++	public: QrCode(int ver, Ecc ecl, const std::vector<std::uint8_t> &dataCodewords, int msk);
++	
++	
++	
++	/*---- Public instance methods ----*/
++	
++	/* 
++	 * Returns this QR Code's version, in the range [1, 40].
++	 */
++	public: int getVersion() const;
++	
++	
++	/* 
++	 * Returns this QR Code's size, in the range [21, 177].
++	 */
++	public: int getSize() const;
++	
++	
++	/* 
++	 * Returns this QR Code's error correction level.
++	 */
++	public: Ecc getErrorCorrectionLevel() const;
++	
++	
++	/* 
++	 * Returns this QR Code's mask, in the range [0, 7].
++	 */
++	public: int getMask() const;
++	
++	
++	/* 
++	 * Returns the color of the module (pixel) at the given coordinates, which is false
++	 * for light or true for dark. The top left corner has the coordinates (x=0, y=0).
++	 * If the given coordinates are out of bounds, then false (light) is returned.
++	 */
++	public: bool getModule(int x, int y) const;
++	
++	
++	
++	/*---- Private helper methods for constructor: Drawing function modules ----*/
++	
++	// Reads this object's version field, and draws and marks all function modules.
++	private: void drawFunctionPatterns();
++	
++	
++	// Draws two copies of the format bits (with its own error correction code)
++	// based on the given mask and this object's error correction level field.
++	private: void drawFormatBits(int msk);
++	
++	
++	// Draws two copies of the version bits (with its own error correction code),
++	// based on this object's version field, iff 7 <= version <= 40.
++	private: void drawVersion();
++	
++	
++	// Draws a 9*9 finder pattern including the border separator,
++	// with the center module at (x, y). Modules can be out of bounds.
++	private: void drawFinderPattern(int x, int y);
++	
++	
++	// Draws a 5*5 alignment pattern, with the center module
++	// at (x, y). All modules must be in bounds.
++	private: void drawAlignmentPattern(int x, int y);
++	
++	
++	// Sets the color of a module and marks it as a function module.
++	// Only used by the constructor. Coordinates must be in bounds.
++	private: void setFunctionModule(int x, int y, bool isDark);
++	
++	
++	// Returns the color of the module at the given coordinates, which must be in range.
++	private: bool module(int x, int y) const;
++	
++	
++	/*---- Private helper methods for constructor: Codewords and masking ----*/
++	
++	// Returns a new byte string representing the given data with the appropriate error correction
++	// codewords appended to it, based on this object's version and error correction level.
++	private: std::vector<std::uint8_t> addEccAndInterleave(const std::vector<std::uint8_t> &data) const;
++	
++	
++	// Draws the given sequence of 8-bit codewords (data and error correction) onto the entire
++	// data area of this QR Code. Function modules need to be marked off before this is called.
++	private: void drawCodewords(const std::vector<std::uint8_t> &data);
++	
++	
++	// XORs the codeword modules in this QR Code with the given mask pattern.
++	// The function modules must be marked and the codeword bits must be drawn
++	// before masking. Due to the arithmetic of XOR, calling applyMask() with
++	// the same mask value a second time will undo the mask. A final well-formed
++	// QR Code needs exactly one (not zero, two, etc.) mask applied.
++	private: void applyMask(int msk);
++	
++	
++	// Calculates and returns the penalty score based on state of this QR Code's current modules.
++	// This is used by the automatic mask choice algorithm to find the mask pattern that yields the lowest score.
++	private: long getPenaltyScore() const;
++	
++	
++	
++	/*---- Private helper functions ----*/
++	
++	// Returns an ascending list of positions of alignment patterns for this version number.
++	// Each position is in the range [0,177), and are used on both the x and y axes.
++	// This could be implemented as lookup table of 40 variable-length lists of unsigned bytes.
++	private: std::vector<int> getAlignmentPatternPositions() const;
++	
++	
++	// Returns the number of data bits that can be stored in a QR Code of the given version number, after
++	// all function modules are excluded. This includes remainder bits, so it might not be a multiple of 8.
++	// The result is in the range [208, 29648]. This could be implemented as a 40-entry lookup table.
++	private: static int getNumRawDataModules(int ver);
++	
++	
++	// Returns the number of 8-bit data (i.e. not error correction) codewords contained in any
++	// QR Code of the given version number and error correction level, with remainder bits discarded.
++	// This stateless pure function could be implemented as a (40*4)-cell lookup table.
++	private: static int getNumDataCodewords(int ver, Ecc ecl);
++	
++	
++	// Returns a Reed-Solomon ECC generator polynomial for the given degree. This could be
++	// implemented as a lookup table over all possible parameter values, instead of as an algorithm.
++	private: static std::vector<std::uint8_t> reedSolomonComputeDivisor(int degree);
++	
++	
++	// Returns the Reed-Solomon error correction codeword for the given data and divisor polynomials.
++	private: static std::vector<std::uint8_t> reedSolomonComputeRemainder(const std::vector<std::uint8_t> &data, const std::vector<std::uint8_t> &divisor);
++	
++	
++	// Returns the product of the two given field elements modulo GF(2^8/0x11D).
++	// All inputs are valid. This could be implemented as a 256*256 lookup table.
++	private: static std::uint8_t reedSolomonMultiply(std::uint8_t x, std::uint8_t y);
++	
++	
++	// Can only be called immediately after a light run is added, and
++	// returns either 0, 1, or 2. A helper function for getPenaltyScore().
++	private: int finderPenaltyCountPatterns(const std::array<int,7> &runHistory) const;
++	
++	
++	// Must be called at the end of a line (row or column) of modules. A helper function for getPenaltyScore().
++	private: int finderPenaltyTerminateAndCount(bool currentRunColor, int currentRunLength, std::array<int,7> &runHistory) const;
++	
++	
++	// Pushes the given value to the front and drops the last value. A helper function for getPenaltyScore().
++	private: void finderPenaltyAddHistory(int currentRunLength, std::array<int,7> &runHistory) const;
++	
++	
++	// Returns true iff the i'th bit of x is set to 1.
++	private: static bool getBit(long x, int i);
++	
++	
++	/*---- Constants and tables ----*/
++	
++	// The minimum version number supported in the QR Code Model 2 standard.
++	public: static constexpr int MIN_VERSION =  1;
++	
++	// The maximum version number supported in the QR Code Model 2 standard.
++	public: static constexpr int MAX_VERSION = 40;
++	
++	
++	// For use in getPenaltyScore(), when evaluating which mask is best.
++	private: static const int PENALTY_N1;
++	private: static const int PENALTY_N2;
++	private: static const int PENALTY_N3;
++	private: static const int PENALTY_N4;
++	
++	
++	private: static const std::int8_t ECC_CODEWORDS_PER_BLOCK[4][41];
++	private: static const std::int8_t NUM_ERROR_CORRECTION_BLOCKS[4][41];
++	
++};
++
++
++
++/*---- Public exception class ----*/
++
++/* 
++ * Thrown when the supplied data does not fit any QR Code version. Ways to handle this exception include:
++ * - Decrease the error correction level if it was greater than Ecc::LOW.
++ * - If the encodeSegments() function was called with a maxVersion argument, then increase
++ *   it if it was less than QrCode::MAX_VERSION. (This advice does not apply to the other
++ *   factory functions because they search all versions up to QrCode::MAX_VERSION.)
++ * - Split the text data into better or optimal segments in order to reduce the number of bits required.
++ * - Change the text or binary data to be shorter.
++ * - Change the text to fit the character set of a particular segment mode (e.g. alphanumeric).
++ * - Propagate the error upward to the caller/user.
++ */
++class data_too_long : public std::length_error {
++	
++	public: explicit data_too_long(const std::string &msg);
++	
++};
++
++
++
++/* 
++ * An appendable sequence of bits (0s and 1s). Mainly used by QrSegment.
++ */
++class BitBuffer final : public std::vector<bool> {
++	
++	/*---- Constructor ----*/
++	
++	// Creates an empty bit buffer (length 0).
++	public: BitBuffer();
++	
++	
++	
++	/*---- Method ----*/
++	
++	// Appends the given number of low-order bits of the given value
++	// to this buffer. Requires 0 <= len <= 31 and val < 2^len.
++	public: void appendBits(std::uint32_t val, int len);
++	
++};
++
++}
+diff --git a/src/plugins/android/quarrytools.cpp b/src/plugins/android/quarrytools.cpp
+new file mode 100644
+index 00000000..f4ace3ad
+--- /dev/null
++++ b/src/plugins/android/quarrytools.cpp
+@@ -0,0 +1,1854 @@
++// Copyright (C) 2026 qt-android-fullport
++// SPDX-License-Identifier: LicenseRef-Qt-Commercial OR GPL-3.0-only WITH Qt-GPL-exception-1.0
++#include "quarrytools.h"
++
++#include <QtGlobal> // Q_OS_ANDROID
++
++#ifdef Q_OS_ANDROID
++
++#include "androidconfigurations.h"
++#include "androidconstants.h"
++#include "androidtr.h"
++#include "androidutils.h"
++#include "qrcodegen/qrcodegen.hpp"
++
++#include <coreplugin/actionmanager/actioncontainer.h>
++#include <coreplugin/actionmanager/actionmanager.h>
++#include <coreplugin/actionmanager/command.h>
++#include <coreplugin/icore.h>
++#include <coreplugin/modemanager.h>
++
++#include <projectexplorer/buildconfiguration.h>
++#include <projectexplorer/buildmanager.h>
++#include <projectexplorer/devicesupport/devicekitaspects.h>
++#include <projectexplorer/devicesupport/devicemanager.h>
++#include <projectexplorer/kit.h>
++#include <projectexplorer/project.h>
++#include <projectexplorer/projectexplorerconstants.h>
++#include <projectexplorer/projectmanager.h>
++#include <projectexplorer/target.h>
++
++#include <utils/algorithm.h>
++#include <utils/filepath.h>
++#include <utils/theme/theme.h>
++#include <utils/icon.h>
++#include <utils/qtcprocess.h>
++
++#include <QApplication>
++#include <QCheckBox>
++#include <QComboBox>
++#include <QDialog>
++#include <QDialogButtonBox>
++#include <QFile>
++#include <QFileDialog>
++#include <QFileInfo>
++#include <QFormLayout>
++#include <QFrame>
++#include <QGridLayout>
++#include <QHBoxLayout>
++#include <QImage>
++#include <QImageReader>
++#include <QJniObject>
++#include <QLabel>
++#include <QLineEdit>
++#include <QMessageBox>
++#include <QPainter>
++#include <QPainterPath>
++#include <QPlainTextEdit>
++#include <QPointer>
++#include <QPushButton>
++#include <QRandomGenerator>
++#include <QRegularExpression>
++#include <QRegularExpressionValidator>
++#include <QSet>
++#include <QScreen>
++#include <QScrollArea>
++#include <QSettings>
++#include <QTimer>
++#include <QToolButton>
++#include <QVBoxLayout>
++
++#include <arpa/inet.h>
++#include <cerrno>
++#include <netinet/in.h>
++#include <poll.h>
++#include <sys/socket.h>
++#include <unistd.h>
++#include <functional>
++#include <vector>
++
++using namespace ProjectExplorer;
++using namespace Utils;
++
++namespace Android::Internal {
++
++// --- adb ---------------------------------------------------------------------------------
++
++// Runs adb without blocking the UI; `done` gets whether it succeeded and what it printed.
++static void adbAsync(QObject *guard, const QStringList &args,
++                     const std::function<void(bool, const QString &)> &done, int timeoutS = 30)
 +{
-+    const QString out = runAdb({"mdns", "services"});
++    auto p = new Process(guard);
++    p->setCommand({AndroidConfig::adbToolPath(), args});
++    QObject::connect(p, &Process::done, guard, [p, done] {
++        const QString out = p->allOutput().trimmed();
++        const bool ok = p->result() == ProcessResult::FinishedWithSuccess
++                        && !out.contains("failed", Qt::CaseInsensitive)
++                        && !out.contains("error", Qt::CaseInsensitive)
++                        && !out.contains("cannot", Qt::CaseInsensitive);
++        p->deleteLater();
++        if (done)
++            done(ok, out);
++    });
++    p->start();
++    QTimer::singleShot(timeoutS * 1000, p, [p] { p->kill(); });
++}
++
++struct AdbDevice
++{
++    QString serial, state, model;
++};
++
++static QList<AdbDevice> parseAdbDevices(const QString &out)
++{
++    QList<AdbDevice> list;
 +    for (const QString &line : out.split('\n')) {
-+        if (line.contains("_adb-tls-connect")) {
-+            const QString addr = line.section(QRegularExpression("\\s+"), -1);
-+            const QString port = addr.section(':', -1);
-+            if (!port.isEmpty())
-+                return "127.0.0.1:" + port;
-+        }
++        const QStringList parts = line.simplified().split(' ');
++        if (parts.size() < 2 || line.startsWith("List of") || line.startsWith('*'))
++            continue;
++        AdbDevice d{parts[0], parts[1], {}};
++        for (const QString &p : parts)
++            if (p.startsWith("model:"))
++                d.model = p.mid(6).replace('_', ' ');
++        list << d;
 +    }
-+    // No mDNS (Termux's adb is built without it) and apps cannot read service.adb.tls.port:
-+    // find adbd's TLS port by scanning the loopback ephemeral range, then let adb try each
-+    // open port. Closed local ports refuse immediately, so the scan takes well under a second.
++    return list;
++}
++
++// This device, reached over loopback. "emulator-5554" is it too: adb takes a local adbd on
++// port 5555 (after "adb tcpip 5555") for an emulator, and there are no emulators on Android.
++static bool isLoopbackSerial(const QString &serial)
++{
++    return serial.startsWith("127.0.0.1:") || serial.startsWith("localhost:")
++           || serial.startsWith("emulator-");
++}
++
++// adbd's TLS port on this device, found without mDNS: open loopback ports in the ephemeral
++// range (closed ones refuse at once), each tried with adb until one completes the handshake.
++static QList<int> openLoopbackPorts()
++{
 +    QList<int> open;
 +    constexpr int first = 32768, last = 60999, batch = 512;
 +    for (int base = first; base <= last; base += batch) {
@@ -3137,113 +4754,1712 @@ index c761b588..d3b15871 100644
 +            ::close(fds[k].fd);
 +        }
 +    }
-+    for (int p : std::as_const(open)) {
-+        const QString addr = QString("127.0.0.1:%1").arg(p);
-+        if (!runAdb({"connect", addr}, 5).contains("connected to"))
-+            continue;
-+        // adb "connects" to any listening TCP port; only adbd completes the handshake and
-+        // shows up as a device. Drop the others so they don't linger as offline devices.
-+        for (int i = 0; i < 6; ++i) {
-+            const QString state = runAdb({"-s", addr, "get-state"}, 3).trimmed();
-+            if (state == "device" || state == "unauthorized")
-+                return addr;
-+            QThread::msleep(300);
-+        }
-+        runAdb({"disconnect", addr}, 3);
++    return open;
++}
++
++// --- Discovery (Android's NsdManager, in io.qtide.QuarryDevices) -------------------------
++
++static const char kJavaClass[] = "io/qtide/QuarryDevices";
++
++static QJniObject appContext()
++{
++    return QNativeInterface::QAndroidApplication::context();
++}
++
++struct Service
++{
++    bool pairing = false; // _adb-tls-pairing (a "Pair device" screen is open) or -connect
++    QString name, host;
++    int port = 0;
++    bool self = false;
++    // "RZGL62ZE1AZ" from "adb-RZGL62ZE1AZ-UtQORj": the same for both services of a device.
++    QString deviceKey() const
++    {
++        static const QRegularExpression re("^adb-(.+)-[^-]+$");
++        const auto m = re.match(name);
++        return m.hasMatch() ? m.captured(1) : name;
 +    }
++    QString address() const { return (self ? QString("127.0.0.1") : host) + ':' + QString::number(port); }
++};
++
++static void discoveryStart()
++{
++    QJniObject::callStaticMethod<void>(kJavaClass, "start", "(Landroid/content/Context;)V",
++                                       appContext().object());
++}
++
++static QList<Service> discovered(QString *status = nullptr)
++{
++    const QString snap = QJniObject::callStaticObjectMethod(kJavaClass, "snapshot",
++                                                            "()Ljava/lang/String;").toString();
++    QList<Service> list;
++    for (const QString &line : snap.split('\n', Qt::SkipEmptyParts)) {
++        const QStringList f = line.split('\t');
++        if (f.value(0) == "#status") {
++            if (status)
++                *status = f.value(1);
++            continue;
++        }
++        if (f.size() < 5 || f[3].isEmpty())
++            continue; // not resolved yet
++        Service s;
++        s.pairing = f[0].contains("pairing");
++        s.name = f[1];
++        s.host = f[2];
++        s.port = f[3].toInt();
++        s.self = f[4] == "self";
++        list << s;
++    }
++    return list;
++}
++
++// Devices paired before (their keys): reconnected whenever they show up.
++static QStringList pairedKeys()
++{
++    return Core::ICore::settings()->value("Android/QuarryPairedDevices").toStringList();
++}
++
++static void rememberPaired(const QString &key)
++{
++    if (key.isEmpty())
++        return;
++    QStringList keys = pairedKeys();
++    if (!keys.contains(key)) {
++        keys << key;
++        Core::ICore::settings()->setValue("Android/QuarryPairedDevices", keys);
++    }
++}
++
++// Makes `serial` the device the active project runs on.
++static void useForRun(const QString &serial)
++{
++    if (Project *p = ProjectManager::startupProject()) {
++        if (Kit *k = p->activeKit()) {
++            const Id id = Id(Constants::ANDROID_DEVICE_ID).withSuffix(':').withSuffix(serial);
++            RunDeviceKitAspect::setDeviceId(k, id);
++        }
++    }
++}
++
++static QString runSerial()
++{
++    if (Project *p = ProjectManager::startupProject())
++        if (Kit *k = p->activeKit()) {
++            const QString id = RunDeviceKitAspect::deviceId(k).toString();
++            const QString prefix = QString(Constants::ANDROID_DEVICE_ID) + ':';
++            if (id.startsWith(prefix))
++                return id.mid(prefix.size());
++        }
 +    return {};
 +}
 +
-+static void connectThisDevice()
++// Whether the active project's run device is there to run on.
++static bool runDeviceReady()
 +{
-+    QDialog dlg(Core::ICore::dialogParent());
-+    dlg.setWindowTitle(Tr::tr("Connect This Device (Wireless Debugging)"));
-+    auto info = new QLabel(Tr::tr(
-+        "To build, deploy, run and debug apps on this tablet, turn on Settings > Developer "
-+        "options > Wireless debugging.\n"
-+        "First time: tap \"Pair device with pairing code\" there (use split screen) and enter "
-+        "the port and code shown. Then connect (the port is detected automatically, or enter "
-+        "the one shown under \"IP address & Port\")."));
-+    info->setWordWrap(true);
-+    auto pairPort = new QLineEdit;
-+    pairPort->setPlaceholderText(Tr::tr("pairing port, e.g. 37099"));
-+    auto pairCode = new QLineEdit;
-+    pairCode->setPlaceholderText(Tr::tr("6-digit pairing code"));
-+    auto connectAddr = new QLineEdit(discoverConnectAddress());
-+    connectAddr->setPlaceholderText(Tr::tr("127.0.0.1:<port> (detected automatically)"));
-+    auto log = new QLabel;
-+    log->setWordWrap(true);
-+    log->setTextInteractionFlags(Qt::TextSelectableByMouse);
-+    auto pairBtn = new QPushButton(Tr::tr("Pair"));
-+    auto connectBtn = new QPushButton(Tr::tr("Connect"));
-+    auto form = new QFormLayout;
-+    form->addRow(info);
-+    form->addRow(Tr::tr("Pairing port:"), pairPort);
-+    form->addRow(Tr::tr("Pairing code:"), pairCode);
-+    form->addRow(QString(), pairBtn);
-+    form->addRow(Tr::tr("Connect to:"), connectAddr);
-+    form->addRow(QString(), connectBtn);
-+    form->addRow(log);
-+    auto buttons = new QDialogButtonBox(QDialogButtonBox::Close);
-+    QObject::connect(buttons, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
-+    auto layout = new QVBoxLayout(&dlg);
-+    layout->addLayout(form);
-+    layout->addWidget(buttons);
-+    QObject::connect(pairBtn, &QPushButton::clicked, &dlg, [=] {
-+        log->setText(runAdb({"pair", "127.0.0.1:" + pairPort->text().trimmed(),
-+                             pairCode->text().trimmed()}, 30));
-+        if (connectAddr->text().isEmpty())
-+            connectAddr->setText(discoverConnectAddress());
-+    });
-+    QObject::connect(connectBtn, &QPushButton::clicked, &dlg, [=] {
-+        if (connectAddr->text().isEmpty())
-+            connectAddr->setText(discoverConnectAddress());
-+        QString addr = connectAddr->text().trimmed();
-+        if (!addr.contains(':'))
-+            addr = "127.0.0.1:" + addr;
-+        log->setText(runAdb({"connect", addr}, 30) + "\n" + runAdb({"devices"}));
-+        Core::ICore::settings()->setValue("Android/QtIdeLastConnect", addr);
-+    });
-+    dlg.resize(700, 500);
-+    dlg.exec();
++    if (Project *p = ProjectManager::startupProject())
++        if (Kit *k = p->activeKit())
++            if (const IDeviceConstPtr dev = RunDeviceKitAspect::device(k))
++                return dev->deviceState() == IDevice::DeviceReadyToUse;
++    return false;
 +}
-+#endif // Q_OS_ANDROID
 +
- void setupAndroidToolsMenu()
- {
-     Core::MenuBuilder devMenu(ANDROID_TOOLS_MENU_ID);
-@@ -391,6 +546,31 @@ void setupAndroidToolsMenu()
-         }
-     };
- 
-+#ifdef Q_OS_ANDROID
-+    // The IDE's adb server dies with the app: reconnect to the last wireless-debugging address.
-+    // Retried a few times: right after a (re)start adbd or the network may not be ready yet.
-+    static const std::function<void(int)> reconnect = [](int attempt) {
-+        const QString addr = Core::ICore::settings()->value("Android/QtIdeLastConnect").toString();
++// Connects paired devices as they appear on the network (and this one, when Wireless
++// debugging is on), so Run just works after the first pairing.
++class Reconnector : public QObject
++{
++public:
++    Reconnector()
++    {
++        discoveryStart();
++        m_timer.setInterval(4000);
++        connect(&m_timer, &QTimer::timeout, this, &Reconnector::tick);
++        m_timer.start();
++        connect(qApp, &QGuiApplication::applicationStateChanged, this, [this](Qt::ApplicationState s) {
++            if (s == Qt::ApplicationActive) {
++                discoveryStart();
++                m_tried.clear();
++                tick();
++            }
++        });
++    }
++
++    void tick()
++    {
++        const QStringList keys = pairedKeys();
++        if (keys.isEmpty() || m_busy)
++            return;
++        QList<Service> wanted;
++        for (const Service &s : discovered())
++            if (!s.pairing && keys.contains(s.deviceKey()) && !m_tried.contains(s.address()))
++                wanted << s;
++        if (wanted.isEmpty())
++            return;
++        m_busy = true;
++        adbAsync(this, {"devices"}, [this, wanted](bool, const QString &out) {
++            const QList<AdbDevice> devs = parseAdbDevices(out);
++            m_busy = false;
++            for (const Service &s : wanted) {
++                const QString addr = s.address();
++                const bool there = Utils::anyOf(devs, [&](const AdbDevice &d) {
++                    return d.serial == addr && d.state == "device";
++                });
++                if (there)
++                    continue;
++                m_tried << addr; // once per appearance: a refused connect isn't retried
++                adbAsync(this, {"connect", addr}, [addr](bool ok, const QString &out) {
++                    if (ok && out.contains("connected to"))
++                        QTimer::singleShot(2000, [addr] { // once Qt Creator has seen it
++                            if (!runDeviceReady())
++                                useForRun(addr);
++                        });
++                });
++            }
++        });
++    }
++
++private:
++    QTimer m_timer;
++    QSet<QString> m_tried;
++    bool m_busy = false;
++};
++
++// --- The Devices dialog ------------------------------------------------------------------
++
++static QLabel *heading(const QString &text)
++{
++    auto l = new QLabel(text);
++    QFont f = l->font();
++    f.setBold(true);
++    f.setPixelSize(int(f.pixelSize() > 0 ? f.pixelSize() * 1.25 : 20));
++    l->setFont(f);
++    return l;
++}
++
++static QLabel *note(const QString &text)
++{
++    auto l = new QLabel(text);
++    l->setWordWrap(true);
++    l->setTextFormat(Qt::RichText);
++    l->setOpenExternalLinks(false);
++    return l;
++}
++
++static QFrame *card()
++{
++    auto f = new QFrame;
++    f->setFrameShape(QFrame::StyledPanel);
++    f->setObjectName("QuarryCard");
++    return f;
++}
++
++// Sizes a dialog to (w, h) points, or to the screen where that is smaller (a phone).
++static void fitToScreen(QWidget *dlg, int w, int h)
++{
++    const QScreen *screen = dlg->screen() ? dlg->screen() : QGuiApplication::primaryScreen();
++    const QRect avail = screen ? screen->availableGeometry() : QRect(0, 0, w, h);
++    dlg->resize(qMin(w, avail.width()), qMin(h, avail.height()));
++}
++
++static QImage qrImage(const QString &text, int scale)
++{
++    using qrcodegen::QrCode;
++    const QrCode qr = QrCode::encodeText(text.toUtf8().constData(), QrCode::Ecc::MEDIUM);
++    const int border = 3, n = qr.getSize();
++    QImage img((n + 2 * border) * scale, (n + 2 * border) * scale, QImage::Format_RGB32);
++    img.fill(Qt::white);
++    QPainter p(&img);
++    for (int y = 0; y < n; ++y)
++        for (int x = 0; x < n; ++x)
++            if (qr.getModule(x, y))
++                p.fillRect((x + border) * scale, (y + border) * scale, scale, scale, Qt::black);
++    return img;
++}
++
++class DevicesDialog : public QDialog
++{
++public:
++    DevicesDialog(QWidget *parent)
++        : QDialog(parent)
++    {
++        setWindowTitle(Tr::tr("Devices"));
++        discoveryStart();
++
++        auto content = new QWidget;
++        auto v = new QVBoxLayout(content);
++        v->setSpacing(14);
++        v->addWidget(note(Tr::tr("Run and debug your app on this device, or on another Android "
++                                 "device on the same Wi-Fi network. Each device is paired once; "
++                                 "after that Quarry connects it whenever it is around.")));
++
++        // Connected
++        v->addWidget(heading(Tr::tr("Connected")));
++        m_connected = new QVBoxLayout;
++        auto connectedCard = card();
++        connectedCard->setLayout(m_connected);
++        v->addWidget(connectedCard);
++
++        // This device
++        v->addWidget(heading(Tr::tr("This device")));
++        auto selfCard = card();
++        auto sv = new QVBoxLayout(selfCard);
++        m_selfStatus = note({});
++        sv->addWidget(m_selfStatus);
++        m_selfSteps = new QWidget;
++        auto steps = new QVBoxLayout(m_selfSteps);
++        steps->setContentsMargins(0, 0, 0, 0);
++        steps->addWidget(note(Tr::tr(
++            "<b>1.</b> Turn on <i>Developer options</i> once: Settings › About › Software "
++            "information, tap <i>Build number</i> seven times.<br>"
++            "<b>2.</b> Open Wireless debugging (this button opens it beside Quarry), turn it "
++            "on, and tap <i>Pair device with pairing code</i>.<br>"
++            "<b>3.</b> Type the 6-digit code into Quarry's notification (pull down the "
++            "notification shade; the code stays on screen), or below.")));
++        auto open = new QPushButton(Tr::tr("Open Wireless Debugging"));
++        connect(open, &QPushButton::clicked, this, [this] {
++            QJniObject::callStaticMethod<jboolean>(kJavaClass, "openWirelessDebugging",
++                                                   "(Landroid/content/Context;)Z",
++                                                   appContext().object());
++            QJniObject::callStaticMethod<void>(kJavaClass, "askPairingCode",
++                                               "(Landroid/content/Context;)V",
++                                               appContext().object());
++            log(Tr::tr("Waiting for the pairing code…"));
++        });
++        auto codeRow = new QHBoxLayout;
++        m_selfCode = new QLineEdit;
++        m_selfCode->setPlaceholderText(Tr::tr("Pairing code"));
++        m_selfCode->setInputMethodHints(Qt::ImhDigitsOnly);
++        m_selfCode->setMaxLength(6);
++        auto pairSelf = new QPushButton(Tr::tr("Pair"));
++        connect(pairSelf, &QPushButton::clicked, this, [this] { pairSelfWith(m_selfCode->text()); });
++        steps->addWidget(open, 0, Qt::AlignLeft);
++        codeRow->addWidget(m_selfCode, 1);
++        codeRow->addWidget(pairSelf);
++        steps->addLayout(codeRow);
++        sv->addWidget(m_selfSteps);
++        auto connectSelf = new QPushButton(Tr::tr("Connect This Device"));
++        connect(connectSelf, &QPushButton::clicked, this, &DevicesDialog::connectSelf);
++        m_connectSelf = connectSelf;
++        sv->addWidget(connectSelf, 0, Qt::AlignLeft);
++        v->addWidget(selfCard);
++
++        // Nearby
++        v->addWidget(heading(Tr::tr("Other devices nearby")));
++        auto nearbyCard = card();
++        auto nv = new QVBoxLayout(nearbyCard);
++        nv->addWidget(note(Tr::tr(
++            "On the other device, turn on Wireless debugging. Then either open <i>Pair device "
++            "with QR code</i> and scan the code below, or open <i>Pair device with pairing "
++            "code</i> and type its code here when the device is listed.")));
++        m_nearby = new QVBoxLayout;
++        nv->addLayout(m_nearby);
++        m_qrButton = new QPushButton(Tr::tr("Show QR Code"));
++        m_qr = new QLabel;
++        m_qr->setAlignment(Qt::AlignCenter);
++        m_qr->hide();
++        connect(m_qrButton, &QPushButton::clicked, this, &DevicesDialog::toggleQr);
++        nv->addWidget(m_qrButton, 0, Qt::AlignLeft);
++        nv->addWidget(m_qr);
++        v->addWidget(nearbyCard);
++
++        // By address
++        v->addWidget(heading(Tr::tr("By address")));
++        auto addrCard = card();
++        auto av = new QVBoxLayout(addrCard);
++        av->addWidget(note(Tr::tr(
++            "For a device discovery can't see (another network, a Chromebook, an emulator, "
++            "or <tt>adb tcpip</tt>): enter the address shown under <i>IP address &amp; "
++            "Port</i>. To pair first, enter the pairing screen's address and code.")));
++        auto addrRow = new QHBoxLayout;
++        m_address = new QLineEdit;
++        m_address->setPlaceholderText(Tr::tr("192.168.1.20:37123"));
++        m_addressCode = new QLineEdit;
++        m_addressCode->setPlaceholderText(Tr::tr("Code (to pair)"));
++        m_addressCode->setInputMethodHints(Qt::ImhDigitsOnly);
++        m_addressCode->setMaxLength(6);
++        auto go = new QPushButton(Tr::tr("Pair or Connect"));
++        connect(go, &QPushButton::clicked, this, &DevicesDialog::byAddress);
++        addrRow->addWidget(m_address, 2);
++        addrRow->addWidget(m_addressCode, 1);
++        av->addLayout(addrRow);
++        av->addWidget(go, 0, Qt::AlignLeft);
++        v->addWidget(addrCard);
++
++        m_log = new QPlainTextEdit;
++        m_log->setReadOnly(true);
++        m_log->setMaximumBlockCount(200);
++        m_log->setFixedHeight(m_log->fontMetrics().height() * 5);
++        m_log->setPlaceholderText(Tr::tr("adb messages appear here"));
++        v->addWidget(m_log);
++        v->addStretch();
++
++        auto scroll = new QScrollArea;
++        scroll->setWidgetResizable(true);
++        scroll->setFrameShape(QFrame::NoFrame);
++        scroll->setWidget(content);
++        auto buttons = new QDialogButtonBox(QDialogButtonBox::Close);
++        connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
++        auto outer = new QVBoxLayout(this);
++        outer->addWidget(scroll);
++        outer->addWidget(buttons);
++        setStyleSheet("QFrame#QuarryCard { border-radius: 8px; }");
++
++        connect(&m_timer, &QTimer::timeout, this, &DevicesDialog::poll);
++        m_timer.start(1000);
++        poll();
++        refreshDevices();
++    }
++
++    ~DevicesDialog() override
++    {
++        QJniObject::callStaticMethod<void>(kJavaClass, "cancelPairingNotification",
++                                           "(Landroid/content/Context;)V", appContext().object());
++    }
++
++private:
++    void log(const QString &text)
++    {
++        if (!text.trimmed().isEmpty())
++            m_log->appendPlainText(text.trimmed());
++    }
++
++    // Every second: discovery, the notification's code, and (every third time) adb's list.
++    void poll()
++    {
++        QString status;
++        m_services = discovered(&status);
++        if (!status.isEmpty() && status != m_lastStatus)
++            log(Tr::tr("Network discovery: %1").arg(status));
++        m_lastStatus = status;
++
++        const QString code = QJniObject::callStaticObjectMethod(kJavaClass, "takePairingCode",
++                                                                "()Ljava/lang/String;").toString();
++        if (!code.isEmpty()) {
++            m_selfCode->setText(code);
++            pairSelfWith(code);
++        }
++        if (!m_qrName.isEmpty())
++            pairFromQr();
++        if (++m_ticks % 3 == 1)
++            refreshDevices();
++        updateSelf();
++        updateNearby();
++    }
++
++    void refreshDevices()
++    {
++        adbAsync(this, {"devices", "-l"}, [this](bool, const QString &out) {
++            m_devices = parseAdbDevices(out);
++            updateConnected();
++            updateSelf();
++        });
++    }
++
++    static void clear(QLayout *l)
++    {
++        while (QLayoutItem *it = l->takeAt(0)) {
++            if (QWidget *w = it->widget())
++                w->deleteLater();
++            else if (QLayout *sub = it->layout())
++                clear(sub);
++            delete it;
++        }
++    }
++
++    QString selfConnectedSerial() const
++    {
++        for (const AdbDevice &d : m_devices)
++            if (isLoopbackSerial(d.serial) && d.state == "device")
++                return d.serial;
++        // This device by its Wi-Fi address
++        for (const Service &s : m_services)
++            if (s.self && !s.pairing)
++                for (const AdbDevice &d : m_devices)
++                    if (d.serial == s.host + ':' + QString::number(s.port) && d.state == "device")
++                        return d.serial;
++        return {};
++    }
++
++    void updateConnected()
++    {
++        QString key;
++        for (const AdbDevice &d : m_devices)
++            key += d.serial + d.state + d.model + ';';
++        key += runSerial();
++        if (key == m_connectedKey)
++            return;
++        m_connectedKey = key;
++        clear(m_connected);
++        if (m_devices.isEmpty()) {
++            m_connected->addWidget(note(Tr::tr("No device connected yet.")));
++            return;
++        }
++        const QString current = runSerial();
++        for (const AdbDevice &d : m_devices) {
++            auto row = new QHBoxLayout;
++            QString name = d.model.isEmpty() ? d.serial : d.model;
++            if (isLoopbackSerial(d.serial))
++                name = Tr::tr("This device (%1)").arg(name);
++            QString state;
++            if (d.state == "unauthorized")
++                state = Tr::tr(" · allow debugging on the device");
++            else if (d.state == "offline")
++                state = Tr::tr(" · offline");
++            auto label = note(QString("<b>%1</b><br><small>%2%3</small>")
++                                  .arg(name.toHtmlEscaped(), d.serial.toHtmlEscaped(), state));
++            row->addWidget(label, 1);
++            if (d.state == "device") {
++                if (d.serial == current) {
++                    row->addWidget(new QLabel(Tr::tr("✓ Runs here")));
++                } else {
++                    auto use = new QPushButton(Tr::tr("Run Here"));
++                    const QString serial = d.serial;
++                    connect(use, &QPushButton::clicked, this, [this, serial] {
++                        useForRun(serial);
++                        m_connectedKey.clear();
++                        updateConnected();
++                    });
++                    row->addWidget(use);
++                }
++            }
++            if (d.serial.contains(':')) {
++                auto disc = new QPushButton(Tr::tr("Disconnect"));
++                const QString serial = d.serial;
++                connect(disc, &QPushButton::clicked, this, [this, serial] {
++                    adbAsync(this, {"disconnect", serial}, [this](bool, const QString &out) {
++                        log(out);
++                        refreshDevices();
++                    });
++                });
++                row->addWidget(disc);
++            }
++            m_connected->addLayout(row);
++        }
++    }
++
++    const Service *selfService(bool pairing) const
++    {
++        for (const Service &s : m_services)
++            if (s.self && s.pairing == pairing)
++                return &s;
++        return nullptr;
++    }
++
++    void updateSelf()
++    {
++        const QString serial = selfConnectedSerial();
++        const Service *pair = selfService(true);
++        const Service *conn = selfService(false);
++        QString text;
++        if (!serial.isEmpty())
++            text = Tr::tr("<b>✓ Connected.</b> Apps you run can start on this device.");
++        else if (m_busySelf)
++            text = Tr::tr("Working…");
++        else if (pair)
++            text = Tr::tr("The pairing screen is open (port %1). Enter its code.").arg(pair->port);
++        else if (conn && pairedKeys().contains(conn->deviceKey()))
++            text = Tr::tr("Wireless debugging is on. Connecting…");
++        else if (conn)
++            text = Tr::tr("Wireless debugging is on. Pair once to connect.");
++        else
++            text = Tr::tr("Not connected. Wireless debugging is off, or this device isn't on Wi-Fi.");
++        m_selfStatus->setText(text);
++        m_selfSteps->setVisible(serial.isEmpty());
++        m_connectSelf->setVisible(serial.isEmpty() && conn && !pair);
++        if (serial.isEmpty() && conn && !pair && !m_busySelf
++            && pairedKeys().contains(conn->deviceKey()) && !m_autoTried.contains(conn->address())) {
++            m_autoTried << conn->address();
++            connectSelf();
++        }
++    }
++
++    void pairSelfWith(const QString &code)
++    {
++        const QString c = code.trimmed();
++        if (c.size() != 6) {
++            log(Tr::tr("The pairing code has 6 digits."));
++            return;
++        }
++        const Service *pair = selfService(true);
++        if (!pair) {
++            log(Tr::tr("Open \"Pair device with pairing code\" in Wireless debugging first, "
++                       "then enter the code it shows."));
++            return;
++        }
++        const QString key = pair->deviceKey();
++        const QString addr = "127.0.0.1:" + QString::number(pair->port);
++        m_busySelf = true;
++        log(Tr::tr("Pairing with this device…"));
++        adbAsync(this, {"pair", addr, c}, [this, key](bool ok, const QString &out) {
++            m_busySelf = false;
++            log(out);
++            QJniObject::callStaticMethod<void>(kJavaClass, "cancelPairingNotification",
++                                               "(Landroid/content/Context;)V", appContext().object());
++            if (!ok || !out.contains("Successfully paired")) {
++                log(Tr::tr("Pairing failed. Check the code and try again (the code changes "
++                           "each time the pairing screen opens)."));
++                return;
++            }
++            rememberPaired(key);
++            m_selfCode->clear();
++            // The connect service of this device: same key; give discovery a moment.
++            QTimer::singleShot(1500, this, &DevicesDialog::connectSelf);
++        });
++    }
++
++    void connectSelf()
++    {
++        if (m_busySelf)
++            return;
++        m_busySelf = true;
++        const Service *conn = selfService(false);
++        if (conn) {
++            rememberPaired(conn->deviceKey());
++            connectTo(conn->address(), true);
++            return;
++        }
++        // Discovery missed it (some networks drop multicast): find adbd's port directly.
++        log(Tr::tr("Looking for this device's debugging port…"));
++        const QList<int> ports = openLoopbackPorts();
++        tryLoopback(ports, 0);
++    }
++
++    void tryLoopback(const QList<int> &ports, int i)
++    {
++        if (i >= ports.size()) {
++            m_busySelf = false;
++            log(Tr::tr("Couldn't connect. Is Wireless debugging on, and this device paired?"));
++            return;
++        }
++        const QString addr = QString("127.0.0.1:%1").arg(ports[i]);
++        adbAsync(this, {"connect", addr}, [this, ports, i, addr](bool, const QString &out) {
++            if (!out.contains("connected to")) {
++                tryLoopback(ports, i + 1);
++                return;
++            }
++            adbAsync(this, {"-s", addr, "get-state"}, [this, ports, i, addr](bool, const QString &st) {
++                if (st.trimmed() == "device") {
++                    m_busySelf = false;
++                    log(Tr::tr("Connected to this device."));
++                    finishConnect(addr);
++                } else {
++                    adbAsync(this, {"disconnect", addr}, {});
++                    tryLoopback(ports, i + 1);
++                }
++            }, 5);
++        }, 5);
++    }
++
++    void connectTo(const QString &addr, bool self)
++    {
++        log(Tr::tr("Connecting to %1…").arg(addr));
++        adbAsync(this, {"connect", addr}, [this, addr, self](bool, const QString &out) {
++            if (self)
++                m_busySelf = false;
++            log(out);
++            if (out.contains("connected to"))
++                finishConnect(addr);
++        });
++    }
++
++    void finishConnect(const QString &addr)
++    {
++        Core::ICore::settings()->setValue("Android/QtIdeLastConnect", addr);
++        // Wait for the device to come up, then make it the one to run on if none is set.
++        QTimer::singleShot(1500, this, [this, addr] {
++            if (!runDeviceReady())
++                useForRun(addr);
++            m_connectedKey.clear();
++            refreshDevices();
++        });
++    }
++
++    // Other devices: one row per device, by its key.
++    void updateNearby()
++    {
++        QMap<QString, QList<Service>> byKey;
++        for (const Service &s : m_services)
++            if (!s.self && !(s.pairing && s.name == m_qrName))
++                byKey[s.deviceKey()] << s;
++        QString key;
++        for (auto it = byKey.cbegin(); it != byKey.cend(); ++it)
++            for (const Service &s : it.value())
++                key += s.name + s.host + QString::number(s.port) + (s.pairing ? "p" : "c") + ';';
++        for (const AdbDevice &d : m_devices)
++            key += d.serial + d.state + ';';
++        if (key == m_nearbyKey)
++            return;
++        m_nearbyKey = key;
++        // Keep typed codes across rebuilds.
++        QHash<QString, QString> typed;
++        for (auto it = m_codeFields.cbegin(); it != m_codeFields.cend(); ++it)
++            if (it.value())
++                typed[it.key()] = it.value()->text();
++        m_codeFields.clear();
++        clear(m_nearby);
++        if (byKey.isEmpty()) {
++            m_nearby->addWidget(note(Tr::tr("<i>Looking for devices…</i>")));
++            return;
++        }
++        for (auto it = byKey.cbegin(); it != byKey.cend(); ++it) {
++            const QString devKey = it.key();
++            const Service *pair = nullptr, *conn = nullptr;
++            for (const Service &s : it.value())
++                (s.pairing ? pair : conn) = &s;
++            const QString host = (conn ? conn : pair)->host;
++            const bool connected = conn && Utils::anyOf(m_devices, [&](const AdbDevice &d) {
++                return d.serial == conn->address() && d.state == "device";
++            });
++            auto row = new QHBoxLayout;
++            QString state = connected ? Tr::tr("connected")
++                            : pair    ? Tr::tr("ready to pair: enter the code it shows")
++                            : pairedKeys().contains(devKey) ? Tr::tr("paired")
++                                                            : Tr::tr("wireless debugging on");
++            row->addWidget(note(QString("<b>%1</b><br><small>%2 · %3</small>")
++                                    .arg(devKey.toHtmlEscaped(), host.toHtmlEscaped(), state)), 1);
++            if (pair) {
++                auto code = new QLineEdit(typed.value(devKey));
++                code->setPlaceholderText(Tr::tr("Code"));
++                code->setMaxLength(6);
++                code->setInputMethodHints(Qt::ImhDigitsOnly);
++                code->setMaximumWidth(code->fontMetrics().horizontalAdvance("0000000000"));
++                m_codeFields[devKey] = code;
++                auto pairBtn = new QPushButton(Tr::tr("Pair"));
++                const Service p = *pair;
++                connect(pairBtn, &QPushButton::clicked, this, [this, p, code] {
++                    pairOther(p, code->text().trimmed());
++                });
++                row->addWidget(code);
++                row->addWidget(pairBtn);
++            } else if (conn && !connected) {
++                auto c = new QPushButton(Tr::tr("Connect"));
++                const QString addr = conn->address();
++                const QString k = devKey;
++                connect(c, &QPushButton::clicked, this, [this, addr, k] {
++                    adbAsync(this, {"connect", addr}, [this, addr, k](bool, const QString &out) {
++                        log(out);
++                        if (out.contains("connected to")) {
++                            rememberPaired(k);
++                            finishConnect(addr);
++                        } else {
++                            log(Tr::tr("Not paired yet: on that device, open \"Pair device with "
++                                       "pairing code\" or scan the QR code."));
++                        }
++                    });
++                });
++                row->addWidget(c);
++            }
++            m_nearby->addLayout(row);
++        }
++    }
++
++    void pairOther(const Service &pair, const QString &code)
++    {
++        if (code.size() != 6) {
++            log(Tr::tr("The pairing code has 6 digits."));
++            return;
++        }
++        log(Tr::tr("Pairing with %1…").arg(pair.host));
++        const QString key = pair.deviceKey(), host = pair.host;
++        adbAsync(this, {"pair", pair.address(), code}, [this, key, host](bool ok, const QString &out) {
++            log(out);
++            if (!ok || !out.contains("Successfully paired"))
++                return;
++            rememberPaired(key);
++            connectAfterPairing(host, key, 0);
++        });
++    }
++
++    // After pairing, the device's connect service (same host) has the port to connect to.
++    void connectAfterPairing(const QString &host, const QString &key, int attempt)
++    {
++        for (const Service &s : std::as_const(m_services)) {
++            if (!s.pairing && (s.host == host || s.deviceKey() == key)) {
++                rememberPaired(s.deviceKey());
++                connectTo(s.address(), false);
++                return;
++            }
++        }
++        if (attempt < 10)
++            QTimer::singleShot(1000, this, [=, this] { connectAfterPairing(host, key, attempt + 1); });
++        else
++            log(Tr::tr("Paired. Connect from the list when the device shows up, or by address."));
++    }
++
++    void toggleQr()
++    {
++        if (m_qr->isVisible()) {
++            m_qr->hide();
++            m_qrName.clear();
++            m_qrButton->setText(Tr::tr("Show QR Code"));
++            return;
++        }
++        // The other device scans this, then offers a pairing service named m_qrName, which
++        // Quarry pairs with using m_qrPassword (the "studio" scheme Android Studio uses).
++        auto rnd = [](int n) {
++            static const char chars[] = "abcdefghijkmnpqrstuvwxyz23456789";
++            QString s;
++            for (int i = 0; i < n; ++i)
++                s += QLatin1Char(chars[QRandomGenerator::global()->bounded(int(sizeof chars) - 1)]);
++            return s;
++        };
++        m_qrName = "quarry-" + rnd(8);
++        m_qrPassword = rnd(12);
++        const QString text = QString("WIFI:T:ADB;S:%1;P:%2;;").arg(m_qrName, m_qrPassword);
++        const int scale = qMax(4, fontMetrics().height() / 4);
++        m_qr->setPixmap(QPixmap::fromImage(qrImage(text, scale)));
++        m_qr->show();
++        m_qrButton->setText(Tr::tr("Hide QR Code"));
++        log(Tr::tr("Scan the code from Wireless debugging › Pair device with QR code."));
++    }
++
++    void pairFromQr()
++    {
++        if (m_qrBusy)
++            return;
++        for (const Service &s : std::as_const(m_services)) {
++            if (s.pairing && s.name == m_qrName) {
++                m_qrBusy = true;
++                log(Tr::tr("QR code scanned by %1. Pairing…").arg(s.host));
++                const QString host = s.host;
++                adbAsync(this, {"pair", s.address(), m_qrPassword}, [this, host](bool ok, const QString &out) {
++                    m_qrBusy = false;
++                    log(out);
++                    if (!ok || !out.contains("Successfully paired"))
++                        return;
++                    m_qr->hide();
++                    m_qrName.clear();
++                    m_qrButton->setText(Tr::tr("Show QR Code"));
++                    connectAfterPairing(host, {}, 0);
++                });
++                return;
++            }
++        }
++    }
++
++    void byAddress()
++    {
++        QString addr = m_address->text().trimmed();
 +        if (addr.isEmpty())
 +            return;
-+        auto p = new Process(Core::ICore::instance());
-+        p->setCommand({AndroidConfig::adbToolPath(), {"connect", addr}});
-+        QObject::connect(p, &Process::done, p, [p, attempt] {
-+            const bool ok = p->allOutput().contains("connected to");
-+            p->deleteLater();
-+            static const int delaysMs[] = {10000, 30000, 60000};
-+            if (!ok && attempt < int(std::size(delaysMs)))
-+                QTimer::singleShot(delaysMs[attempt], Core::ICore::instance(),
-+                                   [attempt] { reconnect(attempt + 1); });
-+        });
-+        p->start();
-+    };
-+    QTimer::singleShot(3000, Core::ICore::instance(), [] { reconnect(0); });
-+    Core::ActionBuilder(Core::ActionManager::instance(), "Android.Tools.ConnectThisDevice")
-+        .setText(Android::Tr::tr("Connect This Device (Wireless Debugging)..."))
-+        .addOnTriggered(&connectThisDevice).addToContainer(ANDROID_TOOLS_MENU_ID);
-+#endif
++        if (!addr.contains(':'))
++            addr += ":5555"; // adb tcpip's default
++        const QString code = m_addressCode->text().trimmed();
++        if (!code.isEmpty()) {
++            log(Tr::tr("Pairing with %1…").arg(addr));
++            adbAsync(this, {"pair", addr, code}, [this, addr](bool ok, const QString &out) {
++                log(out);
++                if (ok && out.contains("Successfully paired")) {
++                    m_addressCode->clear();
++                    const QString host = addr.section(':', 0, -2);
++                    connectAfterPairing(host, {}, 0);
++                }
++            });
++            return;
++        }
++        connectTo(addr, false);
++    }
 +
-     Core::ActionBuilder(Core::ActionManager::instance(), "Android.Tools.InstallApkFile")
-         .setText(Android::Tr::tr("Install an APK File"))
-         .addOnTriggered(installApkFile).addToContainer(ANDROID_TOOLS_MENU_ID);
++    QTimer m_timer;
++    int m_ticks = 0;
++    QList<Service> m_services;
++    QList<AdbDevice> m_devices;
++    QString m_lastStatus, m_connectedKey, m_nearbyKey;
++    QVBoxLayout *m_connected = nullptr, *m_nearby = nullptr;
++    QLabel *m_selfStatus = nullptr, *m_qr = nullptr;
++    QWidget *m_selfSteps = nullptr;
++    QPushButton *m_connectSelf = nullptr, *m_qrButton = nullptr;
++    QLineEdit *m_selfCode = nullptr, *m_address = nullptr, *m_addressCode = nullptr;
++    QHash<QString, QPointer<QLineEdit>> m_codeFields;
++    QPlainTextEdit *m_log = nullptr;
++    QSet<QString> m_autoTried;
++    bool m_busySelf = false, m_qrBusy = false;
++    QString m_qrName, m_qrPassword;
++};
++
++void showQuarryDevices()
++{
++    static QPointer<DevicesDialog> open;
++    if (open) {
++        open->raise();
++        open->activateWindow();
++        return;
++    }
++    auto dlg = new DevicesDialog(Core::ICore::dialogParent());
++    dlg->setAttribute(Qt::WA_DeleteOnClose);
++    open = dlg;
++    fitToScreen(dlg, 900, 1200);
++    dlg->show();
++}
++
++// --- Build and Export APK ----------------------------------------------------------------
++
++// Runs a file dialog as Android's own picker (Downloads, Drive, Photos…). Quarry otherwise
++// uses Qt's dialogs, which can see its files (AA_DontUseNativeDialogs, qtide_android.cpp).
++static int execNative(QFileDialog &dlg)
++{
++    const bool was = QCoreApplication::testAttribute(Qt::AA_DontUseNativeDialogs);
++    QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs, false);
++    dlg.setOption(QFileDialog::DontUseNativeDialog, false);
++    const int r = dlg.exec();
++    QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs, was);
++    return r;
++}
++
++static FilePath builtApk(const BuildConfiguration *bc)
++{
++    const FilePath outputs = androidBuildDirectory(bc) / "build/outputs/apk";
++    FilePath newest;
++    QDateTime newestTime;
++    for (const char *sub : {"debug", "release"}) {
++        for (const FilePath &apk : (outputs / QString::fromLatin1(sub)).dirEntries({{"*.apk"}, QDir::Files})) {
++            if (apk.fileName().contains("unsigned"))
++                continue; // Android won't install it
++            if (!newest.exists() || apk.lastModified() > newestTime) {
++                newest = apk;
++                newestTime = apk.lastModified();
++            }
++        }
++    }
++    return newest;
++}
++
++static void saveApk(const BuildConfiguration *bc)
++{
++    const FilePath apk = builtApk(bc);
++    if (!apk.exists()) {
++        QMessageBox::warning(Core::ICore::dialogParent(), Tr::tr("Export APK"),
++                             Tr::tr("The build finished, but no installable APK was found in %1. "
++                                    "A release build needs signing (Projects › Build › Build "
++                                    "Android APK › Sign package); debug builds are signed "
++                                    "with Quarry's debug key.")
++                                 .arg(androidBuildDirectory(bc).toUserOutput()));
++        return;
++    }
++    QString name = bc->project()->displayName();
++    const QString pkg = packageName(bc);
++    if (!pkg.isEmpty())
++        name = pkg.section('.', -1);
++    QFileDialog dlg(Core::ICore::dialogParent(), Tr::tr("Export APK"));
++    dlg.setAcceptMode(QFileDialog::AcceptSave);
++    dlg.setFileMode(QFileDialog::AnyFile);
++    dlg.setNameFilter(Tr::tr("Android app (*.apk)"));
++    dlg.setMimeTypeFilters({"application/vnd.android.package-archive"});
++    dlg.setDefaultSuffix("apk");
++    dlg.selectFile(name + ".apk");
++    if (execNative(dlg) != QDialog::Accepted || dlg.selectedUrls().isEmpty())
++        return;
++    const QUrl url = dlg.selectedUrls().constFirst();
++    const QString target = url.isLocalFile() ? url.toLocalFile() : url.toString();
++    QFile in(apk.path());
++    QFile out(target);
++    QString error;
++    if (!in.open(QIODevice::ReadOnly))
++        error = Tr::tr("Couldn't read %1: %2").arg(apk.toUserOutput(), in.errorString());
++    else if (!out.open(QIODevice::WriteOnly | QIODevice::Truncate))
++        error = Tr::tr("Couldn't write %1: %2").arg(target, out.errorString());
++    while (error.isEmpty() && !in.atEnd()) {
++        const QByteArray chunk = in.read(1 << 20);
++        if (out.write(chunk) != chunk.size())
++            error = Tr::tr("Couldn't write %1: %2").arg(target, out.errorString());
++    }
++    out.close();
++    if (!error.isEmpty()) {
++        QMessageBox::warning(Core::ICore::dialogParent(), Tr::tr("Export APK"), error);
++        return;
++    }
++    QString where = target;
++    if (where.startsWith("content:"))
++        where = QUrl::fromPercentEncoding(where.section('/', -1).toUtf8()).section(':', -1);
++    QMessageBox::information(Core::ICore::dialogParent(), Tr::tr("Export APK"),
++                             Tr::tr("Saved %1 (%2 MB) to %3.\n\nOpen it on any Android 16+ device "
++                                    "to install it (allow installs from the app you open it with).")
++                                 .arg(apk.fileName())
++                                 .arg(QString::number(apk.fileSize() / 1048576.0, 'f', 1))
++                                 .arg(where));
++}
++
++void exportQuarryApk()
++{
++    Project *project = ProjectManager::startupProject();
++    BuildConfiguration *bc = project ? project->activeBuildConfiguration() : nullptr;
++    if (!bc) {
++        QMessageBox::information(Core::ICore::dialogParent(), Tr::tr("Export APK"),
++                                 Tr::tr("Open a project first."));
++        return;
++    }
++    if (BuildManager::isBuilding()) {
++        QMessageBox::information(Core::ICore::dialogParent(), Tr::tr("Export APK"),
++                                 Tr::tr("A build is running. Try again when it has finished."));
++        return;
++    }
++    QPointer<BuildConfiguration> guard(bc);
++    auto conn = std::make_shared<QMetaObject::Connection>();
++    *conn = QObject::connect(BuildManager::instance(), &BuildManager::buildQueueFinished,
++                             Core::ICore::instance(), [conn, guard](bool success) {
++                                 QObject::disconnect(*conn);
++                                 if (success && guard)
++                                     QTimer::singleShot(0, Core::ICore::instance(), [guard] {
++                                         if (guard)
++                                             saveApk(guard);
++                                     });
++                             });
++    BuildManager::buildProjectWithDependencies(project);
++    if (!BuildManager::isBuilding()) { // nothing queued: already up to date, or refused
++        QObject::disconnect(*conn);
++        saveApk(bc);
++    }
++}
++
++// --- Android App Settings ------------------------------------------------------------------
++
++namespace {
++
++struct Setting
++{
++    const char *cmake, *qmake;
++};
++const Setting kName{"QT_ANDROID_APP_NAME", "ANDROID_APP_NAME"};
++const Setting kPackage{"QT_ANDROID_PACKAGE_NAME", "ANDROID_PACKAGE_NAME"};
++const Setting kVersionName{"QT_ANDROID_VERSION_NAME", "ANDROID_VERSION_NAME"};
++const Setting kVersionCode{"QT_ANDROID_VERSION_CODE", "ANDROID_VERSION_CODE"};
++const Setting kMinSdk{"QT_ANDROID_MIN_SDK_VERSION", "ANDROID_MIN_SDK_VERSION"};
++const Setting kTargetSdk{"QT_ANDROID_TARGET_SDK_VERSION", "ANDROID_TARGET_SDK_VERSION"};
++const Setting kIcon{"QT_ANDROID_APP_ICON", "ANDROID_APP_ICON"};
++const Setting kSourceDir{"QT_ANDROID_PACKAGE_SOURCE_DIR", "ANDROID_PACKAGE_SOURCE_DIR"};
++const Setting kAll[] = {kName, kPackage, kVersionName, kVersionCode, kMinSdk, kTargetSdk, kIcon, kSourceDir};
++
++const char kBegin[] = "# Quarry: Android app settings (Build > Android App Settings)";
++const char kEnd[] = "# Quarry: end of Android app settings";
++const char kIconName[] = "quarry_app_icon";
++
++struct Permission
++{
++    const char *name, *label;
++};
++const Permission kPermissions[] = {
++    {"android.permission.INTERNET", QT_TRANSLATE_NOOP("QtC::Android", "Internet")},
++    {"android.permission.CAMERA", QT_TRANSLATE_NOOP("QtC::Android", "Camera")},
++    {"android.permission.RECORD_AUDIO", QT_TRANSLATE_NOOP("QtC::Android", "Microphone")},
++    {"android.permission.ACCESS_FINE_LOCATION", QT_TRANSLATE_NOOP("QtC::Android", "Precise location")},
++    {"android.permission.ACCESS_COARSE_LOCATION", QT_TRANSLATE_NOOP("QtC::Android", "Approximate location")},
++    {"android.permission.POST_NOTIFICATIONS", QT_TRANSLATE_NOOP("QtC::Android", "Notifications")},
++    {"android.permission.READ_MEDIA_IMAGES", QT_TRANSLATE_NOOP("QtC::Android", "Photos")},
++    {"android.permission.READ_MEDIA_VIDEO", QT_TRANSLATE_NOOP("QtC::Android", "Videos")},
++    {"android.permission.READ_MEDIA_AUDIO", QT_TRANSLATE_NOOP("QtC::Android", "Music and audio")},
++    {"android.permission.BLUETOOTH_CONNECT", QT_TRANSLATE_NOOP("QtC::Android", "Bluetooth (connect)")},
++    {"android.permission.BLUETOOTH_SCAN", QT_TRANSLATE_NOOP("QtC::Android", "Bluetooth (scan)")},
++    {"android.permission.NEARBY_WIFI_DEVICES", QT_TRANSLATE_NOOP("QtC::Android", "Nearby Wi-Fi devices")},
++    {"android.permission.READ_CONTACTS", QT_TRANSLATE_NOOP("QtC::Android", "Contacts")},
++    {"android.permission.READ_CALENDAR", QT_TRANSLATE_NOOP("QtC::Android", "Calendar")},
++    {"android.permission.BODY_SENSORS", QT_TRANSLATE_NOOP("QtC::Android", "Body sensors")},
++    {"android.permission.VIBRATE", QT_TRANSLATE_NOOP("QtC::Android", "Vibration")},
++    {"android.permission.WAKE_LOCK", QT_TRANSLATE_NOOP("QtC::Android", "Keep the screen on")},
++};
++
++struct Versions
++{
++    int api;
++    const char *label;
++};
++// Quarry builds apps for Android 16 and later.
++const Versions kAndroid[] = {{36, "Android 16 (API 36)"}, {37, "Android 17 (API 37)"}};
++
++QString cmakeQuote(const QString &v)
++{
++    QString s = v;
++    s.replace('\\', "\\\\").replace('"', "\\\"");
++    return '"' + s + '"';
++}
++
++QString cmakeUnquote(QString v)
++{
++    v = v.trimmed();
++    if (v.size() >= 2 && v.startsWith('"') && v.endsWith('"')) {
++        v = v.mid(1, v.size() - 2);
++        v.replace("\\\"", "\"").replace("\\\\", "\\");
++    }
++    return v;
++}
++
++// Whether `pos` in `text` is inside a # comment (from a # outside quotes to the line's end).
++bool inComment(const QString &text, qsizetype pos)
++{
++    const qsizetype lineStart = text.lastIndexOf('\n', pos - 1) + 1;
++    bool quoted = false;
++    for (qsizetype i = lineStart; i < pos; ++i) {
++        if (text[i] == '"')
++            quoted = !quoted;
++        else if (text[i] == '#' && !quoted)
++            return true;
++    }
++    return false;
++}
++
++// A project file and what Quarry manages in it.
++class ProjectFile
++{
++public:
++    explicit ProjectFile(const FilePath &path)
++        : m_path(path)
++        , m_qmake(path.suffix() == "pro")
++    {
++        m_text = QString::fromUtf8(path.fileContents().value_or(QByteArray()));
++        if (!m_qmake)
++            m_target = findTarget();
++    }
++
++    bool isQmake() const { return m_qmake; }
++    QString target() const { return m_target; }
++    FilePath path() const { return m_path; }
++    FilePath dir() const { return m_path.parentDir(); }
++
++    // A value set anywhere in the file (outside comments), or empty.
++    QString value(const Setting &s) const
++    {
++        if (m_qmake) {
++            const QRegularExpression re(QString("^[ \\t]*%1[ \\t]*=[ \\t]*(.*)$").arg(s.qmake),
++                                        QRegularExpression::MultilineOption);
++            QString found;
++            for (auto it = re.globalMatch(m_text); it.hasNext();) {
++                const auto m = it.next();
++                if (!inComment(m_text, m.capturedStart()))
++                    found = m.captured(1).trimmed();
++            }
++            return found;
++        }
++        const QRegularExpression re(QString("\\b%1\\s+(\"(?:[^\"\\\\]|\\\\.)*\"|[^\\s)]+)").arg(s.cmake));
++        QString found;
++        for (auto it = re.globalMatch(m_text); it.hasNext();) {
++            const auto m = it.next();
++            if (!inComment(m_text, m.capturedStart()))
++                found = cmakeUnquote(m.captured(1));
++        }
++        return found;
++    }
++
++    QStringList permissions() const
++    {
++        QStringList list;
++        if (m_qmake) {
++            const QRegularExpression re("^[ \\t]*ANDROID_PERMISSIONS[ \\t]*\\+?=[ \\t]*(.*)$",
++                                        QRegularExpression::MultilineOption);
++            for (auto it = re.globalMatch(m_text); it.hasNext();) {
++                const auto m = it.next();
++                if (!inComment(m_text, m.capturedStart()))
++                    list << m.captured(1).split(QRegularExpression("\\s+"), Qt::SkipEmptyParts);
++            }
++        } else {
++            const QRegularExpression re("qt(?:6)?_add_android_permission\\s*\\([^)]*\\bNAME\\s+\"?([\\w.]+)\"?[^)]*\\)",
++                                        QRegularExpression::CaseInsensitiveOption);
++            for (auto it = re.globalMatch(m_text); it.hasNext();) {
++                const auto m = it.next();
++                if (!inComment(m_text, m.capturedStart()))
++                    list << m.captured(1);
++            }
++        }
++        list.removeDuplicates();
++        return list;
++    }
++
++    // Where Android files (res/) go: the package source dir set, or <project>/android.
++    FilePath packageSourceDir() const
++    {
++        QString v = value(kSourceDir);
++        if (v.isEmpty())
++            return dir() / "android";
++        v.replace("${CMAKE_CURRENT_SOURCE_DIR}", dir().path())
++            .replace("${CMAKE_SOURCE_DIR}", dir().path())
++            .replace("${PROJECT_SOURCE_DIR}", dir().path())
++            .replace("$$PWD", dir().path())
++            .replace("$$_PRO_FILE_PWD_", dir().path());
++        return FilePath::fromString(v);
++    }
++
++    // Writes `values` (empty: leave unset) and the permissions, then saves.
++    bool save(const QMap<QString, QString> &values, const QStringList &permissions, QString *error)
++    {
++        QString text = m_text;
++        // Take the old block out; settings found elsewhere are changed where they are.
++        const qsizetype b = text.indexOf(kBegin);
++        qsizetype insertAt = -1;
++        if (b >= 0) {
++            const qsizetype e = text.indexOf(kEnd, b);
++            if (e >= 0) {
++                const qsizetype end = text.indexOf('\n', e);
++                text.remove(b, (end < 0 ? text.size() : end + 1) - b);
++                insertAt = b;
++            }
++        }
++        QStringList blockLines;
++        for (const Setting &s : kAll) {
++            const QString key = QString::fromLatin1(m_qmake ? s.qmake : s.cmake);
++            const QString v = values.value(key);
++            if (!replaceElsewhere(text, s, v) && !v.isEmpty())
++                blockLines << (m_qmake ? QString("    %1 = %2").arg(key, v)
++                                       : QString("    %1 %2").arg(key, cmakeQuote(v)));
++        }
++        // Permissions: drop the ones unticked wherever they are, then add the rest.
++        const QStringList existing = ProjectFile(text, m_qmake).permissions();
++        for (const QString &p : existing)
++            if (!permissions.contains(p))
++                removePermission(text, p);
++        QStringList toAdd;
++        for (const QString &p : permissions)
++            if (!existing.contains(p))
++                toAdd << p;
++
++        QString block;
++        if (!blockLines.isEmpty() || !toAdd.isEmpty()) {
++            block = QString(kBegin) + '\n';
++            if (m_qmake) {
++                block += "android {\n" + blockLines.join('\n') + (blockLines.isEmpty() ? "" : "\n");
++                if (!toAdd.isEmpty())
++                    block += "    ANDROID_PERMISSIONS += " + toAdd.join(' ') + '\n';
++                block += "}\n";
++            } else {
++                if (m_target.isEmpty()) {
++                    *error = Tr::tr("No qt_add_executable() target found in %1.").arg(m_path.fileName());
++                    return false;
++                }
++                block += "if(ANDROID)\n";
++                if (!blockLines.isEmpty())
++                    block += "  set_target_properties(" + m_target + " PROPERTIES\n" + blockLines.join('\n') + ")\n";
++                for (const QString &p : toAdd)
++                    block += "  qt_add_android_permission(" + m_target + " NAME " + p + ")\n";
++                block += "endif()\n";
++            }
++            block += QString(kEnd) + '\n';
++        }
++        if (!block.isEmpty()) {
++            if (insertAt < 0) {
++                insertAt = blockPosition(text);
++                if (insertAt > 0 && text[insertAt - 1] != '\n') {
++                    text.insert(insertAt, '\n');
++                    ++insertAt;
++                }
++                if (insertAt > 1 && text[insertAt - 2] != '\n')
++                    block.prepend('\n'); // a blank line before it
++            }
++            text.insert(insertAt, block);
++        }
++        if (text == m_text)
++            return true;
++        const Result<qint64> res = m_path.writeFileContents(text.toUtf8());
++        if (!res) {
++            *error = res.error();
++            return false;
++        }
++        m_text = text;
++        return true;
++    }
++
++private:
++    ProjectFile(const QString &text, bool qmake)
++        : m_text(text), m_qmake(qmake) {}
++
++    QString findTarget() const
++    {
++        const QRegularExpression re("\\b(?:qt_add_executable|qt6_add_executable|add_executable)\\s*\\(\\s*([\\w.+-]+)",
++                                    QRegularExpression::CaseInsensitiveOption);
++        for (auto it = re.globalMatch(m_text); it.hasNext();) {
++            const auto m = it.next();
++            if (!inComment(m_text, m.capturedStart()))
++                return m.captured(1);
++        }
++        return {};
++    }
++
++    // Changes a setting outside Quarry's block in place; false if it isn't set anywhere.
++    bool replaceElsewhere(QString &text, const Setting &s, const QString &v) const
++    {
++        if (m_qmake) {
++            const QRegularExpression re(QString("^[ \\t]*%1[ \\t]*=[ \\t]*(.*)$").arg(s.qmake),
++                                        QRegularExpression::MultilineOption);
++            bool found = false;
++            qsizetype from = 0;
++            for (;;) {
++                const auto m = re.match(text, from);
++                if (!m.hasMatch())
++                    break;
++                if (inComment(text, m.capturedStart())) {
++                    from = m.capturedEnd();
++                    continue;
++                }
++                found = true;
++                if (m.captured(1).trimmed() == v) { // unchanged
++                    from = m.capturedEnd();
++                    continue;
++                }
++                if (v.isEmpty()) { // unset: remove the line
++                    const qsizetype end = m.capturedEnd() < text.size() ? m.capturedEnd() + 1 : m.capturedEnd();
++                    text.remove(m.capturedStart(), end - m.capturedStart());
++                    from = m.capturedStart();
++                } else {
++                    text.replace(m.capturedStart(1), m.capturedLength(1), v);
++                    from = m.capturedStart(1) + v.size();
++                }
++            }
++            return found;
++        }
++        const QRegularExpression re(QString("\\b%1\\s+(\"(?:[^\"\\\\]|\\\\.)*\"|[^\\s)]+)").arg(s.cmake));
++        bool found = false;
++        qsizetype from = 0;
++        for (;;) {
++            const auto m = re.match(text, from);
++            if (!m.hasMatch())
++                break;
++            if (inComment(text, m.capturedStart())) {
++                from = m.capturedEnd();
++                continue;
++            }
++            found = true;
++            if (cmakeUnquote(m.captured(1)) == v) { // unchanged: leave it as written
++                from = m.capturedEnd();
++                continue;
++            }
++            // An unset value elsewhere becomes "" (removing it could break the call).
++            const QString nv = cmakeQuote(v);
++            text.replace(m.capturedStart(1), m.capturedLength(1), nv);
++            from = m.capturedStart(1) + nv.size();
++        }
++        return found;
++    }
++
++    void removePermission(QString &text, const QString &p) const
++    {
++        if (m_qmake) {
++            const QRegularExpression re("^([ \\t]*ANDROID_PERMISSIONS[ \\t]*\\+?=)(.*)$",
++                                        QRegularExpression::MultilineOption);
++            qsizetype from = 0;
++            for (;;) {
++                const auto m = re.match(text, from);
++                if (!m.hasMatch())
++                    break;
++                QStringList items = m.captured(2).split(QRegularExpression("\\s+"), Qt::SkipEmptyParts);
++                if (!inComment(text, m.capturedStart()) && items.removeAll(p) > 0) {
++                    if (items.isEmpty()) {
++                        const qsizetype end = m.capturedEnd() < text.size() ? m.capturedEnd() + 1 : m.capturedEnd();
++                        text.remove(m.capturedStart(), end - m.capturedStart());
++                        from = m.capturedStart();
++                        continue;
++                    }
++                    const QString line = m.captured(1) + ' ' + items.join(' ');
++                    text.replace(m.capturedStart(), m.capturedLength(), line);
++                    from = m.capturedStart() + line.size();
++                    continue;
++                }
++                from = m.capturedEnd();
++            }
++            return;
++        }
++        const QRegularExpression re(QString("^[ \\t]*qt(?:6)?_add_android_permission\\s*\\([^)]*\\bNAME\\s+\"?%1\"?[^)]*\\)[ \\t]*\\n?")
++                                        .arg(QRegularExpression::escape(p)),
++                                    QRegularExpression::MultilineOption | QRegularExpression::CaseInsensitiveOption);
++        text.remove(re);
++    }
++
++    // CMake: before qt_finalize_executable() (and an if() just around it), else at the end.
++    qsizetype blockPosition(const QString &text) const
++    {
++        if (m_qmake)
++            return text.size();
++        const QRegularExpression fin("^[ \\t]*qt(?:6)?_finalize_(?:executable|target)\\s*\\(",
++                                     QRegularExpression::MultilineOption | QRegularExpression::CaseInsensitiveOption);
++        const auto m = fin.match(text);
++        if (!m.hasMatch() || inComment(text, m.capturedStart()))
++            return text.size();
++        qsizetype pos = m.capturedStart();
++        // An enclosing "if(...)" on the line above?
++        const qsizetype prevEnd = pos > 0 ? pos - 1 : 0;
++        const qsizetype prevStart = text.lastIndexOf('\n', prevEnd - 1) + 1;
++        if (text.mid(prevStart, prevEnd - prevStart).trimmed().startsWith("if", Qt::CaseInsensitive))
++            pos = prevStart;
++        return pos;
++    }
++
++    FilePath m_path;
++    QString m_text;
++    bool m_qmake = false;
++    QString m_target;
++};
++
++} // namespace
++
++class AppSettingsDialog : public QDialog
++{
++public:
++    AppSettingsDialog(const FilePath &file, QWidget *parent)
++        : QDialog(parent)
++        , m_file(file)
++    {
++        setWindowTitle(Tr::tr("Android App Settings"));
++        const QString defaultName = m_file.isQmake() ? m_file.path().completeBaseName() : m_file.target();
++
++        auto content = new QWidget;
++        auto v = new QVBoxLayout(content);
++        v->addWidget(note(Tr::tr("Saved into <b>%1</b>, where you can also edit them by hand. "
++                                 "Empty fields keep Qt's defaults.")
++                              .arg(m_file.path().fileName().toHtmlEscaped())));
++
++        // Icon
++        auto iconRow = new QHBoxLayout;
++        m_icon = new QLabel;
++        const int iconSize = fontMetrics().height() * 4;
++        m_icon->setFixedSize(iconSize, iconSize);
++        m_icon->setAlignment(Qt::AlignCenter);
++        m_icon->setFrameShape(QFrame::StyledPanel);
++        const FilePath existingIcon = m_file.packageSourceDir() / "res/drawable" / (QString(kIconName) + ".png");
++        if (!m_file.value(kIcon).isEmpty() && existingIcon.exists())
++            setIconImage(QImage(existingIcon.path()), false);
++        else
++            m_icon->setText(Tr::tr("Default"));
++        auto choose = new QPushButton(Tr::tr("Choose Image…"));
++        connect(choose, &QPushButton::clicked, this, &AppSettingsDialog::chooseIcon);
++        auto reset = new QPushButton(Tr::tr("Use Default"));
++        connect(reset, &QPushButton::clicked, this, [this] {
++            m_newIcon = QImage();
++            m_iconCleared = true;
++            m_icon->setPixmap({});
++            m_icon->setText(Tr::tr("Default"));
++        });
++        iconRow->addWidget(m_icon);
++        auto iconButtons = new QVBoxLayout;
++        iconButtons->addWidget(choose);
++        iconButtons->addWidget(reset);
++        iconButtons->addStretch();
++        iconRow->addLayout(iconButtons);
++        iconRow->addStretch();
++
++        auto form = new QFormLayout;
++        form->setRowWrapPolicy(QFormLayout::WrapLongRows);
++        form->addRow(Tr::tr("Icon:"), iconRow);
++        m_name = field(m_file.value(kName), defaultName);
++        form->addRow(Tr::tr("App name:"), m_name);
++        m_package = field(m_file.value(kPackage),
++                          "org.qtproject.example." + QString(defaultName).remove(QRegularExpression("[^A-Za-z0-9_]")));
++        form->addRow(Tr::tr("Package:"), m_package);
++        form->addRow(QString(), note(Tr::tr("<small>Unique on a device and in app stores, like "
++                                            "<tt>com.yourname.appname</tt>. Changing it later "
++                                            "installs a separate app.</small>")));
++        m_versionName = field(m_file.value(kVersionName), "1.0");
++        form->addRow(Tr::tr("Version:"), m_versionName);
++        m_versionCode = field(m_file.value(kVersionCode), "1");
++        m_versionCode->setValidator(new QRegularExpressionValidator(QRegularExpression("\\d{0,9}"), this));
++        form->addRow(Tr::tr("Version code:"), m_versionCode);
++        form->addRow(QString(), note(Tr::tr("<small>A whole number that must go up with every "
++                                            "release you publish.</small>")));
++        m_minSdk = sdkCombo(m_file.value(kMinSdk), 36);
++        form->addRow(Tr::tr("Runs on:"), m_minSdk);
++        m_targetSdk = sdkCombo(m_file.value(kTargetSdk), 37);
++        form->addRow(Tr::tr("Built for:"), m_targetSdk);
++        form->addRow(QString(), note(Tr::tr("<small><i>Runs on</i> is the oldest Android the app "
++                                            "installs on. Android has no newest version: apps "
++                                            "keep working on later ones, which use <i>Built "
++                                            "for</i> to decide which new behaviours apply.</small>")));
++        v->addLayout(form);
++
++        // Permissions
++        v->addWidget(heading(Tr::tr("Permissions")));
++        auto grid = new QGridLayout;
++        const QStringList have = m_file.permissions();
++        int i = 0;
++        const int columns = 2;
++        for (const Permission &p : kPermissions) {
++            auto box = new QCheckBox(Tr::tr(p.label));
++            box->setToolTip(QString::fromLatin1(p.name));
++            box->setChecked(have.contains(p.name));
++            m_permissionBoxes.insert(QString::fromLatin1(p.name), box);
++            grid->addWidget(box, i / columns, i % columns);
++            ++i;
++        }
++        v->addLayout(grid);
++        QStringList others;
++        for (const QString &p : have)
++            if (!m_permissionBoxes.contains(p))
++                others << p;
++        m_otherPermissions = field(others.join(' '), "android.permission.…");
++        auto otherForm = new QFormLayout;
++        otherForm->addRow(Tr::tr("Others:"), m_otherPermissions);
++        v->addLayout(otherForm);
++        v->addWidget(note(Tr::tr("<small>Camera, microphone, location and the like are also "
++                                 "asked for when the app first uses them (QPermission).</small>")));
++        v->addStretch();
++
++        auto scroll = new QScrollArea;
++        scroll->setWidgetResizable(true);
++        scroll->setFrameShape(QFrame::NoFrame);
++        scroll->setWidget(content);
++        auto buttons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel);
++        connect(buttons, &QDialogButtonBox::accepted, this, &AppSettingsDialog::save);
++        connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
++        auto outer = new QVBoxLayout(this);
++        outer->addWidget(scroll);
++        outer->addWidget(buttons);
++    }
++
++private:
++    QLineEdit *field(const QString &value, const QString &placeholder)
++    {
++        auto e = new QLineEdit(value);
++        e->setPlaceholderText(placeholder);
++        return e;
++    }
++
++    QComboBox *sdkCombo(const QString &value, int defaultApi)
++    {
++        auto c = new QComboBox;
++        c->addItem(Tr::tr("Default: %1").arg(QString::fromLatin1(kAndroid[defaultApi == 36 ? 0 : 1].label)), 0);
++        for (const Versions &a : kAndroid)
++            c->addItem(QString::fromLatin1(a.label), a.api);
++        const int api = value.toInt();
++        const int at = c->findData(api);
++        if (at > 0) {
++            c->setCurrentIndex(at);
++        } else if (api > 0) { // something else, e.g. an older level: keep it, marked
++            c->addItem(Tr::tr("API %1 (older than Android 16)").arg(api), api);
++            c->setCurrentIndex(c->count() - 1);
++        }
++        return c;
++    }
++
++    void setIconImage(const QImage &img, bool isNew)
++    {
++        if (img.isNull())
++            return;
++        const QImage square = img.scaled(512, 512, Qt::KeepAspectRatio, Qt::SmoothTransformation);
++        if (isNew) {
++            m_newIcon = square;
++            m_iconCleared = false;
++        }
++        m_icon->setText({});
++        m_icon->setPixmap(QPixmap::fromImage(square.scaled(m_icon->size() - QSize(8, 8), Qt::KeepAspectRatio,
++                                                           Qt::SmoothTransformation)));
++    }
++
++    void chooseIcon()
++    {
++        QFileDialog dlg(this, Tr::tr("Choose an App Icon"));
++        dlg.setFileMode(QFileDialog::ExistingFile);
++        dlg.setMimeTypeFilters({"image/png", "image/jpeg", "image/webp", "image/svg+xml"});
++        if (execNative(dlg) != QDialog::Accepted || dlg.selectedUrls().isEmpty())
++            return;
++        const QUrl url = dlg.selectedUrls().constFirst();
++        QFile f(url.isLocalFile() ? url.toLocalFile() : url.toString());
++        if (!f.open(QIODevice::ReadOnly))
++            return;
++        QImageReader reader(&f);
++        reader.setScaledSize(QSize(512, 512));
++        reader.setAutoTransform(true);
++        QImage img = reader.read();
++        if (img.isNull()) {
++            f.seek(0);
++            img = QImage::fromData(f.readAll());
++        }
++        if (img.isNull()) {
++            QMessageBox::warning(this, windowTitle(), Tr::tr("That file isn't an image Quarry can read."));
++            return;
++        }
++        setIconImage(img, true);
++    }
++
++    void save()
++    {
++        const QString pkg = m_package->text().trimmed();
++        static const QRegularExpression pkgRe("^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+$");
++        if (!pkg.isEmpty() && !pkgRe.match(pkg).hasMatch()) {
++            QMessageBox::warning(this, windowTitle(),
++                                 Tr::tr("A package has at least two parts separated by dots, "
++                                        "each starting with a letter: com.yourname.appname"));
++            return;
++        }
++        const bool q = m_file.isQmake();
++        auto key = [q](const Setting &s) { return QString::fromLatin1(q ? s.qmake : s.cmake); };
++        QMap<QString, QString> values;
++        values[key(kName)] = m_name->text().trimmed();
++        values[key(kPackage)] = pkg;
++        values[key(kVersionName)] = m_versionName->text().trimmed();
++        values[key(kVersionCode)] = m_versionCode->text().trimmed();
++        const int minApi = m_minSdk->currentData().toInt(), targetApi = m_targetSdk->currentData().toInt();
++        values[key(kMinSdk)] = minApi > 0 ? QString::number(minApi) : QString();
++        values[key(kTargetSdk)] = targetApi > 0 ? QString::number(targetApi) : QString();
++
++        // The icon: a PNG in the package source dir's res/drawable, referenced by name.
++        const QString sourceDirSetting = m_file.value(kSourceDir);
++        const FilePath srcDir = m_file.packageSourceDir();
++        const FilePath iconFile = srcDir / "res/drawable" / (QString(kIconName) + ".png");
++        values[key(kSourceDir)] = sourceDirSetting;
++        values[key(kIcon)] = m_file.value(kIcon);
++        if (!m_newIcon.isNull()) {
++            iconFile.parentDir().createDir();
++            if (!m_newIcon.save(iconFile.path(), "PNG")) {
++                QMessageBox::warning(this, windowTitle(), Tr::tr("Couldn't write %1.").arg(iconFile.toUserOutput()));
++                return;
++            }
++            values[key(kIcon)] = QString("@drawable/") + kIconName;
++            if (sourceDirSetting.isEmpty())
++                values[key(kSourceDir)] = q ? QString("$$PWD/android") : QString("${CMAKE_CURRENT_SOURCE_DIR}/android");
++        } else if (m_iconCleared) {
++            values[key(kIcon)].clear();
++            iconFile.removeFile();
++        }
++
++        QStringList permissions;
++        for (auto it = m_permissionBoxes.cbegin(); it != m_permissionBoxes.cend(); ++it)
++            if (it.value()->isChecked())
++                permissions << it.key();
++        permissions << m_otherPermissions->text().split(QRegularExpression("[\\s,]+"), Qt::SkipEmptyParts);
++        permissions.removeDuplicates();
++
++        QString error;
++        if (!m_file.save(values, permissions, &error)) {
++            QMessageBox::warning(this, windowTitle(), Tr::tr("Couldn't save: %1").arg(error));
++            return;
++        }
++        accept();
++    }
++
++    ProjectFile m_file;
++    QLabel *m_icon = nullptr;
++    QImage m_newIcon;
++    bool m_iconCleared = false;
++    QLineEdit *m_name, *m_package, *m_versionName, *m_versionCode, *m_otherPermissions;
++    QComboBox *m_minSdk, *m_targetSdk;
++    QMap<QString, QCheckBox *> m_permissionBoxes;
++};
++
++void showQuarryAppSettings()
++{
++    Project *project = ProjectManager::startupProject();
++    if (!project) {
++        QMessageBox::information(Core::ICore::dialogParent(), Tr::tr("Android App Settings"),
++                                 Tr::tr("Open a project first."));
++        return;
++    }
++    const FilePath file = project->projectFilePath();
++    if (file.fileName() != "CMakeLists.txt" && file.suffix() != "pro") {
++        QMessageBox::information(Core::ICore::dialogParent(), Tr::tr("Android App Settings"),
++                                 Tr::tr("Only CMake and qmake projects are supported."));
++        return;
++    }
++    AppSettingsDialog dlg(file, Core::ICore::dialogParent());
++    fitToScreen(&dlg, 900, 1300);
++    dlg.exec();
++}
++
++// --- Menus ---------------------------------------------------------------------------------
++
++static QIcon exportIcon()
++{
++    // A tray with an arrow into it: build, then hand the APK over. 16 points, like the mode
++    // bar's other glyphs, drawn for each density, in the enabled and disabled icon colours.
++    QIcon out;
++    for (const qreal dpr : {1.0, 2.0, 3.0}) {
++        for (const auto &[mode, role] : {std::pair{QIcon::Normal, Theme::IconsBaseColor},
++                                         std::pair{QIcon::Disabled, Theme::IconsDisabledColor}}) {
++            const int px = qRound(16 * dpr);
++            QPixmap pm(px, px);
++            pm.fill(Qt::transparent);
++            QPainter p(&pm);
++            p.setRenderHint(QPainter::Antialiasing);
++            p.scale(dpr, dpr);
++            QPen pen(creatorColor(role), 1.4);
++            pen.setCapStyle(Qt::RoundCap);
++            pen.setJoinStyle(Qt::RoundJoin);
++            p.setPen(pen);
++            p.drawLine(QPointF(8, 2), QPointF(8, 10));
++            p.drawLine(QPointF(4.8, 7), QPointF(8, 10.2));
++            p.drawLine(QPointF(11.2, 7), QPointF(8, 10.2));
++            QPainterPath tray;
++            tray.moveTo(2.5, 10);
++            tray.lineTo(2.5, 13.5);
++            tray.lineTo(13.5, 13.5);
++            tray.lineTo(13.5, 10);
++            p.drawPath(tray);
++            p.end();
++            pm.setDevicePixelRatio(dpr);
++            out.addPixmap(pm, mode);
++        }
++    }
++    return out;
++}
++
++void setupQuarryTools()
++{
++    static Reconnector *reconnector = nullptr;
++    if (!reconnector)
++        reconnector = new Reconnector;
++    reconnector->setParent(Core::ICore::instance());
++
++    Core::ActionContainer *build = Core::ActionManager::actionContainer(
++        ProjectExplorer::Constants::M_BUILDPROJECT);
++
++    auto devices = new QAction(Tr::tr("Devices…"), Core::ICore::instance());
++    Core::Command *cmd = Core::ActionManager::registerAction(devices, "Android.Quarry.Devices");
++    QObject::connect(devices, &QAction::triggered, [] { showQuarryDevices(); });
++    if (build)
++        build->addAction(cmd, ProjectExplorer::Constants::G_BUILD_RUN);
++
++    auto exportApk = new QAction(exportIcon(), Tr::tr("Build and Export APK…"), Core::ICore::instance());
++    cmd = Core::ActionManager::registerAction(exportApk, "Android.Quarry.ExportApk");
++    QObject::connect(exportApk, &QAction::triggered, [] { exportQuarryApk(); });
++    if (build)
++        build->addAction(cmd, ProjectExplorer::Constants::G_BUILD_BUILD);
++    Core::ModeManager::addAction(exportApk, 70); // under Build (80) in the mode bar
++
++    auto settings = new QAction(Tr::tr("Android App Settings…"), Core::ICore::instance());
++    cmd = Core::ActionManager::registerAction(settings, "Android.Quarry.AppSettings");
++    QObject::connect(settings, &QAction::triggered, [] { showQuarryAppSettings(); });
++    if (build)
++        build->addAction(cmd, ProjectExplorer::Constants::G_BUILD_BUILD);
++
++    auto updateEnabled = [exportApk, settings] {
++        const bool has = ProjectManager::startupProject() != nullptr;
++        exportApk->setEnabled(has);
++        settings->setEnabled(has);
++    };
++    QObject::connect(ProjectManager::instance(), &ProjectManager::startupProjectChanged,
++                     exportApk, updateEnabled);
++    updateEnabled();
++}
++
++} // namespace Android::Internal
++
++#else // !Q_OS_ANDROID
++
++namespace Android::Internal {
++void setupQuarryTools() {}
++void showQuarryDevices() {}
++void exportQuarryApk() {}
++void showQuarryAppSettings() {}
++} // namespace Android::Internal
++
++#endif
+diff --git a/src/plugins/android/quarrytools.h b/src/plugins/android/quarrytools.h
+new file mode 100644
+index 00000000..cbf464b4
+--- /dev/null
++++ b/src/plugins/android/quarrytools.h
+@@ -0,0 +1,20 @@
++// Copyright (C) 2026 qt-android-fullport
++// SPDX-License-Identifier: LicenseRef-Qt-Commercial OR GPL-3.0-only WITH Qt-GPL-exception-1.0
++#pragma once
++
++// qt-android-fullport (Quarry): what building on an Android device needs beyond Qt Creator's
++// desktop workflow. All three live in the Build menu:
++//  - Devices: find, pair and connect devices to run on (this one, or others on the Wi-Fi),
++//    through Wireless debugging; paired devices are reconnected by themselves.
++//  - Build and Export APK: build, then save the APK wherever the file picker allows.
++//  - Android App Settings: icon, name, package, version, Android versions and permissions,
++//    written straight into CMakeLists.txt or the .pro file.
++
++namespace Android::Internal {
++
++void setupQuarryTools();
++void showQuarryDevices();
++void exportQuarryApk();
++void showQuarryAppSettings();
++
++} // namespace Android::Internal
 diff --git a/src/plugins/coreplugin/icore.cpp b/src/plugins/coreplugin/icore.cpp
 index ad7b2eac..c6eda9f2 100644
 --- a/src/plugins/coreplugin/icore.cpp

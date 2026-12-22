@@ -1,0 +1,37 @@
+--- a/qtbase/src/tools/androiddeployqt/main.cpp
++++ b/qtbase/src/tools/androiddeployqt/main.cpp
+@@ -172,7 +172,8 @@
+     // Versioning
+     QString versionName;
+     QString versionCode;
+-    QByteArray minSdkVersion{"28"};
++    // qt-android-fullport: Quarry builds apps for Android 16 (API 36) and later.
++    QByteArray minSdkVersion{"36"};
+     QByteArray targetSdkVersion{"37"};
+ 
+     // lib c++ path
+--- a/qtbase/mkspecs/features/android/android_deployment_settings.prf
++++ b/qtbase/mkspecs/features/android/android_deployment_settings.prf
+@@ -58,6 +58,22 @@
+     !isEmpty(ANDROID_VERSION_CODE): \
+         FILE_CONTENT += "   \"android-version-code\": $$emitString($$ANDROID_VERSION_CODE),"
+ 
++    # qt-android-fullport: the app's name, package, icon and permissions, as CMake's
++    # QT_ANDROID_APP_NAME, QT_ANDROID_PACKAGE_NAME, QT_ANDROID_APP_ICON and
++    # qt_add_android_permission() give them.
++    !isEmpty(ANDROID_PACKAGE_NAME): \
++        FILE_CONTENT += "   \"android-package-name\": $$emitString($$ANDROID_PACKAGE_NAME),"
++    !isEmpty(ANDROID_APP_NAME): \
++        FILE_CONTENT += "   \"android-app-name\": $$emitString($$join(ANDROID_APP_NAME, " ")),"
++    !isEmpty(ANDROID_APP_ICON): \
++        FILE_CONTENT += "   \"android-app-icon\": $$emitString($$ANDROID_APP_ICON),"
++    !isEmpty(ANDROID_PERMISSIONS) {
++        android_permissions =
++        for (permission, ANDROID_PERMISSIONS): \
++            android_permissions += "{ \"name\": $$emitString($$permission) }"
++        FILE_CONTENT += "   \"permissions\": [ $$join(android_permissions, ", ") ],"
++    }
++
+     !isEmpty(ANDROID_MIN_SDK_VERSION): \
+         FILE_CONTENT += "   \"android-min-sdk-version\": $$emitString($$ANDROID_MIN_SDK_VERSION),"
+ 

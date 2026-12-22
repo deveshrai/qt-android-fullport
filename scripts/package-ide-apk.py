@@ -459,8 +459,9 @@ def main():
 
     for f in ("AndroidManifest.xml", "build.gradle"):
         shutil.copy2(f"{ROOT}/android-ide/{f}", f"{APKSRC}/{f}")
-    if os.path.isdir(f"{ROOT}/android-ide/res"):
-        shutil.copytree(f"{ROOT}/android-ide/res", f"{APKSRC}/res", dirs_exist_ok=True)
+    for d in ("res", "src"):  # resources, and Quarry's own Java (io.qtide.*)
+        if os.path.isdir(f"{ROOT}/android-ide/{d}"):
+            shutil.copytree(f"{ROOT}/android-ide/{d}", f"{APKSRC}/{d}", dirs_exist_ok=True)
     if args.skip_gradle:
         return
 

@@ -53,6 +53,9 @@
                  sessions continue while the app being run or debugged has the screen. -->
             <meta-data android:name="android.app.background_running" android:value="true" />
         </activity>
+        <!-- The wireless-debugging pairing code, typed into Quarry's notification
+             (android-ide/src/io/qtide/QuarryDevices.java). -->
+        <receiver android:name="io.qtide.QuarryDevices$PairingReceiver" android:exported="false" />
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.qtprovider"

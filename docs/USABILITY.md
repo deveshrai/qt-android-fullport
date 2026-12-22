@@ -41,7 +41,7 @@ Legend: ✅ verified (emulator; 📱 = also on a Galaxy Tab SM-X840, Android 17)
 
 ## Build, deploy, run
 - ✅ Build produces an APK; Compile Output and Issues panes work (~2 min for a Widgets app)
-- ✅ Deploy to the same tablet: Tools → Android → Connect This Device (Wireless Debugging).
+- ✅ Deploy to the same tablet, or another device on the Wi-Fi: Build → Devices… (see below).
   Pair once with the pairing code; afterwards the IDE reconnects to the last address at start.
   Termux's adb has no mDNS: the dialog now finds adbd's port by scanning loopback ports.
   ✅📱 reconnects automatically after the IDE restarts
@@ -268,3 +268,30 @@ Legend: ✅ verified (emulator; 📱 = also on a Galaxy Tab SM-X840, Android 17)
 - ✅📱 Music Player, a folder picked with Android's picker (content://): songs are found, read
   and played; covers beside them (cover.png…) now show too: they are looked up in the folder's
   own listing, as a content:// file's address can't be made from a neighbour's by its name
+
+## Devices, exporting and app settings (2026-12-23)
+
+- ✅📱 Build → **Devices…**: lists connected devices (*Run Here* picks the one Run uses),
+  this device's state, and devices nearby. Discovery is Android's NsdManager (apps can't
+  send mDNS themselves: EPERM), through `io.qtide.QuarryDevices`; Termux's adb has no mDNS.
+  Seen working: the phone emulator found the Fold on the Wi-Fi.
+- ✅📱 This device: *Open Wireless Debugging* opens Settings beside Quarry and posts a
+  notification with a reply field for the pairing code (the Settings dialog closes if Quarry
+  comes to the front). Pairing uses the pairing port found by discovery; connecting uses the
+  connect port, or the old loopback port scan when discovery sees nothing.
+- ✅📱 Other devices: pair by code (field next to the device) or QR code (Android Studio's
+  `WIFI:T:ADB;S:<name>;P:<password>;;` scheme; Quarry waits for that service name). By
+  address for anything discovery can't see.
+- ✅📱 Paired devices are reconnected whenever they appear (also when Quarry comes back to
+  the front), and become the run device when the current one isn't there.
+- ✅📱 Run with no device, or a disconnected one, opens Devices.
+- ✅📱 Build → **Build and Export APK…** (also the tray button under Build in the mode bar):
+  builds, then saves the APK through Android's file picker (any folder or cloud provider).
+- ✅📱 Build → **Android App Settings…**: icon (any image; saved as
+  `android/res/drawable/quarry_app_icon.png`), app name, package, version and code, *Runs
+  on* / *Built for* Android 16 or 17, and permissions, written into CMakeLists.txt
+  (`set_target_properties`, `qt_add_android_permission`) or the .pro file (`ANDROID_*`;
+  Qt patch 0016 adds `ANDROID_APP_NAME`, `ANDROID_PACKAGE_NAME`, `ANDROID_APP_ICON` and
+  `ANDROID_PERMISSIONS` to qmake). Settings already in the file are changed where they are.
+- ✅ Apps default to minSdk 36 (Android 16): androiddeployqt's default, patch 0016. Quarry
+  itself still targets SDK 28 (it must, to run its toolchain from its files directory).

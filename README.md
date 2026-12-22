@@ -26,8 +26,11 @@ One sideloaded APK (`io.qtide`) carries everything. On first launch it unpacks a
 - **The parts of the Android NDK and SDK** needed to build APKs: sysroot, platform 37,
   build-tools jars and sdkmanager.
 
-Apps you build install on the same device through Android's **Wireless debugging**,
-which the IDE connects to itself (Tools → Android → Connect This Device).
+Apps you build run on the same device, or on another phone or tablet on the same Wi-Fi,
+through Android's **Wireless debugging** (Build → **Devices…**). **Build and Export APK**
+saves the app anywhere the file picker reaches, and **Android App Settings** sets its icon,
+name, package, version and permissions in CMakeLists.txt or the .pro file. Apps are built
+for Android 16 (API 36) and later.
 
 ## Status
 
@@ -52,10 +55,18 @@ The full checklist is in [docs/USABILITY.md](docs/USABILITY.md).
 2. Install it: `adb install -r <file>.apk`, or open it on the device and allow installs
    from that source. A newer build installs over an older one and keeps your projects.
 3. Open **Quarry**. The first launch unpacks the toolchain, which takes a few minutes.
-4. To run your apps on the same device, turn on Settings → Developer options →
-   **Wireless debugging**. Then in Quarry use Tools → Android → **Connect This Device**:
-   pair once with the code Android shows, then Connect. Quarry reconnects by itself after
-   that.
+4. To run your apps, open Build → **Devices…** (it also opens by itself when you press
+   Run with nothing connected).
+   - **This device:** tap *Open Wireless Debugging*, turn it on, tap *Pair device with
+     pairing code*, then type the code into Quarry's notification (pull down the shade;
+     the code stays on screen) or into the dialog.
+   - **Another device on the Wi-Fi:** turn on its Wireless debugging and open *Pair device
+     with QR code* to scan the code Quarry shows, or *Pair device with pairing code* and
+     type that code next to the device in Quarry's list.
+   - **Anything else** (another network, a Chromebook, `adb tcpip`): by address.
+
+   Each device is paired once. Quarry reconnects it whenever it shows up, and the
+   device you connect becomes the one Run uses (*Run Here* switches).
 
 Projects live in `~/projects` inside the app. Qt's examples are read-only; opening one
 copies it there first.

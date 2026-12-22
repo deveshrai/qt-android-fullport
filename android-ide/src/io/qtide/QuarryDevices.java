@@ -1,0 +1,307 @@
+// Quarry: finding Android devices to run apps on, through Android's own service discovery.
+//
+// Wireless debugging (Developer options) advertises two DNS-SD services on the Wi-Fi network:
+// _adb-tls-connect._tcp while it is on, and _adb-tls-pairing._tcp while a "Pair device" screen
+// is open. Apps can't send the multicast queries themselves, so NsdManager does it. Quarry's
+// C++ side polls snapshot() and runs adb (pair, connect) with what it finds.
+//
+// Pairing this device with itself: the pairing code is shown in a Settings dialog that closes
+// when Quarry comes to the front, so Quarry asks for it in a notification with a reply field.
+package io.qtide;
+
+import android.app.Activity;
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.app.RemoteInput;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.net.nsd.NsdManager;
+import android.net.nsd.NsdServiceInfo;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+
+import java.net.InetAddress;
+import java.net.NetworkInterface;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+public class QuarryDevices
+{
+    public static final String CONNECT = "_adb-tls-connect._tcp";
+    public static final String PAIRING = "_adb-tls-pairing._tcp";
+
+    private static final String CHANNEL = "quarry-pairing";
+    private static final int NOTIFICATION = 7301;
+    private static final String KEY_CODE = "code";
+    private static final String ACTION_CODE = "io.qtide.PAIRING_CODE";
+
+    private static class Found
+    {
+        String type, name, host = "", port = "";
+        boolean self;
+    }
+
+    private static NsdManager s_nsd;
+    private static Context s_context;
+    private static final Map<String, Found> s_found = new LinkedHashMap<>();
+    private static final List<NsdManager.DiscoveryListener> s_listeners = new ArrayList<>();
+    private static final ArrayDeque<NsdServiceInfo> s_toResolve = new ArrayDeque<>();
+    private static boolean s_resolving;
+    private static String s_pairingCode;
+    private static String s_status = "";
+
+    private static String key(String type, String name) { return type + "/" + name; }
+
+    // Starts looking (again). Safe to call repeatedly.
+    public static synchronized void start(Context context)
+    {
+        if (s_nsd != null)
+            return;
+        s_context = context.getApplicationContext();
+        s_nsd = (NsdManager) s_context.getSystemService(Context.NSD_SERVICE);
+        if (s_nsd == null)
+            return;
+        s_found.clear();
+        s_status = "";
+        new Handler(Looper.getMainLooper()).post(() -> {
+            for (String type : new String[] {CONNECT, PAIRING})
+                discover(type);
+        });
+    }
+
+    public static synchronized void stop()
+    {
+        if (s_nsd == null)
+            return;
+        for (NsdManager.DiscoveryListener l : s_listeners) {
+            try {
+                s_nsd.stopServiceDiscovery(l);
+            } catch (RuntimeException e) {
+                // not running any more
+            }
+        }
+        s_listeners.clear();
+        s_toResolve.clear();
+        s_resolving = false;
+        s_found.clear();
+        s_nsd = null;
+    }
+
+    // One line per service found: type, name, host, port, "self" or "", separated by tabs.
+    // A first line "#status\t<text>" reports a discovery failure.
+    public static synchronized String snapshot()
+    {
+        StringBuilder out = new StringBuilder();
+        if (!s_status.isEmpty())
+            out.append("#status\t").append(s_status).append('\n');
+        for (Found f : s_found.values()) {
+            out.append(f.type).append('\t').append(f.name).append('\t').append(f.host)
+               .append('\t').append(f.port).append('\t').append(f.self ? "self" : "").append('\n');
+        }
+        return out.toString();
+    }
+
+    private static void discover(final String type)
+    {
+        NsdManager.DiscoveryListener l = new NsdManager.DiscoveryListener() {
+            @Override public void onDiscoveryStarted(String t) {}
+            @Override public void onDiscoveryStopped(String t) {}
+            @Override public void onStartDiscoveryFailed(String t, int error)
+            {
+                synchronized (QuarryDevices.class) { s_status = "discovery failed (" + error + ")"; }
+            }
+            @Override public void onStopDiscoveryFailed(String t, int error) {}
+            @Override public void onServiceFound(NsdServiceInfo info)
+            {
+                synchronized (QuarryDevices.class) {
+                    String k = key(type, info.getServiceName());
+                    if (!s_found.containsKey(k)) {
+                        Found f = new Found();
+                        f.type = type;
+                        f.name = info.getServiceName();
+                        s_found.put(k, f);
+                    }
+                    s_toResolve.add(info);
+                    resolveNext();
+                }
+            }
+            @Override public void onServiceLost(NsdServiceInfo info)
+            {
+                synchronized (QuarryDevices.class) { s_found.remove(key(type, info.getServiceName())); }
+            }
+        };
+        s_listeners.add(l);
+        try {
+            s_nsd.discoverServices(type, NsdManager.PROTOCOL_DNS_SD, l);
+        } catch (RuntimeException e) {
+            synchronized (QuarryDevices.class) { s_status = "discovery failed: " + e.getMessage(); }
+        }
+    }
+
+    // NsdManager resolves one service at a time on older Androids: queue them.
+    private static void resolveNext()
+    {
+        if (s_resolving || s_nsd == null || s_toResolve.isEmpty())
+            return;
+        final NsdServiceInfo info = s_toResolve.poll();
+        s_resolving = true;
+        try {
+            s_nsd.resolveService(info, new NsdManager.ResolveListener() {
+                @Override public void onResolveFailed(NsdServiceInfo i, int error)
+                {
+                    synchronized (QuarryDevices.class) {
+                        s_resolving = false;
+                        if (error == NsdManager.FAILURE_ALREADY_ACTIVE)
+                            s_toResolve.add(i);
+                        resolveNext();
+                    }
+                }
+                @Override public void onServiceResolved(NsdServiceInfo i)
+                {
+                    synchronized (QuarryDevices.class) {
+                        s_resolving = false;
+                        String type = i.getServiceType();
+                        // Resolved types come back as "._adb-tls-connect._tcp" or with a dot.
+                        String t = type != null && type.contains("pairing") ? PAIRING : CONNECT;
+                        Found f = s_found.get(key(t, i.getServiceName()));
+                        if (f != null && i.getHost() != null) {
+                            f.host = i.getHost().getHostAddress();
+                            f.port = Integer.toString(i.getPort());
+                            f.self = isLocal(i.getHost());
+                        }
+                        resolveNext();
+                    }
+                }
+            });
+        } catch (RuntimeException e) {
+            s_resolving = false;
+        }
+    }
+
+    private static boolean isLocal(InetAddress address)
+    {
+        try {
+            if (address.isLoopbackAddress())
+                return true;
+            for (NetworkInterface ni : Collections.list(NetworkInterface.getNetworkInterfaces()))
+                for (InetAddress a : Collections.list(ni.getInetAddresses()))
+                    if (a.equals(address))
+                        return true;
+        } catch (Exception e) {
+            // no interfaces: not local
+        }
+        return false;
+    }
+
+    // --- This device's own Settings page ---
+
+    // Opens Developer options › Wireless debugging, beside Quarry where the screen allows.
+    public static boolean openWirelessDebugging(Context activity)
+    {
+        Intent i = new Intent("android.settings.APPLICATION_DEVELOPMENT_SETTINGS");
+        Bundle args = new Bundle();
+        args.putString(":settings:fragment_args_key", "toggle_adb_wireless");
+        i.putExtra(":settings:fragment_args_key", "toggle_adb_wireless");
+        i.putExtra(":settings:show_fragment_args", args);
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT
+                   | Intent.FLAG_ACTIVITY_MULTIPLE_TASK);
+        try {
+            activity.startActivity(i);
+            return true;
+        } catch (RuntimeException e) {
+            try {
+                activity.startActivity(new Intent(android.provider.Settings.ACTION_SETTINGS)
+                                           .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            } catch (RuntimeException e2) {
+                return false;
+            }
+            return true;
+        }
+    }
+
+    // --- The pairing code, typed into a notification ---
+
+    public static void askPairingCode(Context context)
+    {
+        Context app = context.getApplicationContext();
+        NotificationManager nm = (NotificationManager) app.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm == null)
+            return;
+        if (Build.VERSION.SDK_INT >= 26) {
+            NotificationChannel ch = new NotificationChannel(
+                CHANNEL, "Pairing", NotificationManager.IMPORTANCE_HIGH);
+            ch.setDescription("The wireless debugging pairing code");
+            nm.createNotificationChannel(ch);
+        }
+        RemoteInput input = new RemoteInput.Builder(KEY_CODE).setLabel("6-digit pairing code").build();
+        Intent intent = new Intent(ACTION_CODE).setClass(app, PairingReceiver.class);
+        int flags = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0);
+        PendingIntent pi = PendingIntent.getBroadcast(app, 1, intent, flags);
+        Notification.Action action = new Notification.Action.Builder(
+            android.R.drawable.ic_menu_edit, "Enter code", pi).addRemoteInput(input).build();
+        Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(app, CHANNEL)
+                                                             : new Notification.Builder(app);
+        b.setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)
+         .setContentTitle("Pair Quarry with this device")
+         .setContentText("In Wireless debugging, tap \"Pair device with pairing code\", then enter the code here")
+         .setStyle(new Notification.BigTextStyle().bigText(
+             "In Settings › Developer options › Wireless debugging, tap \"Pair device with pairing code\". "
+             + "Then pull down this notification and enter the 6-digit code it shows."))
+         .addAction(action)
+         .setOnlyAlertOnce(true)
+         .setAutoCancel(true);
+        nm.notify(NOTIFICATION, b.build());
+    }
+
+    public static void cancelPairingNotification(Context context)
+    {
+        NotificationManager nm = (NotificationManager) context.getApplicationContext()
+                                     .getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm != null)
+            nm.cancel(NOTIFICATION);
+    }
+
+    // The code typed into the notification since the last call, or "".
+    public static synchronized String takePairingCode()
+    {
+        String c = s_pairingCode == null ? "" : s_pairingCode;
+        s_pairingCode = null;
+        return c;
+    }
+
+    public static class PairingReceiver extends BroadcastReceiver
+    {
+        @Override
+        public void onReceive(Context context, Intent intent)
+        {
+            Bundle results = RemoteInput.getResultsFromIntent(intent);
+            CharSequence code = results != null ? results.getCharSequence(KEY_CODE) : null;
+            if (code != null) {
+                synchronized (QuarryDevices.class) {
+                    s_pairingCode = code.toString().replaceAll("[^0-9]", "");
+                }
+            }
+            // Replace the reply spinner with a short note; Quarry finishes the pairing.
+            NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm == null)
+                return;
+            Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(context, CHANNEL)
+                                                                 : new Notification.Builder(context);
+            b.setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)
+             .setContentTitle("Pairing Quarry…")
+             .setContentText("You can go back to Quarry")
+             .setTimeoutAfter(8000)
+             .setAutoCancel(true);
+            nm.notify(NOTIFICATION, b.build());
+        }
+    }
+}
