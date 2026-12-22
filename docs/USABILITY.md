@@ -187,3 +187,9 @@ Legend: ✅ verified (emulator; 📱 = also on a Galaxy Tab SM-X840, Android 17)
   compatible AI, Open Food Facts barcodes); "spag bol and a glass of red wine" understood on
   the Fold (docs/quarry-nutrition.png). Navigation icons are emoji: Android's fonts lack many
   geometric symbols, but always have emoji
+- ✅📱 IoT Dashboard (samples/quarry/IotDashboard, port of PeroxIDE's iot-dashboard): Qt Quick +
+  C++ hub; the device Qt has no Qt MQTT, so the sample carries a small MQTT 3.1.1 client on
+  QSslSocket (checked against test.mosquitto.org from the Mac). Demo home runs on the Fold;
+  the porch switch round-trips (docs/quarry-iotdashboard.png)
+- ⚠️ Not in the device Qt yet: Qt Multimedia (needed for the music-player port), Qt MQTT,
+  Quick3D/Graphs
