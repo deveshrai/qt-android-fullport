@@ -182,3 +182,8 @@ Legend: ✅ verified (emulator; 📱 = also on a Galaxy Tab SM-X840, Android 17)
   StockDashboard): ports of PeroxIDE's stock-viewer and stock-dashboard sharing one
   Qt Network data class (Yahoo Finance + SEC EDGAR); live data on the Fold
   (docs/quarry-stockviewer.png, docs/quarry-stockdashboard.png)
+- ✅📱 Nutrition (samples/quarry/Nutrition, port of PeroxIDE's nutrition-tracker): Qt Quick +
+  a C++ QML singleton (food database, plain-words parser, diary as JSON, Ollama/OpenAI-
+  compatible AI, Open Food Facts barcodes); "spag bol and a glass of red wine" understood on
+  the Fold (docs/quarry-nutrition.png). Navigation icons are emoji: Android's fonts lack many
+  geometric symbols, but always have emoji
