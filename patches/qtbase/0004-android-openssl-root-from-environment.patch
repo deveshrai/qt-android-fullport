@@ -11,3 +11,13 @@
      if(CMAKE_HOST_WIN32)
          file(TO_CMAKE_PATH "${openssl_root_dir}" openssl_root_dir)
      endif()
+@@ -234,7 +238,8 @@
+             continue()
+         endif()
+         get_target_property(needs_openssl ${plugin} _qt_internal_android_openssl_needed)
+-        if(needs_openssl)
++        # qt-android-fullport: nothing sets that property, so the OpenSSL TLS backend counts too.
++        if(needs_openssl OR plugin MATCHES "QTlsBackendOpenSSLPlugin$")
+             _qt_internal_android_include_openssl(${target} openssl_found)
+             return()
+         endif()

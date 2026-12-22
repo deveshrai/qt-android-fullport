@@ -166,3 +166,9 @@ Legend: ✅ verified (emulator; 📱 = also on a Galaxy Tab SM-X840, Android 17)
   (docs/quarry-barista.png)
 - ℹ️ QML Basic style on Android: set every palette role (window, base, button, mid, midlight,
   dark, …) or the unset ones follow a dark system theme (slider and switch tracks went black)
+- ✅📱 Weather (samples/quarry/Weather, port of PeroxIDE's weather-dashboard): Qt Quick with
+  XMLHttpRequest to Open-Meteo, NOAA, RainViewer, OSM tiles and aviationweather.gov; runs
+  on the Fold with live data (docs/quarry-weather-radar.png)
+- ✅ Fixed: apps built in Quarry had no HTTPS ("No functional TLS backend"): Qt's CMake only
+  bundles OpenSSL when a plugin carries `_qt_internal_android_openssl_needed`, which nothing
+  sets; patch 0004 now also counts the OpenSSL TLS plugin
