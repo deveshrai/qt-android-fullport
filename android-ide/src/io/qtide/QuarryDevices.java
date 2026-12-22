@@ -55,6 +55,8 @@ public class QuarryDevices
     private static final Map<String, Found> s_found = new LinkedHashMap<>();
     private static final List<NsdManager.DiscoveryListener> s_listeners = new ArrayList<>();
     private static final ArrayDeque<NsdServiceInfo> s_toResolve = new ArrayDeque<>();
+    private static final java.util.HashSet<String> s_queued = new java.util.HashSet<>();
+    private static final Handler s_handler = new Handler(Looper.getMainLooper());
     private static boolean s_resolving;
     private static String s_pairingCode;
     private static String s_status = "";
@@ -71,8 +73,9 @@ public class QuarryDevices
         if (s_nsd == null)
             return;
         s_found.clear();
+        s_queued.clear();
         s_status = "";
-        new Handler(Looper.getMainLooper()).post(() -> {
+        s_handler.post(() -> {
             for (String type : new String[] {CONNECT, PAIRING})
                 discover(type);
         });
@@ -91,6 +94,7 @@ public class QuarryDevices
         }
         s_listeners.clear();
         s_toResolve.clear();
+        s_queued.clear();
         s_resolving = false;
         s_found.clear();
         s_nsd = null;
@@ -130,13 +134,22 @@ public class QuarryDevices
                         f.name = info.getServiceName();
                         s_found.put(k, f);
                     }
-                    s_toResolve.add(info);
-                    resolveNext();
+                    // Once per service: discovery reports the same ones again and again.
+                    Found f = s_found.get(k);
+                    if (f.host.isEmpty() && !s_queued.contains(k)) {
+                        s_queued.add(k);
+                        s_toResolve.add(info);
+                        resolveNext();
+                    }
                 }
             }
             @Override public void onServiceLost(NsdServiceInfo info)
             {
-                synchronized (QuarryDevices.class) { s_found.remove(key(type, info.getServiceName())); }
+                synchronized (QuarryDevices.class) {
+                    String k = key(type, info.getServiceName());
+                    s_found.remove(k);
+                    s_queued.remove(k);
+                }
             }
         };
         s_listeners.add(l);
@@ -160,8 +173,18 @@ public class QuarryDevices
                 {
                     synchronized (QuarryDevices.class) {
                         s_resolving = false;
-                        if (error == NsdManager.FAILURE_ALREADY_ACTIVE)
+                        String t = i.getServiceType() != null && i.getServiceType().contains("pairing")
+                                   ? PAIRING : CONNECT;
+                        String k = key(t, i.getServiceName());
+                        if (error == NsdManager.FAILURE_ALREADY_ACTIVE) {
+                            // Busy: try again in a moment, never in a tight loop.
                             s_toResolve.add(i);
+                            s_handler.postDelayed(() -> {
+                                synchronized (QuarryDevices.class) { resolveNext(); }
+                            }, 500);
+                            return;
+                        }
+                        s_queued.remove(k); // found again later, it's resolved again
                         resolveNext();
                     }
                 }
@@ -172,6 +195,7 @@ public class QuarryDevices
                         String type = i.getServiceType();
                         // Resolved types come back as "._adb-tls-connect._tcp" or with a dot.
                         String t = type != null && type.contains("pairing") ? PAIRING : CONNECT;
+                        s_queued.remove(key(t, i.getServiceName()));
                         Found f = s_found.get(key(t, i.getServiceName()));
                         if (f != null && i.getHost() != null) {
                             f.host = i.getHost().getHostAddress();

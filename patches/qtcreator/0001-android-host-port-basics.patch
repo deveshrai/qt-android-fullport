@@ -4576,10 +4576,10 @@ index 00000000..91354bbb
 +}
 diff --git a/src/plugins/android/quarrytools.cpp b/src/plugins/android/quarrytools.cpp
 new file mode 100644
-index 00000000..f4ace3ad
+index 00000000..1b1eeea3
 --- /dev/null
 +++ b/src/plugins/android/quarrytools.cpp
-@@ -0,0 +1,1854 @@
+@@ -0,0 +1,1855 @@
 +// Copyright (C) 2026 qt-android-fullport
 +// SPDX-License-Identifier: LicenseRef-Qt-Commercial OR GPL-3.0-only WITH Qt-GPL-exception-1.0
 +#include "quarrytools.h"
@@ -5644,7 +5644,7 @@ index 00000000..f4ace3ad
 +    dlg.setFileMode(QFileDialog::AnyFile);
 +    dlg.setNameFilter(Tr::tr("Android app (*.apk)"));
 +    dlg.setMimeTypeFilters({"application/vnd.android.package-archive"});
-+    dlg.setDefaultSuffix("apk");
++    // No setDefaultSuffix(): it would be appended to the picker's content:// address too.
 +    dlg.selectFile(name + ".apk");
 +    if (execNative(dlg) != QDialog::Accepted || dlg.selectedUrls().isEmpty())
 +        return;
@@ -5667,15 +5667,16 @@ index 00000000..f4ace3ad
 +        QMessageBox::warning(Core::ICore::dialogParent(), Tr::tr("Export APK"), error);
 +        return;
 +    }
-+    QString where = target;
-+    if (where.startsWith("content:"))
-+        where = QUrl::fromPercentEncoding(where.section('/', -1).toUtf8()).section(':', -1);
++    // A picked location is a content:// address with nothing readable in it: name a plain
++    // path only.
++    const QString size = QString::number(apk.fileSize() / 1048576.0, 'f', 1);
++    const QString saved = url.isLocalFile()
++        ? Tr::tr("Saved the APK (%1 MB) as %2.").arg(size, QDir::toNativeSeparators(target))
++        : Tr::tr("Saved the APK (%1 MB) where you picked.").arg(size);
 +    QMessageBox::information(Core::ICore::dialogParent(), Tr::tr("Export APK"),
-+                             Tr::tr("Saved %1 (%2 MB) to %3.\n\nOpen it on any Android 16+ device "
-+                                    "to install it (allow installs from the app you open it with).")
-+                                 .arg(apk.fileName())
-+                                 .arg(QString::number(apk.fileSize() / 1048576.0, 'f', 1))
-+                                 .arg(where));
++                             saved + "\n\n"
++                                 + Tr::tr("Open it on an Android 16 or later device to install "
++                                          "it (allow installs from the app you open it with)."));
 +}
 +
 +void exportQuarryApk()

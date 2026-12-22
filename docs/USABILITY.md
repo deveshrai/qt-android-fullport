@@ -295,3 +295,9 @@ Legend: ✅ verified (emulator; 📱 = also on a Galaxy Tab SM-X840, Android 17)
   `ANDROID_PERMISSIONS` to qmake). Settings already in the file are changed where they are.
 - ✅ Apps default to minSdk 36 (Android 16): androiddeployqt's default, patch 0016. Quarry
   itself still targets SDK 28 (it must, to run its toolchain from its files directory).
+- ✅📱 Checked on the Android 17 phone emulator: Devices fits a phone screen; the QR code
+  decodes to `WIFI:T:ADB;S:quarry-…;P:…;;`; App Settings on WordCounter wrote the block,
+  the installed app shows "Word Counter", the chosen icon, CAMERA, minSdk 36; Build and
+  Export APK saved the full 37.7 MB APK to Downloads through Android's picker.
+- 🔧 Not yet checked on hardware: pairing by code (this device and others) and by QR code.
+- ⚠️ Phone portrait: the Projects page (Configure Project) is cramped; use landscape.
