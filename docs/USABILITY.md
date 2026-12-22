@@ -242,3 +242,10 @@ Legend: ✅ verified (emulator; 📱 = also on a Galaxy Tab SM-X840, Android 17)
   rocket nozzle design whose numbers match the original's; profile and flow drawn with QPainter,
   the nozzle or cluster in 3D by the GPU (Point Cloud Studio's view, reused); STL, STEP and CSV
   export; built in Quarry and resized on the Fold (docs/quarry-nozzledesigner.png)
+- ✅📱 Manual Samples (samples/quarry/ManualSamples, port of PeroxIDE's manual-samples): Qt Widgets;
+  each page shows code cut from its own compiled source and runs it; SQLite, threads, dialogs and
+  the system pickers checked on the Fold; built in Quarry and resized on the Fold
+  (docs/quarry-manualsamples.png)
+- ℹ️ Android Widgets apps: QFontDatabase's FixedFont is Roboto (name Droid Sans Mono first); a light
+  app should call styleHints()->setColorScheme(Qt::ColorScheme::Light) or the status bar's icons
+  stay white on the light window
