@@ -255,3 +255,9 @@ Legend: ✅ verified (emulator; 📱 = also on a Galaxy Tab SM-X840, Android 17)
   HTTP checked on the Mac (llama-server); built in Quarry and resized on the Fold
   (docs/quarry-assistant.png)
 - ℹ️ Qt SQL: an empty QString() binds as NULL; NOT NULL text columns need QString("") instead
+- ✅📱 Music Player (samples/quarry/MusicPlayer, port of PeroxIDE's music-player): Qt Quick + Qt
+  Multimedia, own tag reader (ID3, MP4, FLAC/Vorbis, RIFF). Quarry's device Qt now includes Qt
+  Multimedia (Android backend, no FFmpeg). Played albums and a podcast episode on the Fold,
+  resume and played-marking checked; built in Quarry and resized (docs/quarry-musicplayer.png)
+- ℹ️ Qt Multimedia's Android backend: no positionChanged while playing (poll position) and
+  seeks before playback are ignored (seek once playing)
