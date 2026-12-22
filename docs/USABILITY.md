@@ -155,3 +155,9 @@ Legend: ✅ verified (emulator; 📱 = also on a Galaxy Tab SM-X840, Android 17)
 - ℹ️ Responsive breakpoints in samples are in font heights, not pixels: Android's default font
   is much larger relative to the window than a desktop's, so pixel breakpoints cram layouts
 - ℹ️ Android's fonts render ☐/☑ as odd fallback glyphs; □/▣ render cleanly
+- ✅📱 TeamKanban (samples/quarry/TeamKanban, port of PeroxIDE's team-kanban): CMake + Qt Quick
+  (QML module, a C++ QML_SINGLETON store, a QML singleton theme); drag and drop by touch
+  (press and hold) verified on the Fold (docs/quarry-teamkanban.png)
+- ℹ️ QML: `set_source_files_properties(... QT_QML_SINGLETON_TYPE)` must come before
+  `qt_add_qml_module`; the Basic style follows a dark system palette unless the window sets one;
+  ◷ and ✕ are missing from Android's fonts

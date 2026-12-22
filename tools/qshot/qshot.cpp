@@ -13,6 +13,7 @@
 #include <QWidget>
 #include <QApplication>
 #include <QWindow>
+#include <QQuickWindow>
 
 static void settle(int ms)
 {
@@ -89,7 +90,8 @@ static void shoot()
             window->setMinimumSize(QSize(0, 0));
             window->resize(size);
             settle(600);
-            QMetaObject::invokeMethod(window, "grabWindow", Qt::DirectConnection, Q_RETURN_ARG(QImage, image));
+            if (auto quick = qobject_cast<QQuickWindow *>(window))
+                image = quick->grabWindow();
         }
         const QString file = out + (state.isEmpty() ? QString() : QStringLiteral("-s%1").arg(n))
                              + QLatin1Char('-') + s + QStringLiteral(".png");
