@@ -225,3 +225,9 @@ Legend: ✅ verified (emulator; 📱 = also on a Galaxy Tab SM-X840, Android 17)
 - ℹ️ QML Image in a layout: its implicit size is its bitmap's, so an icon made at the screen's
   density came out 2.6× too big on the Fold (not on a 1× Mac): wrap it in an Item of the icon's size
 - ℹ️ `slots` is a Qt macro: a variable of that name doesn't compile
+- ✅📱 Pop Stencil (samples/quarry/PopStencil, port of PeroxIDE's pop-stencil): the subject is found by
+  U²-Net-p run with ggml, llama.cpp's tensor library (vendored, CPU backend only), from the ONNX file
+  read by the app; ggml builds on the device in Quarry in under a minute, the model downloads over
+  https, and a mask takes about a second on the Fold; pop art, own SVG tracer, stencils exported
+  into an Android folder through the folder picker (docs/quarry-popstencil.png)
+- ℹ️ qt_add_qml_module RESOURCES are under :/qt/qml/<URI>/, not :/
