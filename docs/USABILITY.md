@@ -238,3 +238,7 @@ Legend: ✅ verified (emulator; 📱 = also on a Galaxy Tab SM-X840, Android 17)
   and resized on the Fold (docs/quarry-pointcloud.png)
 - ℹ️ A QML singleton file (pragma Singleton) needs set_source_files_properties(... QT_QML_SINGLETON_TYPE
   TRUE) before qt_add_qml_module, or it's undefined at run time
+- ✅📱 Nozzle Designer (samples/quarry/NozzleDesigner, port of PeroxIDE's nozzle-designer): ideal-
+  rocket nozzle design whose numbers match the original's; profile and flow drawn with QPainter,
+  the nozzle or cluster in 3D by the GPU (Point Cloud Studio's view, reused); STL, STEP and CSV
+  export; built in Quarry and resized on the Fold (docs/quarry-nozzledesigner.png)
