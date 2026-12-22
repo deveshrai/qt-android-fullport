@@ -217,3 +217,11 @@ Legend: ✅ verified (emulator; 📱 = also on a Galaxy Tab SM-X840, Android 17)
   wide layouts (breakpoints 40–44 em, was up to 56). Fixed at phone widths: Weather's overview
   spilling right, Nutrition's macros, Barista's gauges, Time & Invoices' and Expense Tracker's
   dashboards (one page's minimum width widened the whole stack: pages now Ignored horizontally)
+- ✅📱 Photo Organizer (samples/quarry/PhotoOrganizer, port of PeroxIDE's photo-organizer): a month-by-
+  month library as a ListView of rows (only rows near the screen exist), thumbnails from an async
+  image provider on Qt's thread pool cached on disk, its own EXIF reader/writer, albums, turns,
+  duplicates (size, then SHA-1), import, the trash; built in Quarry and resized on the Fold
+  (docs/quarry-photoorganizer.png). Notes Vault: the bottom bar and a round New note button
+- ℹ️ QML Image in a layout: its implicit size is its bitmap's, so an icon made at the screen's
+  density came out 2.6× too big on the Fold (not on a 1× Mac): wrap it in an Item of the icon's size
+- ℹ️ `slots` is a Qt macro: a variable of that name doesn't compile
