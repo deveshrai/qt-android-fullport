@@ -229,7 +229,7 @@ QString Music::albumCover(const Album &a) const
 {
     for (int t : a.tracks)
         if (m_tracks[t].embeddedCover) return QStringLiteral("image://cover/") + QString::fromUtf8(QUrl::toPercentEncoding(m_tracks[t].path));
-    return a.tracks.isEmpty() ? QString() : fileUrl(Library::coverFile(m_tracks[a.tracks.first()].path));
+    return a.tracks.isEmpty() ? QString() : fileUrl(Library::coverFile(m_tracks[a.tracks.first()]));
 }
 
 QString Music::showCover(const Show &s) const

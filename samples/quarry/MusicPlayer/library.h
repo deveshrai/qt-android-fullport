@@ -14,6 +14,7 @@ struct Track
     int year = 0, track = 0, disc = 0;
     double seconds = 0;
     bool embeddedCover = false; // the file has a picture inside it
+    QString coverFile;          // a picture beside it (cover.jpg…), found when its folder was read
     qint64 size = 0, modified = 0; // the file as it was when read, for the cache
 
     QString albumKey() const;
@@ -37,7 +38,7 @@ QList<Track> scan(const QString &dir, const QList<Track> &cache, const std::func
 // The tracks grouped into albums, sorted by artist, then year, then title.
 QList<Album> albums(const QList<Track> &tracks);
 // A picture file beside a track (cover.jpg and the like), or empty.
-QString coverFile(const QString &trackPath);
+QString coverFile(const Track &track);
 // Two letters for an album without a picture, and a colour that's the same every time.
 QString letters(const QString &title);
 QString tint(const QString &key);

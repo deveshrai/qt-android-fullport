@@ -265,3 +265,6 @@ Legend: ✅ verified (emulator; 📱 = also on a Galaxy Tab SM-X840, Android 17)
 - ✅📱 Updated samples reach ~/projects: each bundled sample has a version; Quarry replaces a copy
   that is as it copied it (listed in ~/.qtide/samples/<name>.files; older copies: all files from
   one burst) and keeps one that was edited, and doesn't bring back one that was deleted
+- ✅📱 Music Player, a folder picked with Android's picker (content://): songs are found, read
+  and played; covers beside them (cover.png…) now show too: they are looked up in the folder's
+  own listing, as a content:// file's address can't be made from a neighbour's by its name

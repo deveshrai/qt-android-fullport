@@ -13,6 +13,7 @@
 #include <QMap>
 #include <QObject>
 #include <QSaveFile>
+#include <QUrl>
 
 #include <algorithm>
 
@@ -21,39 +22,52 @@ QString Track::albumKey() const { return byWhom().toLower() + QChar(1) + album.t
 namespace Library {
 
 namespace {
-void walk(const QString &dir, QStringList *out, int depth)
+const QStringList kCoverNames = {"cover.jpg", "cover.png", "folder.jpg", "folder.png", "front.jpg", "album.jpg"};
+
+// The audio files under `dir`, each with the cover picture in its folder. The cover is found
+// from the folder's own listing: a picked Android folder's files have content:// addresses,
+// which can't be built from a file's by changing its name.
+void walk(const QString &dir, QList<QPair<QString, QString>> *out, int depth)
 {
     if (depth > 12) return;
-    for (const QFileInfo &e : QDir(dir).entryInfoList(QDir::Files | QDir::Dirs | QDir::NoDotAndDotDot)) {
+    const QFileInfoList entries = QDir(dir).entryInfoList(QDir::Files | QDir::Dirs | QDir::NoDotAndDotDot);
+    QString cover;
+    for (const QString &name : kCoverNames)
+        for (const QFileInfo &e : entries)
+            if (cover.isEmpty() && e.isFile() && e.fileName().compare(name, Qt::CaseInsensitive) == 0) cover = e.filePath();
+    for (const QFileInfo &e : entries) {
         if (e.fileName().startsWith('.')) continue;
         if (e.isDir()) walk(e.filePath(), out, depth + 1);
-        else if (Tags::isAudio(e.fileName())) out->append(e.filePath());
+        else if (Tags::isAudio(e.fileName())) out->append({e.filePath(), cover});
     }
 }
 } // namespace
 
 QList<Track> scan(const QString &dir, const QList<Track> &cache, const std::function<void(int, int)> &progress)
 {
-    QStringList files;
+    QList<QPair<QString, QString>> files;
     walk(dir, &files, 0);
     QHash<QString, const Track *> known;
     for (const Track &t : cache) known.insert(t.path, &t);
     QList<Track> out;
     const int total = int(files.size());
     for (int i = 0; i < total; ++i) {
-        const QFileInfo fi(files[i]);
+        const QString path = files[i].first;
+        const QFileInfo fi(path);
         const qint64 size = fi.size(), modified = fi.lastModified().toSecsSinceEpoch();
-        const Track *k = known.value(files[i]);
+        const Track *k = known.value(path);
         if (k && k->size == size && k->modified == modified) {
             out.append(*k);
+            out.last().coverFile = files[i].second;
         } else {
             Tags::Info tags;
-            if (Tags::read(files[i], &tags)) {
+            if (Tags::read(path, &tags)) {
                 Track t;
-                t.path = files[i];
+                t.path = path;
+                t.coverFile = files[i].second;
                 t.title = tags.title;
                 t.artist = tags.artist.isEmpty() ? QObject::tr("Unknown artist") : tags.artist;
-                t.album = tags.album.isEmpty() ? fi.dir().dirName() : tags.album;
+                t.album = tags.album.isEmpty() ? QUrl::fromPercentEncoding(fi.dir().dirName().toUtf8()).section('/', -1) : tags.album;
                 t.albumArtist = tags.albumArtist;
                 t.year = tags.year;
                 t.track = tags.track;
@@ -101,13 +115,7 @@ QList<Album> albums(const QList<Track> &tracks)
     return v;
 }
 
-QString coverFile(const QString &trackPath)
-{
-    const QDir dir = QFileInfo(trackPath).dir();
-    for (const char *n : {"cover.jpg", "cover.png", "folder.jpg", "folder.png", "front.jpg", "album.jpg", "Cover.jpg", "Folder.jpg"})
-        if (QFileInfo::exists(dir.filePath(QLatin1String(n)))) return dir.filePath(QLatin1String(n));
-    return {};
-}
+QString coverFile(const Track &track) { return track.coverFile; }
 
 QString letters(const QString &title)
 {
@@ -153,6 +161,7 @@ QList<Track> loadCache(const QString &file)
         t.disc = o["disc"].toInt();
         t.seconds = o["seconds"].toDouble();
         t.embeddedCover = o["embedded_cover"].toBool();
+        t.coverFile = o["cover_file"].toString();
         t.size = o["size"].toInteger();
         t.modified = o["modified"].toInteger();
         out.append(t);
@@ -166,7 +175,7 @@ void saveCache(const QString &file, const QList<Track> &tracks)
     for (const Track &t : tracks)
         a.append(QJsonObject{{"path", t.path}, {"title", t.title}, {"artist", t.artist}, {"album", t.album},
                              {"album_artist", t.albumArtist}, {"year", t.year}, {"track", t.track}, {"disc", t.disc},
-                             {"seconds", t.seconds}, {"embedded_cover", t.embeddedCover}, {"size", t.size}, {"modified", t.modified}});
+                             {"seconds", t.seconds}, {"embedded_cover", t.embeddedCover}, {"cover_file", t.coverFile}, {"size", t.size}, {"modified", t.modified}});
     QSaveFile f(file);
     if (f.open(QIODevice::WriteOnly)) {
         f.write(QJsonDocument(a).toJson(QJsonDocument::Compact));
