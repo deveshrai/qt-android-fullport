@@ -12,7 +12,7 @@
 int main(int argc, char *argv[])
 {
 #ifdef Q_OS_ANDROID
-    // Android's own action bar would overlap the window until it's resized.
+    // No Android action bar: the app has no menus, and the space is the window's.
     QCoreApplication::setAttribute(Qt::AA_DontUseNativeMenuBar);
 #endif
     QApplication app(argc, argv);

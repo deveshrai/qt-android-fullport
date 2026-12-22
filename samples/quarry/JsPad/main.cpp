@@ -13,9 +13,7 @@
 int main(int argc, char *argv[])
 {
 #ifdef Q_OS_ANDROID
-    // Menus in the window, as on the desktop. (Qt's native Android action bar overlaps the
-    // top of the window when it first appears: the toolbar hides under it and taps land
-    // on the wrong widgets.)
+    // Menus in the window, as on the desktop, rather than in Android's action bar (⋮).
     QCoreApplication::setAttribute(Qt::AA_DontUseNativeMenuBar);
 #endif
     QApplication app(argc, argv);

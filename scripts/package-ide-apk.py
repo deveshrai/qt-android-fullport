@@ -325,9 +325,24 @@ def stage_fonts(dst):
 
 
 def stage_samples(dst):
-    # Quarry's own samples (ports of PeroxIDE's), copied to ~/projects on first start.
-    shutil.copytree(f"{ROOT}/samples/quarry", f"{dst}/opt/quarry-samples",
+    # Quarry's own samples (ports of PeroxIDE's), copied to ~/projects on first start. Each gets
+    # a version (a hash of its files): Quarry replaces an unchanged copy when it changes.
+    out = f"{dst}/opt/quarry-samples"
+    shutil.copytree(f"{ROOT}/samples/quarry", out,
                     ignore=shutil.ignore_patterns("build", "*.user", ".qtcreator", ".DS_Store"))
+    for name in sorted(os.listdir(out)):
+        d = f"{out}/{name}"
+        if not os.path.isdir(d):
+            continue
+        h = hashlib.sha1()
+        for dirpath, dirnames, filenames in os.walk(d):
+            dirnames.sort()
+            for f in sorted(filenames):
+                p = os.path.join(dirpath, f)
+                h.update(os.path.relpath(p, d).encode() + b"\0")
+                with open(p, "rb") as fh:
+                    h.update(fh.read())
+        write(f"{d}/.quarry-version", h.hexdigest()[:16] + "\n")
 
 
 def stage_docs(dst):

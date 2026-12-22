@@ -145,10 +145,10 @@ index 8b66cb09..6f640e3e 100644
      // Make sure we honor the system's proxy settings
 diff --git a/src/app/qtide_android.cpp b/src/app/qtide_android.cpp
 new file mode 100644
-index 00000000..c8c713f7
+index 00000000..5d9d25b3
 --- /dev/null
 +++ b/src/app/qtide_android.cpp
-@@ -0,0 +1,992 @@
+@@ -0,0 +1,1093 @@
 +// Copyright (C) 2026 qt-android-fullport contributors
 +// SPDX-License-Identifier: GPL-3.0-only WITH Qt-GPL-exception-1.0
 +
@@ -181,6 +181,7 @@ index 00000000..c8c713f7
 +#include <QDirIterator>
 +#include <algorithm>
 +#include <QJniObject>
++#include <QMap>
 +#include <QtCore/qcoreapplication_platform.h>
 +#include <QEventLoop>
 +#include <QFile>
@@ -1003,43 +1004,143 @@ index 00000000..c8c713f7
 +
 +// Quarry's samples (opt/quarry-samples) are copied to ~/projects once each, as writable
 +// projects; one that's already there, or that was offered before and deleted, is left alone.
++// The samples: copied to ~/projects the first time Quarry sees each one. A newer version
++// (opt/quarry-samples/<name>/.quarry-version, stamped when Quarry is packaged) replaces the
++// copy only while it is as it was copied: a sample someone has changed is theirs and stays.
++// What was copied is listed in ~/.qtide/samples/<name>.files (path, size, time) to tell.
++namespace {
++const char kVersionFile[] = ".quarry-version";
++
++// Build outputs and settings Qt Creator keeps beside the sources: not the sample's own.
++bool isLocalState(const QString &rel)
++{
++    return rel.startsWith("build") || rel.contains("/build") || rel.endsWith(".user")
++           || rel.startsWith(".qtcreator") || rel.contains("/.qtcreator");
++}
++
++struct Copied { QString rel; qint64 size; qint64 msecs; };
++
++QList<Copied> readManifest(const QString &name)
++{
++    QList<Copied> out;
++    QFile f(files(".qtide/samples/" + name + ".files"));
++    if (!f.open(QIODevice::ReadOnly | QIODevice::Text))
++        return out;
++    for (const QByteArray &line : f.readAll().split('\n')) {
++        const QList<QByteArray> p = line.split('\t');
++        if (p.size() == 3)
++            out.append({QString::fromUtf8(p[0]), p[1].toLongLong(), p[2].toLongLong()});
++    }
++    return out;
++}
++
++// Whether the copy in ~/projects is still as Quarry copied it.
++bool unchanged(const QString &target, const QString &name)
++{
++    const QList<Copied> manifest = readManifest(name);
++    if (!manifest.isEmpty()) {
++        for (const Copied &c : manifest) {
++            const QFileInfo fi(target + '/' + c.rel);
++            // A second's leeway: some file systems keep coarser times.
++            if (!fi.exists() || fi.size() != c.size || qAbs(fi.lastModified().toMSecsSinceEpoch() - c.msecs) > 1000)
++                return false;
++        }
++        return true;
++    }
++    // Copied by an older Quarry, without a list: its files were all written in one go, so
++    // they share a time; one edited since is later than the rest.
++    qint64 first = -1, last = -1;
++    QDirIterator it(target, QDir::Files | QDir::Hidden, QDirIterator::Subdirectories);
++    while (it.hasNext()) {
++        const QFileInfo fi = it.nextFileInfo();
++        if (isLocalState(fi.filePath().mid(target.size() + 1)))
++            continue;
++        const qint64 t = fi.lastModified().toMSecsSinceEpoch();
++        first = first < 0 ? t : std::min(first, t);
++        last = std::max(last, t);
++    }
++    return first >= 0 && last - first < 60 * 1000;
++}
++
++// Copies a sample's files into `target`, listing them; the files Quarry copied before (and
++// only those) are removed first.
++bool copySample(const QString &source, const QString &target, const QString &name)
++{
++    QList<Copied> old = readManifest(name);
++    if (old.isEmpty()) { // an older Quarry's copy: everything but local state
++        QDirIterator it(target, QDir::Files | QDir::Hidden, QDirIterator::Subdirectories);
++        while (it.hasNext()) {
++            const QString rel = it.next().mid(target.size() + 1);
++            if (!isLocalState(rel))
++                old.append({rel, 0, 0});
++        }
++    }
++    for (const Copied &c : old)
++        QFile::remove(target + '/' + c.rel);
++    QList<Copied> copied;
++    QDirIterator it(source, QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden, QDirIterator::Subdirectories);
++    QDir().mkpath(target);
++    while (it.hasNext()) {
++        const QFileInfo fi = it.nextFileInfo();
++        const QString rel = fi.filePath().mid(source.size() + 1);
++        const QString to = target + '/' + rel;
++        if (fi.isDir()) {
++            QDir().mkpath(to);
++        } else if (rel != QLatin1String(kVersionFile)) {
++            QFile::remove(to);
++            if (!QFile::copy(fi.filePath(), to))
++                return false;
++            QFile::setPermissions(to, QFile::ReadOwner | QFile::WriteOwner | QFile::ReadUser | QFile::WriteUser);
++            const QFileInfo done(to);
++            copied.append({rel, done.size(), done.lastModified().toMSecsSinceEpoch()});
++        }
++    }
++    QDir().mkpath(files(".qtide/samples"));
++    QFile list(files(".qtide/samples/" + name + ".files"));
++    if (list.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text))
++        for (const Copied &c : copied)
++            list.write(QStringLiteral("%1\t%2\t%3\n").arg(c.rel).arg(c.size).arg(c.msecs).toUtf8());
++    return true;
++}
++} // namespace
++
 +static void offerSamples()
 +{
 +    const QDir samples(files("opt/quarry-samples"));
 +    if (!samples.exists())
 +        return;
++    // One line a sample: its name, and the version offered (none from older Quarrys).
 +    QFile list(files(".qtide/samples.offered"));
-+    QStringList offered;
++    QMap<QString, QString> offered;
 +    if (list.open(QIODevice::ReadOnly | QIODevice::Text))
-+        offered = QString::fromUtf8(list.readAll()).split('\n', Qt::SkipEmptyParts);
++        for (const QString &line : QString::fromUtf8(list.readAll()).split('\n', Qt::SkipEmptyParts))
++            offered.insert(line.section('\t', 0, 0), line.section('\t', 1));
 +    list.close();
 +    bool changed = false;
 +    for (const QString &name : samples.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
-+        if (offered.contains(name))
-+            continue;
-+        offered.append(name);
-+        changed = true;
-+        const QString target = files("home/projects/" + name);
-+        if (QFileInfo::exists(target))
-+            continue;
 +        const QString source = samples.filePath(name);
-+        QDirIterator it(source, QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden,
-+                        QDirIterator::Subdirectories);
-+        QDir().mkpath(target);
-+        while (it.hasNext()) {
-+            const QFileInfo fi = it.nextFileInfo();
-+            const QString to = target + fi.filePath().mid(source.size());
-+            if (fi.isDir()) {
-+                QDir().mkpath(to);
-+            } else {
-+                QFile::copy(fi.filePath(), to);
-+                QFile::setPermissions(to, QFile::ReadOwner | QFile::WriteOwner | QFile::ReadUser
-+                                              | QFile::WriteUser);
-+            }
++        QFile v(source + '/' + kVersionFile);
++        const QString version = v.open(QIODevice::ReadOnly) ? QString::fromUtf8(v.readAll()).trimmed() : QString();
++        const bool seen = offered.contains(name);
++        if (seen && offered.value(name) == version)
++            continue;
++        const QString target = files("home/projects/" + name);
++        // A sample someone deleted stays deleted; someone's own folder of that name, or a copy
++        // they've changed, is theirs.
++        const bool exists = QFileInfo::exists(target);
++        if ((seen && !exists) || (exists && (!seen || !unchanged(target, name)))) {
++            offered.insert(name, version);
++            changed = true;
++            continue;
++        }
++        if (copySample(source, target, name)) {
++            offered.insert(name, version);
++            changed = true;
 +        }
 +    }
 +    if (changed && list.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text))
-+        list.write(offered.join('\n').toUtf8() + '\n');
++        for (auto it = offered.cbegin(); it != offered.cend(); ++it)
++            list.write((it.key() + '\t' + it.value() + '\n').toUtf8());
 +}
 +
 +// Fonts: the ones bundled (opt/fonts) and the user's (~/.local/share/fonts, where Preferences ›

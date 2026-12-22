@@ -12,7 +12,7 @@
 int main(int argc, char *argv[])
 {
 #ifdef Q_OS_ANDROID
-    // Android's native action bar would overlap the window; the app has no menus anyway.
+    // No Android action bar: the app has no menus, and the space is the window's.
     QApplication::setAttribute(Qt::AA_DontUseNativeMenuBar);
 #endif
     QApplication app(argc, argv);

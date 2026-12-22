@@ -1,0 +1,62 @@
+--- a/qtbase/src/android/jar/src/org/qtproject/qt/android/QtWindow.java
++++ b/qtbase/src/android/jar/src/org/qtproject/qt/android/QtWindow.java
+@@ -214,7 +214,31 @@
+         int right = Math.max(0, Math.min(safeInsets.right, safeInsets.right - rightOffset));
+         int bottom = Math.max(0, Math.min(safeInsets.bottom, safeInsets.bottom - bottomOffset));
+ 
++        // qt-android-fullport: the action bar (a native menu bar's ⋮) is drawn over the window
++        // without being part of the system insets, so the window's top went under it. While it
++        // shows, the safe area starts below it.
++        top = Math.max(top, actionBarBottom() - windowY);
++
+         safeAreaMarginsChanged(Insets.of(left, top, right, bottom), id);
++    }
++
++    // The action bar's bottom edge on screen, or 0 when there's none showing.
++    private int actionBarBottom()
++    {
++        if (!(getContext() instanceof Activity))
++            return 0;
++        Activity activity = (Activity) getContext();
++        ActionBar actionBar = activity.getActionBar();
++        if (actionBar == null || !actionBar.isShowing())
++            return 0;
++        View decor = activity.getWindow().getDecorView();
++        int id = getResources().getIdentifier("action_bar_container", "id", "android");
++        View bar = id != 0 ? decor.findViewById(id) : null;
++        if (bar == null || bar.getVisibility() != View.VISIBLE || bar.getHeight() == 0)
++            return 0;
++        int[] location = new int[2];
++        bar.getLocationOnScreen(location);
++        return location[1] + bar.getHeight();
+     }
+ 
+     private int actionBarHeight()
+--- a/qtbase/src/android/jar/src/org/qtproject/qt/android/QtActivityDelegate.java
++++ b/qtbase/src/android/jar/src/org/qtproject/qt/android/QtActivityDelegate.java
+@@ -348,10 +348,25 @@
+     {
+         if (m_activity.getActionBar() == null)
+             return;
++        boolean wasShowing = m_activity.getActionBar().isShowing();
+         if (ViewConfiguration.get(m_activity).hasPermanentMenuKey() || !visible)
+             m_activity.getActionBar().hide();
+         else
+             m_activity.getActionBar().show();
++        // qt-android-fullport: the windows' safe areas count the action bar, so tell them again
++        // once it has been laid out in its new place.
++        if (wasShowing != m_activity.getActionBar().isShowing()) {
++            final View decor = m_activity.getWindow().getDecorView();
++            decor.getViewTreeObserver().addOnGlobalLayoutListener(
++                new ViewTreeObserver.OnGlobalLayoutListener() {
++                    @Override
++                    public void onGlobalLayout() {
++                        decor.getViewTreeObserver().removeOnGlobalLayoutListener(this);
++                        decor.requestApplyInsets();
++                    }
++                });
++            decor.requestLayout();
++        }
+     }
+ 
+     @UsedFromNativeCode

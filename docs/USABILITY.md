@@ -141,10 +141,11 @@ Legend: ✅ verified (emulator; 📱 = also on a Galaxy Tab SM-X840, Android 17)
   `QScroller::grabGesture(viewport, LeftMouseButtonGesture)` (works on the Fold)
 - 🛠 tools/qshot: screenshots of a desktop Qt app at phone/foldable/desktop sizes (offscreen),
   listing widgets that are too wide; used to check the samples are responsive
-- ⚠️ Qt for Android, native menu bar: a QMainWindow with a QMenuBar gets Android's action bar
-  (⋮ menu), but the window is laid out as if it weren't there until the next resize: its
-  top (toolbar, first line) hides under the bar and taps hit the wrong widgets. Samples set
-  `Qt::AA_DontUseNativeMenuBar` (menus in the window, as on desktop). To fix in Qt.
+- ✅📱 Qt for Android, native menu bar: a QMainWindow with a QMenuBar gets Android's action bar
+  (⋮ menu), which is drawn over the window without being in the safe area, so the window's top
+  (toolbar, first line) hid under it, resized or not. Fixed in Qt (patch 0015): the safe area
+  starts below a showing action bar and is re-sent when it shows or hides; checked full screen
+  and in freeform windows on the Fold.
 - ✅📱 Soft keyboard in Quarry's text fields: no auto-capitals or word predictions (code, paths)
 - ✅📱 JsPad (samples/quarry/JsPad, port of PeroxIDE's js-pad): CMake + Widgets + Qt Qml
   (QJSEngine on a worker thread), a Qt resource font, a promoted editor widget; built and run
@@ -261,3 +262,6 @@ Legend: ✅ verified (emulator; 📱 = also on a Galaxy Tab SM-X840, Android 17)
   resume and played-marking checked; built in Quarry and resized (docs/quarry-musicplayer.png)
 - ℹ️ Qt Multimedia's Android backend: no positionChanged while playing (poll position) and
   seeks before playback are ignored (seek once playing)
+- ✅📱 Updated samples reach ~/projects: each bundled sample has a version; Quarry replaces a copy
+  that is as it copied it (listed in ~/.qtide/samples/<name>.files; older copies: all files from
+  one burst) and keeps one that was edited, and doesn't bring back one that was deleted
