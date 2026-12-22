@@ -44,7 +44,7 @@ Item {
             Layout.fillWidth: true
             Layout.fillHeight: true
             clip: true
-            model: { Nutrition.revision; return Nutrition.foods(search.text) }
+            model: Nutrition.revision >= 0 ? Nutrition.foods(search.text) : null
             ScrollBar.vertical: ScrollBar {}
             header: RowLayout {
                 width: list.width

@@ -193,3 +193,13 @@ Legend: ✅ verified (emulator; 📱 = also on a Galaxy Tab SM-X840, Android 17)
   the porch switch round-trips (docs/quarry-iotdashboard.png)
 - ⚠️ Not in the device Qt yet: Qt Multimedia (needed for the music-player port), Qt MQTT,
   Quick3D/Graphs
+- ✅📱 Track Explorer (samples/quarry/TrackExplorer, port of PeroxIDE's track-explorer): GPX and
+  FIT (own decoder), OSM map and Terrarium 3D terrain as QQuickPaintedItems (no Quick3D needed);
+  touch-turned on the Fold with real elevation tiles (docs/quarry-trackexplorer-3d.png)
+- ⚠️ QML: a binding written `{ Store.revision; return f() }` may not re-run: compiled bindings
+  can drop the bare statement and the dependency with it. Read the property in the
+  expression (`Store.revision >= 0 ? f() : null`). Fixed in Team Kanban and Nutrition
+- ℹ️ JS arrays reach a C++ QVariantList property as QJSValues inside: unwrap with
+  QJSValue::toVariant()
+- ℹ️ tools/qshot keeps test runs' data under $HOME: it interposes QStandardPaths::writableLocation
+  (macOS ignores $HOME, and Qt's test mode doesn't move ~/Library) and uses INI settings

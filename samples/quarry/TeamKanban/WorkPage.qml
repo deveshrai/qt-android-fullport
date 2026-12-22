@@ -6,7 +6,7 @@ Item {
     id: page
     required property real em
     signal openCard(string board, string card)
-    readonly property var groups: { Store.revision; return Store.myWork() }
+    readonly property var groups: Store.revision >= 0 ? Store.myWork() : null
 
     Flickable {
         anchors.fill: parent

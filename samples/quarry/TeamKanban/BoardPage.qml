@@ -13,13 +13,13 @@ Item {
     signal openCard(string id)
     signal toast(string text)
 
-    readonly property var board: { Store.revision; return boardId ? Store.board(boardId) : ({}) }
+    readonly property var board: Store.revision >= 0 ? boardId ? Store.board(boardId) : ({}) : null
     readonly property var columns: board.columns || []
     property int phoneColumn: 0
     property string search: ""
     property bool onlyMine: false
     property bool onlySoon: false
-    readonly property string myId: { Store.revision; return boardId ? Store.memberIdForMe(boardId) : "" }
+    readonly property string myId: Store.revision >= 0 ? boardId ? Store.memberIdForMe(boardId) : "" : ""
 
     function visibleCards(cards) {
         const q = search.toLowerCase()

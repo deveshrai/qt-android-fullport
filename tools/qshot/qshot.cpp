@@ -9,6 +9,8 @@
 #include <QEventLoop>
 #include <QGuiApplication>
 #include <QImage>
+#include <QSettings>
+#include <QStandardPaths>
 #include <QTimer>
 #include <QWidget>
 #include <QApplication>
@@ -104,7 +106,28 @@ static void shoot()
 
 static void install()
 {
+    // Settings as INI files under $HOME (see writableLocation below for the data).
+    QSettings::setDefaultFormat(QSettings::IniFormat);
+    QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, QDir::homePath() + QStringLiteral("/.config"));
+    if (qEnvironmentVariableIsSet("QSHOT_VERBOSE"))
+        qWarning("qshot: data in %s", qPrintable(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)));
     QTimer::singleShot(qEnvironmentVariableIntValue("QSHOT_DELAY") ? qEnvironmentVariableIntValue("QSHOT_DELAY") : 2500,
                        QCoreApplication::instance(), shoot);
 }
 Q_COREAPP_STARTUP_FUNCTION(install)
+
+// Keep the app's data out of the real ~/Library: macOS's standard paths ignore $HOME (and
+// Qt's test mode doesn't move them), so the app's calls are interposed and ~/Library/… under
+// the real home becomes $HOME/Library/… (the caller's scratch home).
+static QString qshotWritableLocation(QStandardPaths::StandardLocation type)
+{
+    QString path = QStandardPaths::writableLocation(type); // the real one: interposing skips this image
+    const QString real = QString::fromLocal8Bit(qgetenv("QSHOT_REALHOME"));
+    const QString home = QDir::homePath();
+    if (!real.isEmpty() && home != real && path.startsWith(real + QLatin1Char('/')))
+        path = home + path.mid(real.size());
+    return path;
+}
+__attribute__((used)) static struct { const void *replacement; const void *replacee; } qshotInterpose
+    __attribute__((section("__DATA,__interpose"))) = {reinterpret_cast<const void *>(&qshotWritableLocation),
+                                                      reinterpret_cast<const void *>(static_cast<QString (*)(QStandardPaths::StandardLocation)>(&QStandardPaths::writableLocation))};

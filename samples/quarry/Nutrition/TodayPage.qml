@@ -14,9 +14,9 @@ Flickable {
 
     readonly property int rev: Nutrition.revision
     readonly property var goals: Nutrition.goals
-    readonly property string day: { rev; return Nutrition.today() }
-    readonly property var day_: { rev; return Nutrition.dayTotals(day) }
-    readonly property var dayMeals: { rev; return Nutrition.meals(day) }
+    readonly property string day: rev >= 0 ? Nutrition.today() : ""
+    readonly property var day_: rev >= 0 ? Nutrition.dayTotals(day) : null
+    readonly property var dayMeals: rev >= 0 ? Nutrition.meals(day) : null
 
     // The meal being written.
     property var items: []

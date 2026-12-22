@@ -11,7 +11,7 @@ Flickable {
     clip: true
     ScrollBar.vertical: ScrollBar {}
     property int days: 7
-    readonly property var rows: { Nutrition.revision; return Nutrition.history(days) }
+    readonly property var rows: Nutrition.revision >= 0 ? Nutrition.history(days) : null
     readonly property var logged: rows.filter(r => r.logged)
     readonly property real goal: Nutrition.goals.kcal
     function avg(k) { return logged.length ? logged.reduce((s, r) => s + r[k], 0) / logged.length : 0 }

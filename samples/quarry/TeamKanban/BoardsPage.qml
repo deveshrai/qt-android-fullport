@@ -9,7 +9,7 @@ Item {
     required property bool wide
     signal open(string id)
 
-    readonly property var boards: { Store.revision; return Store.boards() }
+    readonly property var boards: Store.revision >= 0 ? Store.boards() : null
 
     Flickable {
         anchors.fill: parent

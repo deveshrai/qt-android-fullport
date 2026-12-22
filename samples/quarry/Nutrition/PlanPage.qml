@@ -39,7 +39,7 @@ Flickable {
                     id: dayCard
                     required property int index
                     readonly property int rev: Nutrition.revision
-                    readonly property real kcal: { rev; return Nutrition.plannedKcal(index) }
+                    readonly property real kcal: rev >= 0 ? Nutrition.plannedKcal(index) : 0
                     readonly property bool isToday: new Date().getDay() === (index + 1) % 7
                     em: page.em
                     Layout.fillWidth: true
@@ -61,7 +61,7 @@ Flickable {
                             ComboBox {
                                 Layout.fillWidth: true
                                 model: page.recipeNames
-                                currentIndex: { dayCard.rev; return Math.max(0, page.recipeNames.indexOf(Nutrition.planned(dayCard.index, modelData))) }
+                                currentIndex: dayCard.rev >= 0 ? Math.max(0, page.recipeNames.indexOf(Nutrition.planned(dayCard.index, modelData))) : 0
                                 onActivated: i => Nutrition.plan(dayCard.index, modelData, i > 0 ? page.recipeNames[i] : "")
                             }
                         }
