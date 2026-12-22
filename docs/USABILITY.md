@@ -172,3 +172,9 @@ Legend: ✅ verified (emulator; 📱 = also on a Galaxy Tab SM-X840, Android 17)
 - ✅ Fixed: apps built in Quarry had no HTTPS ("No functional TLS backend"): Qt's CMake only
   bundles OpenSSL when a plugin carries `_qt_internal_android_openssl_needed`, which nothing
   sets; patch 0004 now also counts the OpenSSL TLS plugin
+- ✅📱 Time & Invoices (samples/quarry/TimeInvoices, port of PeroxIDE's time-invoices): Qt
+  Widgets + SQLite + QPdfWriter; saving an invoice PDF through Android's own save picker
+  works (content: URI via QFile) (docs/quarry-timeinvoices.png)
+- ℹ️ Android fonts are pixel-sized: QFont::pointSizeF() is -1, so "pointSizeF() * 1.4" and
+  style sheets in pt relative to it break; scale pixelSize() there (fixed in ExpenseTracker too)
+- ℹ️ Qt for Android has QT_CONFIG(printdialog) but no printers: samples hide Print there

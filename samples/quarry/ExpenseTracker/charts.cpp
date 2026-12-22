@@ -55,7 +55,10 @@ void DonutChart::paintEvent(QPaintEvent *)
     p.setPen(palette().color(QPalette::WindowText));
     QFont f = font();
     f.setBold(true);
-    f.setPointSizeF(f.pointSizeF() * 1.4);
+    if (f.pointSizeF() > 0) // Android's fonts are pixel-sized (pointSizeF() is -1)
+        f.setPointSizeF(f.pointSizeF() * 1.4);
+    else
+        f.setPixelSize(qRound(f.pixelSize() * 1.4));
     p.setFont(f);
     p.drawText(ring, Qt::AlignCenter, m_center);
 }
