@@ -178,3 +178,7 @@ Legend: ✅ verified (emulator; 📱 = also on a Galaxy Tab SM-X840, Android 17)
 - ℹ️ Android fonts are pixel-sized: QFont::pointSizeF() is -1, so "pointSizeF() * 1.4" and
   style sheets in pt relative to it break; scale pixelSize() there (fixed in ExpenseTracker too)
 - ℹ️ Qt for Android has QT_CONFIG(printdialog) but no printers: samples hide Print there
+- ✅📱 Stock Viewer (Widgets) and Stock Dashboard (Qt Quick) (samples/quarry/StockViewer,
+  StockDashboard): ports of PeroxIDE's stock-viewer and stock-dashboard sharing one
+  Qt Network data class (Yahoo Finance + SEC EDGAR); live data on the Fold
+  (docs/quarry-stockviewer.png, docs/quarry-stockdashboard.png)
