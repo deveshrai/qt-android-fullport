@@ -1,4 +1,5 @@
 #include "mainwindow.h"
+#include "navbar.h"
 #include "ui_mainwindow.h"
 
 #include "money.h"
@@ -81,10 +82,28 @@ MainWindow::MainWindow(QWidget *parent)
     // switch to the narrow one (resizeEvent picks the layout).
     layout()->setSizeConstraint(QLayout::SetNoConstraint);
 
+    // A phone's navigation: a bar along the bottom, as Android apps have (the sidebar's
+    // list stays the source of truth; the bar follows it).
+    m_navBar = new NavBar;
+    m_navBar->setAccent(QColor(0x4f, 0x46, 0xe5));
+    m_navBar->addPage(QStringLiteral("🏠"), tr("Home"));
+    m_navBar->addPage(QStringLiteral("🧾"), tr("Activity"));
+    m_navBar->addPage(QStringLiteral("🔁"), tr("Repeats"));
+    m_navBar->addPage(QStringLiteral("📊"), tr("Reports"));
+    m_navBar->addPage(QStringLiteral("⚙️"), tr("Settings"));
+    m_navBar->hide();
+    ui->rootLayout->addWidget(m_navBar);
+    connect(m_navBar, &NavBar::picked, this, [this](int row) { ui->nav->setCurrentRow(row); });
+
+    // A stack is as wide as its widest page's minimum: let each page fit the window on its
+    // own, so one page can't widen the others past a phone's width.
+    for (int i = 0; i < ui->pages->count(); ++i)
+        ui->pages->widget(i)->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     ui->pages->setCurrentIndex(0);
     ui->nav->setCurrentRow(0);
     connect(ui->nav, &QListWidget::currentRowChanged, this, [this](int row) {
         ui->pages->setCurrentIndex(row);
+        m_navBar->setCurrent(row);
         refresh();
     });
     connect(ui->prevMonth, &QToolButton::clicked, this, [this] {
@@ -210,7 +229,7 @@ MainWindow::MainWindow(QWidget *parent)
     refresh();
 }
 
-// Below this width (a phone, or a foldable folded) the sidebar becomes a row of tabs and
+// Below this width (a phone, or a foldable folded) the sidebar becomes a bar along the bottom and
 // the dashboard stacks into one scrolling column.
 static constexpr int kNarrowWidth = 760;
 
@@ -220,19 +239,20 @@ void MainWindow::resizeEvent(QResizeEvent *event)
     const int width = event->size().width();
     const bool wasNarrow = m_layoutMode == 1;
     applyLayout(width < kNarrowWidth);
-    if (m_layoutMode == 1)
-        ui->nav->setGridSize(QSize((width - 4) / ui->nav->count(), ui->nav->height() - 4));
     if (wasNarrow != (m_layoutMode == 1))
         refresh();
-    // Stat tiles: four in a row when there's room for the amounts, else two by two.
-    const bool twoByTwo = width < 1100;
-    if (m_tilesMode != int(twoByTwo)) {
-        m_tilesMode = int(twoByTwo);
+    // Stat tiles: four in a row when there's room for the amounts, else two by two, or one
+    // under the other on a small phone.
+    const int perRow = width >= 1100 ? 4 : width >= 26 * fontMetrics().height() ? 2 : 1;
+    if (m_tilesMode != perRow) {
+        m_tilesMode = perRow;
         QLabel *tiles[] = {ui->incomeTile, ui->spendingTile, ui->netTile, ui->rateTile};
         for (int i = 0; i < 4; ++i) {
             ui->tilesGrid->removeWidget(tiles[i]);
-            ui->tilesGrid->addWidget(tiles[i], twoByTwo ? i / 2 : 0, twoByTwo ? i % 2 : i);
+            ui->tilesGrid->addWidget(tiles[i], i / perRow, i % perRow);
         }
+        for (int c = 0; c < 4; ++c)
+            ui->tilesGrid->setColumnStretch(c, c < perRow ? 1 : 0);
     }
 }
 
@@ -242,38 +262,14 @@ void MainWindow::applyLayout(bool narrow)
         return;
     m_layoutMode = int(narrow);
 
-    // Navigation: a sidebar, or a strip of tabs across the top.
+    // Navigation: a sidebar, or (narrow) the NavBar along the bottom.
     ui->rootLayout->setDirection(narrow ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
-    ui->nav->setFlow(narrow ? QListView::LeftToRight : QListView::TopToBottom);
-    ui->nav->setWrapping(false);
-    ui->nav->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    ui->nav->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    static const char *const wideNames[] = {"Dashboard", "Transactions", "Recurring", "Reports", "Settings"};
-    static const char *const narrowNames[] = {"Home", "Activity", "Repeats", "Reports", "Settings"};
-    for (int i = 0; i < ui->nav->count(); ++i)
-        ui->nav->item(i)->setText(tr(narrow ? narrowNames[i] : wideNames[i]));
+    ui->nav->setVisible(!narrow);
+    m_navBar->setVisible(narrow);
     ui->dashboardLayout->setContentsMargins(narrow ? QMargins(8, 8, 8, 8) : QMargins(11, 11, 11, 11));
     ui->tilesGrid->setSpacing(narrow ? 8 : 14);
     ui->chartsRow->setSpacing(narrow ? 8 : 14);
     ui->listsRow->setSpacing(narrow ? 8 : 14);
-    if (narrow) {
-        const int h = ui->nav->sizeHintForRow(0) + 8;
-        ui->nav->setMinimumSize(0, h);
-        ui->nav->setMaximumSize(QWIDGETSIZE_MAX, h);
-        // Five tabs sharing the width.
-        ui->nav->setStyleSheet(QStringLiteral("QListWidget#nav { padding: 0; }"
-                                              "QListWidget#nav::item { padding: 8px 0; margin: 2px; }"));
-        for (int i = 0; i < ui->nav->count(); ++i)
-            ui->nav->item(i)->setTextAlignment(Qt::AlignCenter);
-        ui->nav->setUniformItemSizes(true);
-    } else {
-        ui->nav->setMinimumSize(200, 0);
-        ui->nav->setMaximumSize(200, QWIDGETSIZE_MAX);
-        ui->nav->setStyleSheet({});
-        ui->nav->setGridSize({});
-        for (int i = 0; i < ui->nav->count(); ++i)
-            ui->nav->item(i)->setTextAlignment(Qt::AlignLeft | Qt::AlignVCenter);
-    }
 
     // Charts and lists: side by side, or one under the other.
     const auto dir = narrow ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight;
@@ -281,6 +277,8 @@ void MainWindow::applyLayout(bool narrow)
     ui->listsRow->setDirection(dir);
     ui->monthRow->setSpacing(narrow ? 4 : 6);
     ui->quickAddButton->setText(narrow ? tr("Add") : tr("Add transaction"));
+    // The month's name smaller on a phone, so the arrows and Add fit beside it.
+    ui->monthLabel->setStyleSheet(narrow ? QStringLiteral("QLabel { font-size: 14pt; font-weight: 600; }") : QString());
 
     // Transactions: the search box gets its own row; tags and notes columns hide.
     QWidget *filters[] = {ui->typeCombo, ui->categoryCombo, ui->addButton, ui->editButton,

@@ -12,7 +12,7 @@ qt_add_qml_module(appNutrition
     URI Nutrition
     VERSION 1.0
     SOURCES nutrition.h nutrition.cpp
-    QML_FILES Main.qml Card.qml Ring.qml TodayPage.qml HistoryPage.qml PlanPage.qml FoodsPage.qml GoalsPage.qml
+    QML_FILES Main.qml Card.qml Ring.qml TodayPage.qml HistoryPage.qml PlanPage.qml FoodsPage.qml GoalsPage.qml NavBar.qml
     RESOURCES data/foods.txt data/recipes.txt
 )
 target_link_libraries(appNutrition PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::Network)

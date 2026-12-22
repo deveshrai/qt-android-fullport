@@ -66,9 +66,6 @@ int main(int argc, char *argv[])
         QPushButton#primary[running="true"] { background: #dc2626; }
         QPushButton#danger { color: #dc2626; }
         QPushButton#flat { border: none; background: transparent; color: #4f46e5; font-weight: 600; padding: 2px 0; }
-        QTabBar#bottomTabs { background: white; border-top: 1px solid #e5e7eb; }
-        QTabBar#bottomTabs::tab { padding: 10px 2px; border: none; color: #6b7280; background: white; }
-        QTabBar#bottomTabs::tab:selected { color: #4f46e5; font-weight: 700; border-top: 3px solid #4f46e5; }
         QTreeWidget, QTableWidget { border: 1px solid #e5e7eb; border-radius: 8px; }
         QFrame#card QTreeWidget { border: none; }
         QTreeWidget::item { padding: 3px 0; }

@@ -9,6 +9,7 @@ ColumnLayout {
     required property real em
     spacing: 0.2 * em
     RowLayout {
+        Layout.fillWidth: true
         Text { text: gauge.label; color: "#cbbfb3"; font.pixelSize: gauge.em * 0.65; Layout.fillWidth: true }
         Text { text: Math.round(gauge.value * 100) + "%"; color: gauge.value < 0.2 ? "#f87171" : "#cbbfb3"; font.pixelSize: gauge.em * 0.65 }
     }

@@ -114,12 +114,20 @@ Rectangle {
             }
         }
 
-        RowLayout {
+        // The gauges and Refill in a row, or Refill under them in a narrow machine.
+        GridLayout {
+            id: levels
             Layout.fillWidth: true
-            spacing: machine.em
-            Gauge { em: machine.em; label: qsTr("Water"); value: machine.water; Layout.fillWidth: true }
-            Gauge { em: machine.em; label: qsTr("Beans"); value: machine.beans; Layout.fillWidth: true }
-            Button { text: qsTr("Refill"); enabled: !machine.busy; onClicked: machine.refill() }
+            columns: machine.width >= 19 * machine.em ? 3 : 2 // the machine's width: the grid's own follows its columns
+            columnSpacing: machine.em
+            rowSpacing: 0.5 * machine.em
+            Gauge { em: machine.em; label: qsTr("Water"); value: machine.water; Layout.fillWidth: true; Layout.minimumWidth: 4 * machine.em }
+            Gauge { em: machine.em; label: qsTr("Beans"); value: machine.beans; Layout.fillWidth: true; Layout.minimumWidth: 4 * machine.em }
+            Button {
+                text: qsTr("Refill"); enabled: !machine.busy; onClicked: machine.refill()
+                Layout.columnSpan: levels.columns === 2 ? 2 : 1
+                Layout.fillWidth: levels.columns === 2
+            }
         }
     }
 }

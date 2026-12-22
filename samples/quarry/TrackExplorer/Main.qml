@@ -37,7 +37,7 @@ ApplicationWindow {
     property real startCursor: -1
     FontMetrics { id: fm }
     readonly property real em: fm.height
-    readonly property bool wide: width >= 56 * em
+    readonly property bool wide: width >= 44 * em // an unfolded Fold or a tablet: ~49 em on Android
     // Pages: 0 activities, 1 map (the activity), 2 3D, 3 settings.
     property int page: Math.max(0, ["activities", "map", "3d", "settings"].indexOf(startPage.toLowerCase()))
     property int cursor: -1
@@ -57,7 +57,7 @@ ApplicationWindow {
         ActivityList {
             visible: window.wide
             em: window.em
-            Layout.preferredWidth: 20 * window.em
+            Layout.preferredWidth: Math.min(20 * window.em, 0.34 * window.width)
             Layout.fillHeight: true
             onOpened: if (window.page === 0 || window.page === 3) window.page = 1
             onShowSettings: window.page = 3
@@ -68,14 +68,14 @@ ApplicationWindow {
             Layout.fillHeight: true
             spacing: 0
             // Wide: map or 3D, as tabs above the activity.
-            TabBar {
+            SectionTabs {
                 visible: window.wide && window.page !== 3
-                palette.dark: "#e2e8f0"  // Basic draws unchecked tabs in dark, with brightText
-                palette.brightText: "#475569"
                 Layout.fillWidth: true
-                currentIndex: window.page === 2 ? 1 : 0
-                TabButton { text: qsTr("Map"); onClicked: window.page = 1 }
-                TabButton { text: qsTr("3D"); onClicked: window.page = 2 }
+                em: window.em
+                accent: "#ea580c"
+                labels: [qsTr("Map"), qsTr("3D")]
+                current: window.page === 2 ? 1 : 0
+                onPicked: index => window.page = index + 1
             }
             StackLayout {
                 Layout.fillWidth: true
@@ -86,17 +86,15 @@ ApplicationWindow {
                 TerrainPage { em: window.em; cursor: window.cursor; active: window.page === 2 }
                 SettingsPage { em: window.em }
             }
-            TabBar {
+            NavBar {
                 visible: !window.wide
                 Layout.fillWidth: true
-                position: TabBar.Footer
-                palette.dark: "#e2e8f0"
-                palette.brightText: "#475569"
-                currentIndex: window.page
-                TabButton { text: qsTr("Activities"); onClicked: window.page = 0 }
-                TabButton { text: qsTr("Map"); onClicked: window.page = 1 }
-                TabButton { text: qsTr("3D"); onClicked: window.page = 2 }
-                TabButton { text: qsTr("Settings"); onClicked: window.page = 3 }
+                em: window.em
+                accent: "#ea580c"
+                icons: ["📋", "🗺️", "⛰️", "⚙️"]
+                labels: [qsTr("Activities"), qsTr("Map"), qsTr("3D"), qsTr("Settings")]
+                current: window.page
+                onPicked: index => window.page = index
             }
         }
     }

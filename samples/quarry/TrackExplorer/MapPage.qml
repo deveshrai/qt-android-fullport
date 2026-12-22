@@ -13,7 +13,7 @@ Item {
     signal cursorMoved(int index)
     property string colourBy: "speed"
     readonly property var s: Library.summary
-    readonly property bool side: width >= 62 * em
+    readonly property bool side: width >= 46 * em
     property int deletePresses: 0
 
     Text { anchors.centerIn: parent; visible: !page.s.name; text: qsTr("Pick an activity, or import one."); color: "#64748b" }

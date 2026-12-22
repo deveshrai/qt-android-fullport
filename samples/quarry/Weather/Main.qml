@@ -227,7 +227,7 @@ ApplicationWindow {
                 implicitHeight: errText.implicitHeight + 0.6 * window.em
                 color: "#7f1d1d"
                 Text { id: errText; anchors.centerIn: parent; width: parent.width - window.em; wrapMode: Text.Wrap; color: "white"
-                       text: window.error + (window.entry ? " · " + qsTr("showing the forecast from %1").arg(window.age(window.entry.fetched)) : "") }
+                       text: window.error + (window.entry && window.entry.fetched ? " · " + qsTr("showing the forecast from %1").arg(window.age(window.entry.fetched)) : "") }
             }
 
             StackLayout {

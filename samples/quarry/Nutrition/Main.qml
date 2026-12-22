@@ -34,24 +34,35 @@ ApplicationWindow {
     property string startPage: ""
     FontMetrics { id: fm }
     readonly property real em: fm.height
-    readonly property bool wide: width >= 48 * em
+    readonly property bool wide: width >= 40 * em // an unfolded Fold or a tablet: ~49 em on Android
     readonly property var pages: [qsTr("Today"), qsTr("History"), qsTr("Plan"), qsTr("Foods"), qsTr("Goals")]
     readonly property var icons: ["🍽️", "📈", "📅", "🍎", "🎯"]
     property int page: Math.max(0, ["today", "history", "plan", "foods", "goals"].indexOf(startPage.toLowerCase()))
 
-    component NavButton: Rectangle {
+    // A destination on the rail (wide): its icon in a pill when current, its name below.
+    component NavButton: Item {
         id: nav
         required property int index
-        property bool vertical: true
         readonly property bool current: window.page === index
-        implicitWidth: vertical ? 4.6 * window.em : 0
-        implicitHeight: vertical ? 3.6 * window.em : 3.2 * window.em
-        radius: 0.7 * window.em
-        color: current ? "#dcfce7" : "transparent"
-        Column {
-            anchors.centerIn: parent
-            Text { anchors.horizontalCenter: parent.horizontalCenter; text: window.icons[nav.index]; color: nav.current ? "#15803d" : "#6b7c73"; font.pixelSize: window.em * 1.1 }
-            Text { anchors.horizontalCenter: parent.horizontalCenter; text: window.pages[nav.index]; color: nav.current ? "#15803d" : "#6b7c73"; font.pixelSize: window.em * 0.7; font.bold: nav.current }
+        implicitWidth: 4.6 * window.em
+        implicitHeight: 3.3 * window.em
+        Rectangle {
+            id: pill
+            anchors.horizontalCenter: parent.horizontalCenter
+            width: 3.4 * window.em
+            height: 1.75 * window.em
+            radius: height / 2
+            color: nav.current ? "#dcfce7" : "transparent"
+            Text { anchors.centerIn: parent; text: window.icons[nav.index]; font.pixelSize: window.em * 1.05; opacity: nav.current ? 1 : 0.7 }
+        }
+        Text {
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.top: pill.bottom
+            anchors.topMargin: 0.2 * window.em
+            text: window.pages[nav.index]
+            color: nav.current ? "#15803d" : "#6b7c73"
+            font.pixelSize: window.em * 0.66
+            font.weight: nav.current ? Font.DemiBold : Font.Normal
         }
         TapHandler { onTapped: window.page = nav.index }
     }
@@ -88,17 +99,17 @@ ApplicationWindow {
                 FoodsPage { em: window.em }
                 GoalsPage { em: window.em }
             }
-            Rectangle {
+            NavBar {
                 visible: !window.wide
                 Layout.fillWidth: true
-                Layout.preferredHeight: 3.6 * window.em
-                color: "white"
-                Rectangle { width: parent.width; height: 1; color: "#e3ebe6" }
-                RowLayout {
-                    anchors.fill: parent
-                    anchors.margins: 0.2 * window.em
-                    Repeater { model: 5; NavButton { vertical: false; Layout.fillWidth: true } }
-                }
+                em: window.em
+                accent: "#15803d"
+                ink: "#6b7c73"
+                divider: "#e3ebe6"
+                icons: window.icons
+                labels: window.pages
+                current: window.page
+                onPicked: index => window.page = index
             }
         }
     }

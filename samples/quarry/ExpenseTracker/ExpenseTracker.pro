@@ -9,6 +9,7 @@ SOURCES += \
     main.cpp \
     mainwindow.cpp \
     money.cpp \
+    navbar.cpp \
     store.cpp \
     transactiondialog.cpp
 
@@ -16,6 +17,7 @@ HEADERS += \
     charts.h \
     mainwindow.h \
     money.h \
+    navbar.h \
     store.h \
     transactiondialog.h
 

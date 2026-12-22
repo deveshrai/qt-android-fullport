@@ -5,7 +5,7 @@
 
 class QListWidget;
 class QStackedWidget;
-class QTabBar;
+class NavBar;
 class DashboardPage;
 class TimePage;
 class InvoicesPage;
@@ -26,7 +26,7 @@ protected:
 private:
     void refreshAll();
     QListWidget *m_sidebar;
-    QTabBar *m_tabs;
+    NavBar *m_tabs; // on a phone
     QStackedWidget *m_stack;
     DashboardPage *m_dashboard;
     TimePage *m_time;

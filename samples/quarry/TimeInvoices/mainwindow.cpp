@@ -7,7 +7,7 @@
 #include <QLabel>
 #include <QListWidget>
 #include <QStackedWidget>
-#include <QTabBar>
+#include "navbar.h"
 #include <QVBoxLayout>
 
 MainWindow::MainWindow(QWidget *parent)
@@ -24,7 +24,12 @@ MainWindow::MainWindow(QWidget *parent)
     m_settings = new SettingsPage;
     m_stack = new QStackedWidget;
     for (QWidget *page : std::initializer_list<QWidget *>{m_dashboard, m_time, m_invoices, m_clients, m_settings})
+    {
+        // A stack is as wide as its widest page's minimum: let each page fit the window on
+        // its own (each lays itself out for a phone), so one page can't widen the others.
+        page->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
         m_stack->addWidget(page);
+    }
 
     const QStringList names{tr("Dashboard"), tr("Time"), tr("Invoices"), tr("Clients"), tr("Settings")};
     m_sidebar = new QListWidget;
@@ -43,12 +48,13 @@ MainWindow::MainWindow(QWidget *parent)
     sideCol->addWidget(brand);
     sideCol->addWidget(m_sidebar, 1);
 
-    m_tabs = new QTabBar;
-    m_tabs->setObjectName(QStringLiteral("bottomTabs"));
-    for (const QString &n : {tr("Home"), tr("Time"), tr("Invoices"), tr("Clients"), tr("Settings")})
-        m_tabs->addTab(n);
-    m_tabs->setExpanding(true);
-    m_tabs->setDrawBase(false);
+    m_tabs = new NavBar;
+    m_tabs->setAccent(QColor(0x4f, 0x46, 0xe5));
+    m_tabs->addPage(QStringLiteral("🏠"), tr("Home"));
+    m_tabs->addPage(QStringLiteral("⏱️"), tr("Time"));
+    m_tabs->addPage(QStringLiteral("🧾"), tr("Invoices"));
+    m_tabs->addPage(QStringLiteral("👥"), tr("Clients"));
+    m_tabs->addPage(QStringLiteral("⚙️"), tr("Settings"));
 
     auto central = new QWidget;
     auto row = new QHBoxLayout;
@@ -64,7 +70,7 @@ MainWindow::MainWindow(QWidget *parent)
     setCentralWidget(central);
 
     connect(m_sidebar, &QListWidget::currentRowChanged, this, &MainWindow::showPage);
-    connect(m_tabs, &QTabBar::currentChanged, this, &MainWindow::showPage);
+    connect(m_tabs, &NavBar::picked, this, &MainWindow::showPage);
     connect(m_time, &TimePage::changed, this, &MainWindow::refreshAll);
     connect(m_invoices, &InvoicesPage::changed, this, &MainWindow::refreshAll);
     connect(m_clients, &ClientsPage::changed, this, &MainWindow::refreshAll);
@@ -80,7 +86,7 @@ void MainWindow::showPage(int index)
     m_stack->setCurrentIndex(index);
     const QSignalBlocker a(m_sidebar), b(m_tabs);
     m_sidebar->setCurrentRow(index);
-    m_tabs->setCurrentIndex(index);
+    m_tabs->setCurrent(index);
 }
 
 void MainWindow::openInvoice(qint64 id)
@@ -101,7 +107,7 @@ void MainWindow::refreshAll()
 void MainWindow::resizeEvent(QResizeEvent *event)
 {
     QMainWindow::resizeEvent(event);
-    const bool wide = width() >= 46 * em(this);
+    const bool wide = width() >= 42 * em(this); // an unfolded Fold or a tablet: ~49 em on Android
     m_sidebar->parentWidget()->setVisible(wide);
     m_tabs->setVisible(!wide);
 }

@@ -36,7 +36,7 @@ ApplicationWindow {
     property string startBoard: ""
     // Sizes follow the font, not pixels: Android's text is larger per window than a desktop's.
     readonly property real em: fm.height
-    readonly property bool wide: width >= 46 * em
+    readonly property bool wide: width >= 40 * em // an unfolded Fold or a tablet: ~49 em on Android
     property int page: 0          // 0 boards, 1 board, 2 my work, 3 settings
     property string boardId: ""
 
@@ -59,8 +59,9 @@ ApplicationWindow {
         rowSpacing: 0
         columnSpacing: 0
 
-        // Navigation: a rail, or (narrow) a tab bar under the pages.
+        // Navigation: a rail on a wide screen (a NavBar under the pages on a phone, below).
         Rectangle {
+            visible: window.wide
             Layout.preferredWidth: window.wide ? 9 * window.em : -1
             Layout.fillWidth: !window.wide
             Layout.fillHeight: window.wide
@@ -111,6 +112,19 @@ ApplicationWindow {
             }
         }
 
+        NavBar {
+            visible: !window.wide
+            Layout.fillWidth: true
+            Layout.row: 1
+            Layout.column: 0
+            em: window.em
+            accent: Theme.accent
+            icons: ["📋", "✅", "⚙️"]
+            labels: [qsTr("Boards"), qsTr("My work"), qsTr("Settings")]
+            current: window.page <= 1 ? 0 : window.page - 1
+            onPicked: index => window.page = index === 0 ? 0 : index + 1
+        }
+
         StackLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
@@ -143,7 +157,7 @@ ApplicationWindow {
         id: toastBox
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
-        anchors.bottomMargin: window.wide ? window.em : 3.5 * window.em
+        anchors.bottomMargin: window.wide ? window.em : 4.6 * window.em
         width: Math.min(toastText.implicitWidth + 2 * window.em, window.width - 2 * window.em)
         height: toastText.implicitHeight + window.em
         radius: 0.5 * window.em

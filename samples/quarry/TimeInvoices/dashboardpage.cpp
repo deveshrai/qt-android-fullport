@@ -121,7 +121,7 @@ void DashboardPage::resizeEvent(QResizeEvent *)
 
 void DashboardPage::relayout()
 {
-    const int columns = width() >= 50 * em(this) ? 4 : 2;
+    const int columns = width() >= 50 * em(this) ? 4 : width() >= 26 * em(this) ? 2 : 1;
     if (columns == m_columns)
         return;
     m_columns = columns;

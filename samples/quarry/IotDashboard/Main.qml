@@ -35,7 +35,7 @@ ApplicationWindow {
     property string startPage: ""
     FontMetrics { id: fm }
     readonly property real em: fm.height
-    readonly property bool wide: width >= 46 * em
+    readonly property bool wide: width >= 40 * em // an unfolded Fold or a tablet: ~49 em on Android
     readonly property var pages: [qsTr("Dashboard"), qsTr("Explorer"), qsTr("Alerts"), qsTr("Settings")]
     readonly property var icons: ["📊", "🔎", "🔔", "⚙️"]
     property int page: Math.max(0, ["dashboard", "explorer", "alerts", "settings"].indexOf(startPage.toLowerCase()))
@@ -43,24 +43,36 @@ ApplicationWindow {
 
     function editTile(index, tile) { sheet.open(index, tile) }
 
-    component NavButton: Rectangle {
+    // A destination on the rail (wide): its icon in a pill when current, its name below.
+    component NavButton: Item {
         id: nav
         required property int index
         readonly property bool current: window.page === index
         implicitWidth: 4.6 * window.em
-        implicitHeight: 3.4 * window.em
-        radius: 0.7 * window.em
-        color: current ? "#1e2a3a" : "transparent"
-        Column {
-            anchors.centerIn: parent
-            Text { anchors.horizontalCenter: parent.horizontalCenter; text: window.icons[nav.index]; font.pixelSize: window.em * 1.1 }
-            Text { anchors.horizontalCenter: parent.horizontalCenter; text: window.pages[nav.index]; color: nav.current ? "#38bdf8" : "#94a3b8"; font.pixelSize: window.em * 0.7 }
+        implicitHeight: 3.3 * window.em
+        Rectangle {
+            id: pill
+            anchors.horizontalCenter: parent.horizontalCenter
+            width: 3.4 * window.em
+            height: 1.75 * window.em
+            radius: height / 2
+            color: nav.current ? "#1e3a52" : "transparent"
+            Text { anchors.centerIn: parent; text: window.icons[nav.index]; font.pixelSize: window.em * 1.05; opacity: nav.current ? 1 : 0.7 }
+            Rectangle { // active alerts
+                visible: nav.index === 2 && window.activeAlerts > 0
+                x: parent.width / 2 + 0.35 * window.em; y: -0.15 * window.em
+                width: 0.95 * window.em; height: width; radius: width / 2; color: "#ef4444"
+                Text { anchors.centerIn: parent; text: window.activeAlerts; color: "white"; font.pixelSize: window.em * 0.6; font.bold: true }
+            }
         }
-        Rectangle { // active alerts
-            visible: nav.index === 2 && window.activeAlerts > 0
-            anchors.right: parent.right; anchors.top: parent.top; anchors.margins: 0.3 * window.em
-            width: 1.1 * window.em; height: width; radius: width / 2; color: "#ef4444"
-            Text { anchors.centerIn: parent; text: window.activeAlerts; color: "white"; font.pixelSize: window.em * 0.65; font.bold: true }
+        Text {
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.top: pill.bottom
+            anchors.topMargin: 0.2 * window.em
+            text: window.pages[nav.index]
+            color: nav.current ? "#38bdf8" : "#94a3b8"
+            font.pixelSize: window.em * 0.66
+            font.weight: nav.current ? Font.DemiBold : Font.Normal
         }
         TapHandler { onTapped: window.page = nav.index }
     }
@@ -106,16 +118,19 @@ ApplicationWindow {
                 AlertsPage { em: window.em }
                 SettingsPage { em: window.em }
             }
-            Rectangle {
+            NavBar {
                 visible: !window.wide
                 Layout.fillWidth: true
-                Layout.preferredHeight: 3.6 * window.em
-                color: "#131a24"
-                RowLayout {
-                    anchors.fill: parent
-                    anchors.margins: 0.1 * window.em
-                    Repeater { model: 4; NavButton { Layout.fillWidth: true } }
-                }
+                em: window.em
+                accent: "#38bdf8"
+                ink: "#94a3b8"
+                surface: "#131a24"
+                divider: "#1f2937"
+                icons: window.icons
+                labels: window.pages
+                badges: [0, 0, window.activeAlerts, 0]
+                current: window.page
+                onPicked: index => window.page = index
             }
         }
     }

@@ -35,5 +35,6 @@ private:
     QSqlQueryModel *m_txModel = nullptr;
     QTimer m_deleteArm;
     int m_layoutMode = -1; // 0 wide, 1 narrow
+    class NavBar *m_navBar = nullptr; // the narrow layout's navigation, along the bottom
     int m_tilesMode = -1;  // 0 one row, 1 two by two
 };

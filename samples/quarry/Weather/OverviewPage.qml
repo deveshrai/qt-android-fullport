@@ -40,6 +40,7 @@ Rectangle {
 
             // Now.
             RowLayout {
+                Layout.fillWidth: true
                 spacing: page.em
                 Text { text: Wx.icon(page.kind[0]); font.pixelSize: page.em * 3.5 }
                 ColumnLayout {
@@ -51,14 +52,16 @@ Rectangle {
                 ColumnLayout {
                     spacing: 0.2 * page.em
                     Layout.alignment: Qt.AlignBottom
-                    Text { text: page.kind[1]; color: "white"; font.pixelSize: page.em * 1.1 }
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 4 * page.em
+                    Text { text: page.kind[1]; color: "white"; font.pixelSize: page.em * 1.1; elide: Text.ElideRight; Layout.fillWidth: true }
                     Text { text: page.fc ? qsTr("Feels like %1").arg(Wx.t(page.fc.current.apparent_temperature)) : ""; color: "#cbd5e1" }
                     Text { text: page.fc ? qsTr("H %1 · L %2").arg(Wx.t(page.fc.daily.temperature_2m_max[0])).arg(Wx.t(page.fc.daily.temperature_2m_min[0])) : ""; color: "#cbd5e1" }
                 }
-                Item { Layout.fillWidth: true }
-                Text { text: page.ageText ? qsTr("Updated %1").arg(page.ageText) : ""; color: "#94a3b8"; font.pixelSize: page.em * 0.7; Layout.alignment: Qt.AlignTop }
             }
+            // The summary, and how old the forecast is (under it: a phone has no room beside).
             Text { text: page.fc ? Wx.summary(page.fc) : ""; color: "#e2e8f0"; wrapMode: Text.Wrap; Layout.fillWidth: true; font.pixelSize: page.em * 0.95 }
+            Text { visible: !!page.ageText; text: qsTr("Updated %1").arg(page.ageText); color: "#94a3b8"; font.pixelSize: page.em * 0.7; Layout.topMargin: -0.6 * page.em }
 
             // The next 24 hours.
             Panel {
@@ -111,7 +114,7 @@ Rectangle {
                             readonly property var week: weekPanel
                             Layout.fillWidth: true
                             spacing: 0.5 * page.em
-                            Text { text: Wx.dayName(week.d.time[index], page.fc.current.time.slice(0, 10)); color: "white"; Layout.preferredWidth: 5.5 * page.em; elide: Text.ElideRight }
+                            Text { text: Wx.dayName(week.d.time[index], page.fc.current.time.slice(0, 10)); color: "white"; Layout.preferredWidth: 4.6 * page.em; elide: Text.ElideRight }
                             Text { text: Wx.icon(Wx.describe(week.d.weather_code[index], true)[0]) }
                             Text { text: week.d.precipitation_probability_max[index] >= 30 ? week.d.precipitation_probability_max[index] + "%" : ""; color: "#7dd3fc"; font.pixelSize: page.em * 0.7; Layout.preferredWidth: 2.2 * page.em }
                             Text { text: Wx.t(week.d.temperature_2m_min[index]); color: "#94a3b8"; Layout.preferredWidth: 2.4 * page.em; horizontalAlignment: Text.AlignRight }

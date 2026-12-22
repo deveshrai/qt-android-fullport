@@ -19,6 +19,7 @@ qt_add_executable(TimeInvoices
     dialogs.h dialogs.cpp
     pages.h dashboardpage.cpp timepage.cpp invoicespage.cpp clientspage.cpp settingspage.cpp
     mainwindow.h mainwindow.cpp
+    navbar.h navbar.cpp
 )
 target_link_libraries(TimeInvoices PRIVATE Qt6::Widgets Qt6::Sql Qt6::PrintSupport)
 set_target_properties(TimeInvoices PROPERTIES MACOSX_BUNDLE ON WIN32_EXECUTABLE ON)

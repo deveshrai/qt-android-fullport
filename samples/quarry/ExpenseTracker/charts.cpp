@@ -66,7 +66,7 @@ void DonutChart::paintEvent(QPaintEvent *)
 FlowChart::FlowChart(QWidget *parent)
     : QWidget(parent)
 {
-    setMinimumSize(260, 180);
+    setMinimumSize(200, 180); // narrow enough for a small phone
 }
 
 void FlowChart::setMonths(const QList<Month> &months)

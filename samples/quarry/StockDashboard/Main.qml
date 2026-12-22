@@ -35,7 +35,7 @@ ApplicationWindow {
     property string startTicker: "AAPL"
     FontMetrics { id: fm }
     readonly property real em: fm.height
-    readonly property bool wide: width >= 50 * em
+    readonly property bool wide: width >= 42 * em // an unfolded Fold or a tablet: ~49 em on Android
 
     readonly property var watchlist: [
         { symbol: "AAPL", name: "Apple" }, { symbol: "MSFT", name: "Microsoft" }, { symbol: "NVDA", name: "NVIDIA" },

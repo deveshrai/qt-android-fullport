@@ -12,7 +12,7 @@ qt_add_qml_module(appIotDashboard
     URI IotDashboard
     VERSION 1.0
     SOURCES mqttclient.h mqttclient.cpp demohome.h demohome.cpp hub.h hub.cpp
-    QML_FILES Main.qml TileView.qml TileSheet.qml DashboardPage.qml ExplorerPage.qml AlertsPage.qml SettingsPage.qml
+    QML_FILES Main.qml TileView.qml TileSheet.qml DashboardPage.qml ExplorerPage.qml AlertsPage.qml SettingsPage.qml NavBar.qml
 )
 target_link_libraries(appIotDashboard PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::Network)
 set_target_properties(appIotDashboard PROPERTIES MACOSX_BUNDLE ON WIN32_EXECUTABLE ON)

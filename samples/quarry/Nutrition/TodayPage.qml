@@ -192,10 +192,14 @@ Flickable {
                 em: page.em
                 title: qsTr("Today")
                 Layout.fillWidth: true
-                RowLayout {
+                // The ring beside the macros, or above them in a narrow card.
+                GridLayout {
+                    id: dayGrid
                     Layout.fillWidth: true
-                    spacing: page.em
-                    Ring { Layout.preferredWidth: 9 * page.em; Layout.preferredHeight: 9 * page.em; em: page.em; value: page.day_.kcal; goal: page.goals.kcal }
+                    columns: width >= 20 * page.em ? 2 : 1
+                    columnSpacing: page.em
+                    rowSpacing: 0.6 * page.em
+                    Ring { Layout.alignment: Qt.AlignHCenter; Layout.preferredWidth: 9 * page.em; Layout.preferredHeight: 9 * page.em; em: page.em; value: page.day_.kcal; goal: page.goals.kcal }
                     ColumnLayout {
                         Layout.fillWidth: true
                         spacing: 0.4 * page.em

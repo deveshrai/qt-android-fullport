@@ -26,6 +26,7 @@ qt_add_qml_module(appTeamKanban
         SettingsPage.qml
         Chip.qml
         Theme.qml
+        NavBar.qml
     SOURCES
         store.h store.cpp
 )

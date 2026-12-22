@@ -211,3 +211,9 @@ Legend: ✅ verified (emulator; 📱 = also on a Galaxy Tab SM-X840, Android 17)
 - ✅📱 Graphing Calculator's 3D surface is now on the GPU (QQuickRhiItem + qt_add_shaders, no Quick3D),
   as the original's newer 3D View; built with qsb on the Fold and turned by touch. Phone layout
   as the original's: Calculator | Graph switch
+- ✅📱 Resized on the Fold (freeform windows, `am task resize`; scripts/resize-on-device.sh): phones get Android's
+  bottom navigation bar (icon in a tinted pill over the name: NavBar.qml for Qt Quick, navbar.cpp
+  for Widgets) instead of desktop-looking tabs; the unfolded Fold (~49 em on Android) gets the
+  wide layouts (breakpoints 40–44 em, was up to 56). Fixed at phone widths: Weather's overview
+  spilling right, Nutrition's macros, Barista's gauges, Time & Invoices' and Expense Tracker's
+  dashboards (one page's minimum width widened the whole stack: pages now Ignored horizontally)
