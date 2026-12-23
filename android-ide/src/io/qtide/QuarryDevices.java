@@ -298,6 +298,34 @@ public class QuarryDevices
 
     // --- This device's own Settings page ---
 
+    public static boolean developerOptionsOn(Context context)
+    {
+        try {
+            return android.provider.Settings.Global.getInt(
+                context.getContentResolver(),
+                android.provider.Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, 0) != 0;
+        } catch (RuntimeException e) {
+            return true; // can't tell: let Settings say so
+        }
+    }
+
+    // Settings › About, where tapping the build number seven times turns Developer options on.
+    // Until then Android closes the Developer options page as soon as it's opened.
+    public static void openAbout(Context context)
+    {
+        for (String action : new String[] {android.provider.Settings.ACTION_DEVICE_INFO_SETTINGS,
+                                           android.provider.Settings.ACTION_SETTINGS}) {
+            try {
+                context.startActivity(new Intent(action).addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT
+                    | Intent.FLAG_ACTIVITY_MULTIPLE_TASK));
+                return;
+            } catch (RuntimeException e) {
+                // not on this device: the next one
+            }
+        }
+    }
+
     // Whether Wireless debugging is switched on: known also where the network hides it.
     public static boolean wirelessDebuggingOn(Context context)
     {

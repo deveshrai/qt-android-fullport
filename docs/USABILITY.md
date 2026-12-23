@@ -315,8 +315,9 @@ Legend: ✅ verified (emulator; 📱 = also on a Galaxy Tab SM-X840, Android 17)
   Open Wireless Debugging (splits the screen), code typed into Devices, Enter, connected, Run.
   Correction: the emulator can do Wireless debugging. It said "Not allowed" only because it had
   been switched on with a shell command, which skips the "Allow on this network?" prompt.
-- 🔧 Not yet checked: the code typed into the notification; pairing another device by code or
-  QR code; any of it on real hardware.
+- ✅📱 The code typed into Quarry's notification pairs too, also when notifications were first
+  allowed with *Allow Quarry's Notifications*.
+- 🔧 Not yet checked: pairing another device by code or QR code; any of it on real hardware.
 - ℹ️ Android 16+ shows debuggable apps a "not 16 KB compatible … Unknown error" warning
   for Quarry's libraries. They are 16 KB aligned (LOAD p_align 0x4000); the checker probably can't
   read them because they're stored compressed (`extractNativeLibs`, which Quarry needs).
@@ -350,5 +351,10 @@ turned off (`ADB_LOCAL_TRANSPORT_MAX_PORT=5553`), so only Wireless debugging was
   keyboard, and scrolls when it can't fit. Qt patches 0018 and 0019 do their part for built apps.
 - ✅ qmake subprojects whose .pro isn't named like its folder get packaged; apps with a window
   are preferred over command-line tools as the one to run.
-- ⚠️ On an upright phone the right edge is cut off by a few millimetres.
+- ✅📱 An upright phone shows Quarry edge to edge (the status bar's search field was too wide).
+- ✅📱 From a clean Android install: Devices leads through turning on Developer options first
+  (its page closes by itself until then), then Wireless debugging, step by step.
+- ✅📱 Finger drags scroll settings pages and dialogs, wherever they start.
+- ✅📱 Qt's shader cache ignores entries over 4 MB (patch 0020). The emulator's graphics driver
+  returned ones that grew on every start, to 1.8 GB, until Quarry was killed for memory.
 - ⚠️ Not checked: Assistant's folder picker and Ollama (started, set aside for this).

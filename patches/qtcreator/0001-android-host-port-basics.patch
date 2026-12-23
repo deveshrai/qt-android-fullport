@@ -145,10 +145,10 @@ index 8b66cb09..6f640e3e 100644
      // Make sure we honor the system's proxy settings
 diff --git a/src/app/qtide_android.cpp b/src/app/qtide_android.cpp
 new file mode 100644
-index 00000000..b505c370
+index 00000000..0e6ccfb1
 --- /dev/null
 +++ b/src/app/qtide_android.cpp
-@@ -0,0 +1,1357 @@
+@@ -0,0 +1,1449 @@
 +// Copyright (C) 2026 qt-android-fullport contributors
 +// SPDX-License-Identifier: GPL-3.0-only WITH Qt-GPL-exception-1.0
 +
@@ -159,6 +159,7 @@ index 00000000..b505c370
 +
 +#include <QAbstractItemView>
 +#include <QApplication>
++#include <QAbstractSlider>
 +#include <QTabBar>
 +#include <QMenuBar>
 +#include <QComboBox>
@@ -694,8 +695,12 @@ index 00000000..b505c370
 +            });
 +        } else if (e->type() == QEvent::Resize && dlg->isVisible()
 +                   && dlg->property(kWanted).isValid()) {
-+            // By its own code or a person: that's what it wants now.
-+            dlg->setProperty(kWanted, dlg->size());
++            // By its own code or a person: that's what it wants now. Not when it's the size it was
++            // just given (reported a moment later), nor all of the free area: Qt takes a dialog
++            // that filled the old area for a maximized window, and makes it fill the new one.
++            if (dlg->size() != dlg->property(kPlaced).toSize()
++                && dlg->size() != freeArea(nullptr).size())
++                dlg->setProperty(kWanted, dlg->size());
 +            m_later.start();
 +        }
 +        return false;
@@ -716,6 +721,7 @@ index 00000000..b505c370
 +        QIcon icon(const QFileInfo &info) const override { return icon(info.isDir() ? Folder : File); }
 +    };
 +
++    static constexpr char kPlaced[] = "_q_quarryPlacedSize";
 +    static constexpr char kWanted[] = "_q_quarryWantedSize";
 +
 +    DialogKeeper()
@@ -785,6 +791,7 @@ index 00000000..b505c370
 +                y = qMax(y, room.top() + 8 - fw->mapTo(dlg, QPoint(0, 0)).y());
 +            r.moveTop(qMin(area.top(), y));
 +        }
++        dlg->setProperty(kPlaced, r.size());
 +        if (dlg->geometry() != r)
 +            dlg->setGeometry(r);
 +    }
@@ -906,7 +913,7 @@ index 00000000..b505c370
 +            }
 +        }
 +        if (!o->property("_q_quarryTouchScrollViewport").toBool())
-+            return false;
++            return scrollPage(static_cast<QWidget *>(o), static_cast<QMouseEvent *>(e));
 +        auto viewport = static_cast<QWidget *>(o);
 +        auto area = qobject_cast<QAbstractScrollArea *>(viewport->parentWidget());
 +        auto me = static_cast<QMouseEvent *>(e);
@@ -985,6 +992,88 @@ index 00000000..b505c370
 +    }
 +
 +private:
++    // Pages of settings and the like (QScrollArea): a finger drag that starts on their text,
++    // buttons or fields scrolls them. What it started on isn't clicked.
++    bool scrollPage(QWidget *w, QMouseEvent *me)
++    {
++        if (me->source() == Qt::MouseEventNotSynthesized
++            || me->pointingDevice()->type() != QInputDevice::DeviceType::TouchScreen)
++            return false;
++        const QPointF pos = me->globalPosition();
++        switch (me->type()) {
++        case QEvent::MouseButtonPress: {
++            if (m_page && m_pagePress == me->timestamp())
++                return false; // the same press, passed on to the parent
++            m_page = nullptr;
++            m_pageScrolling = false;
++            for (QWidget *p = w; p; p = p->parentWidget()) {
++                if (qobject_cast<QAbstractSlider *>(p) || p->inherits("QSplitterHandle"))
++                    return false; // drags of its own
++                if (auto area = qobject_cast<QAbstractScrollArea *>(p)) {
++                    const bool scrolls = area->verticalScrollBar()->maximum() > 0;
++                    if (qobject_cast<QScrollArea *>(area) && scrolls) {
++                        m_page = area;
++                        break;
++                    }
++                    if (scrolls)
++                        return false; // a list or an editor on the page
++                }
++                if (p->isWindow())
++                    break;
++            }
++            if (m_page) {
++                m_fling.stop();
++                m_pagePress = me->timestamp();
++                m_start = m_last = pos;
++                m_velocity = {};
++                m_clock.start();
++            }
++            return false;
++        }
++        case QEvent::MouseMove: {
++            if (!m_page || !(me->buttons() & Qt::LeftButton))
++                return false;
++            if (!m_pageScrolling) {
++                const QPointF d = pos - m_start;
++                if (d.manhattanLength() < 12)
++                    return false;
++                if (qAbs(d.x()) > qAbs(d.y()) && m_page->horizontalScrollBar()->maximum() == 0) {
++                    m_page = nullptr; // sideways: selecting text in a field
++                    return false;
++                }
++                m_pageScrolling = true;
++                m_area = m_page;
++                // Let go of what was pressed, away from it, so that it isn't clicked.
++                const QPointF away(-10000, -10000);
++                QMouseEvent release(QEvent::MouseButtonRelease, away, away, Qt::LeftButton,
++                                    Qt::NoButton, me->modifiers(), me->pointingDevice());
++                m_sending = true;
++                QCoreApplication::sendEvent(w, &release);
++                m_sending = false;
++                m_last = pos;
++                m_clock.restart();
++                return true;
++            }
++            const QPointF d = pos - m_last;
++            const qint64 ms = std::max<qint64>(1, m_clock.restart());
++            m_velocity = 0.6 * m_velocity + 0.4 * (d / ms);
++            m_last = pos;
++            scrollBy(m_page, -d);
++            return true;
++        }
++        case QEvent::MouseButtonRelease: {
++            const bool scrolled = m_page && m_pageScrolling;
++            m_page = nullptr;
++            m_pageScrolling = false;
++            if (scrolled && m_clock.elapsed() < 80 && m_velocity.manhattanLength() > 0.3)
++                m_fling.start();
++            return scrolled;
++        }
++        default:
++            return false;
++        }
++    }
++
 +    // Qt's QPlainTextEdit scrolls vertically by lines; Qt Creator's own copy of it (the code
 +    // editor, Utils::PlainTextEdit) by pixels.
 +    static bool isLineScrolled(const QAbstractScrollArea *area)
@@ -1045,6 +1134,9 @@ index 00000000..b505c370
 +        }
 +    }
 +
++    QPointer<QAbstractScrollArea> m_page;
++    quint64 m_pagePress = 0;
++    bool m_pageScrolling = false;
 +    std::unique_ptr<QMouseEvent> m_pending;
 +    QPointer<QWidget> m_pendingViewport;
 +    QTimer m_pressDelay;
@@ -4945,10 +5037,10 @@ index 00000000..91354bbb
 +}
 diff --git a/src/plugins/android/quarryprojects.cpp b/src/plugins/android/quarryprojects.cpp
 new file mode 100644
-index 00000000..144981ea
+index 00000000..7e54715c
 --- /dev/null
 +++ b/src/plugins/android/quarryprojects.cpp
-@@ -0,0 +1,789 @@
+@@ -0,0 +1,819 @@
 +// Copyright (C) 2026 qt-android-fullport
 +// SPDX-License-Identifier: LicenseRef-Qt-Commercial OR GPL-3.0-only WITH Qt-GPL-exception-1.0
 +#include "quarryprojects.h"
@@ -5112,7 +5204,10 @@ index 00000000..144981ea
 +#include <QProcess>
 +#include <QProgressBar>
 +#include <QPushButton>
++#include <QScreen>
++#include <QSplitter>
 +#include <QStandardPaths>
++#include <QStatusBar>
 +#include <QTimer>
 +#include <QVBoxLayout>
 +
@@ -5653,11 +5748,35 @@ index 00000000..144981ea
 +    }
 +
 +private:
++    // For the log: which widgets ask for more width than there is.
++    static void logWide(const QWidget *w, int avail, int depth)
++    {
++        for (QObject *o : w->children()) {
++            auto c = qobject_cast<QWidget *>(o);
++            if (!c || c->isWindow() || !c->isVisible())
++                continue;
++            const int least = qMax(c->minimumSizeHint().width(), c->minimumWidth());
++            if (least > avail * (depth < 4 ? 8 : 4) / 10)
++                qInfo("Quarry: %*s%s %s needs %d of %d", depth * 2, "", c->metaObject()->className(),
++                      qPrintable(c->objectName()), least, avail);
++            logWide(c, avail, depth + 1);
++        }
++    }
++
 +    void update()
 +    {
++        const int avail = m_window->screen()->availableGeometry().width();
++        const int character = m_window->fontMetrics().averageCharWidth();
++        // The status bar's search field alone made the window wider than an upright phone.
++        for (QSplitter *split : m_window->findChildren<QSplitter *>()) {
++            if (qobject_cast<QStatusBar *>(split->parentWidget()) && split->count() > 1)
++                split->widget(0)->setMinimumWidth(avail < character * 95 ? character * 12 : 0);
++        }
++        if (m_window->minimumSizeHint().width() > avail)
++            logWide(m_window, avail, 0);
 +        // In characters, so it holds at any scale. An upright phone is ~75 wide, half a
 +        // tablet's screen ~100, a whole one 180 and more.
-+        const bool narrow = m_window->width() < m_window->fontMetrics().averageCharWidth() * 95;
++        const bool narrow = qMin(m_window->width(), avail) < character * 95;
 +        if (m_known && narrow == m_narrow)
 +            return;
 +        const bool first = !m_known;
@@ -5669,9 +5788,12 @@ index 00000000..144981ea
 +        const QStringList wide = s->value(key).toString().split(' ', Qt::SkipEmptyParts);
 +        auto side = Core::NavigationWidget::instance(Core::Side::Left);
 +        using Style = Core::ModeManager::Style;
-+        if (narrow && !(first && wide.size() == 2)) {
-+            s->setValue(key, QString("%1 %2").arg(int(Core::ModeManager::modeStyle()))
-+                                 .arg(side && side->isShown() ? 1 : 0));
++        if (narrow) {
++            // Started narrow with the wide layout remembered: it was closed that way. Applied
++            // again all the same: after a crash the rest wasn't saved.
++            if (!(first && wide.size() == 2))
++                s->setValue(key, QString("%1 %2").arg(int(Core::ModeManager::modeStyle()))
++                                     .arg(side && side->isShown() ? 1 : 0));
 +            if (Core::ModeManager::modeStyle() == Style::IconsAndText)
 +                Core::ModeManager::setModeStyle(Style::IconsOnly);
 +            if (side)
@@ -5778,10 +5900,10 @@ index 00000000..51c2cc89
 +} // namespace Android::Internal
 diff --git a/src/plugins/android/quarrytools.cpp b/src/plugins/android/quarrytools.cpp
 new file mode 100644
-index 00000000..612a5a2f
+index 00000000..763247c7
 --- /dev/null
 +++ b/src/plugins/android/quarrytools.cpp
-@@ -0,0 +1,2134 @@
+@@ -0,0 +1,2183 @@
 +// Copyright (C) 2026 qt-android-fullport
 +// SPDX-License-Identifier: LicenseRef-Qt-Commercial OR GPL-3.0-only WITH Qt-GPL-exception-1.0
 +#include "quarrytools.h"
@@ -6115,6 +6237,12 @@ index 00000000..612a5a2f
 +        DeviceManager::setDeviceState(id, IDevice::DeviceDisconnected);
 +}
 +
++static bool developerOptionsOn()
++{
++    return QJniObject::callStaticMethod<jboolean>(kJavaClass, "developerOptionsOn",
++                                                  "(Landroid/content/Context;)Z", appContext().object());
++}
++
 +static bool wirelessDebuggingOn()
 +{
 +    return QJniObject::callStaticMethod<jboolean>(kJavaClass, "wirelessDebuggingOn",
@@ -6362,17 +6490,24 @@ index 00000000..612a5a2f
 +        m_selfSteps = new QWidget;
 +        auto steps = new QVBoxLayout(m_selfSteps);
 +        steps->setContentsMargins(0, 0, 0, 0);
-+        steps->addWidget(note(Tr::tr(
-+            "<b>1.</b> Turn on <i>Developer options</i> once: Settings › About › Software "
-+            "information, tap <i>Build number</i> seven times.<br>"
++        m_steps = note({});
++        steps->addWidget(m_steps);
++        m_stepsText = Tr::tr(
++            "<b>1.</b> Developer options are on. ✓<br>"
 +            "<b>2.</b> This button opens Developer options, beside Quarry where there's room. "
-+            "Find <i>Wireless debugging</i> (under <i>Debugging</i>), turn it on, tap its name, "
-+            "then <i>Pair device with pairing code</i>.<br>"
++            "Find <i>Wireless debugging</i> (under <i>Debugging</i>), turn it on, and allow it on "
++            "this network. Then tap its name, and <i>Pair device with pairing code</i>.<br>"
 +            "<b>3.</b> With Settings beside Quarry, type the 6-digit code below and press Enter. "
 +            "With Settings covering Quarry, stay there (leaving voids the code): pull down the "
-+            "notifications and type it into Quarry's.")));
++            "notifications and type it into Quarry's.");
 +        auto open = new QPushButton(Tr::tr("Open Wireless Debugging"));
++        m_open = open;
 +        connect(open, &QPushButton::clicked, this, [this] {
++            if (!developerOptionsOn()) {
++                QJniObject::callStaticMethod<void>(kJavaClass, "openAbout",
++                                                   "(Landroid/content/Context;)V", appContext().object());
++                return;
++            }
 +            QJniObject::callStaticMethod<jboolean>(kJavaClass, "openWirelessDebugging",
 +                                                   "(Landroid/content/Context;)Z",
 +                                                   appContext().object());
@@ -6381,8 +6516,11 @@ index 00000000..612a5a2f
 +                                               appContext().object());
 +            log(Tr::tr("Waiting for the pairing code…"));
 +            m_opened = true;
++            showCodeField();
 +        });
-+        auto codeRow = new QHBoxLayout;
++        m_codeRow = new QWidget;
++        auto codeRow = new QHBoxLayout(m_codeRow);
++        codeRow->setContentsMargins(0, 0, 0, 0);
 +        m_selfCode = new QLineEdit;
 +        m_selfCode->setPlaceholderText(Tr::tr("Pairing code"));
 +        m_selfCode->setInputMethodHints(Qt::ImhDigitsOnly);
@@ -6393,7 +6531,7 @@ index 00000000..612a5a2f
 +        steps->addWidget(open, 0, Qt::AlignLeft);
 +        codeRow->addWidget(m_selfCode, 1);
 +        codeRow->addWidget(pairSelf);
-+        steps->addLayout(codeRow);
++        steps->addWidget(m_codeRow);
 +        m_selfMessage = note({});
 +        m_selfMessage->hide();
 +        steps->addWidget(m_selfMessage);
@@ -6464,6 +6602,7 @@ index 00000000..612a5a2f
 +        v->addStretch();
 +
 +        auto scroll = new QScrollArea;
++        m_scroll = scroll;
 +        scroll->setWidgetResizable(true);
 +        scroll->setFrameShape(QFrame::NoFrame);
 +        scroll->setWidget(content);
@@ -6638,6 +6777,11 @@ index 00000000..612a5a2f
 +        const QString serial = selfConnectedSerial();
 +        const Service *pair = selfService(true);
 +        const Service *conn = selfService(false);
++        if (pair && !m_pairSeen && serial.isEmpty() && !m_busySelf) { // ready to type
++            m_selfCode->setFocus();
++            showCodeField();
++        }
++        m_pairSeen = pair != nullptr;
 +        QString text;
 +        if (!serial.isEmpty())
 +            text = Tr::tr("<b>✓ Connected.</b> Apps you run can start on this device.");
@@ -6656,6 +6800,18 @@ index 00000000..612a5a2f
 +                                "Quarry looks for it on this device…");
 +        else
 +            text = Tr::tr("Not connected. Wireless debugging is off, or this device isn't on Wi-Fi.");
++        // One thing at a time: before Developer options, nothing else can be done.
++        const bool developer = developerOptionsOn();
++        if (serial.isEmpty() && !developer)
++            text = Tr::tr("First, turn on Android's <b>Developer options</b>. It's needed once.");
++        m_steps->setText(developer ? m_stepsText
++                                   : Tr::tr("<b>1.</b> Open the About page with the button below.<br>"
++                                            "<b>2.</b> Find <i>Build number</i> (on Samsung, under "
++                                            "<i>Software information</i>) and tap it <b>seven "
++                                            "times</b>, until Android says you're a developer.<br>"
++                                            "<b>3.</b> Come back here. Quarry shows the next step."));
++        m_open->setText(developer ? Tr::tr("Open Wireless Debugging") : Tr::tr("Open About This Device"));
++        m_codeRow->setVisible(developer);
 +        m_selfStatus->setText(text);
 +        m_selfSteps->setVisible(serial.isEmpty());
 +        m_connectSelf->setVisible(serial.isEmpty() && !pair && (conn || wirelessDebuggingOn()));
@@ -6663,6 +6819,16 @@ index 00000000..612a5a2f
 +            && pairedKeys().contains(conn->deviceKey()) && m_retries.due(conn->address())) {
 +            connectSelf();
 +        }
++    }
++
++    // Once Settings has taken its half of the screen, the code field may be out of sight.
++    void showCodeField()
++    {
++        for (int ms : {600, 2500})
++            QTimer::singleShot(ms, this, [this] {
++                if (m_selfSteps->isVisible())
++                    m_scroll->ensureWidgetVisible(m_selfCode, 0, fontMetrics().height() * 3);
++            });
 +    }
 +
 +    // Said by the code field as well: the log is further down.
@@ -7032,15 +7198,20 @@ index 00000000..612a5a2f
 +    int m_ticks = 0;
 +    QList<Service> m_services;
 +    QList<AdbDevice> m_devices;
-+    QString m_lastStatus, m_connectedKey, m_nearbyKey = "not shown yet";
++    QString m_lastStatus, m_connectedKey = "not shown yet", m_nearbyKey = "not shown yet";
 +    QVBoxLayout *m_connected = nullptr, *m_nearby = nullptr;
 +    QLabel *m_selfStatus = nullptr, *m_qr = nullptr;
 +    QWidget *m_selfSteps = nullptr;
-+    QLabel *m_selfMessage = nullptr;
++    QLabel *m_selfMessage = nullptr, *m_steps = nullptr;
++    QString m_stepsText;
++    QWidget *m_codeRow = nullptr;
++    QPushButton *m_open = nullptr;
 +    QPushButton *m_connectSelf = nullptr, *m_qrButton = nullptr, *m_allowNotes = nullptr;
 +    QLineEdit *m_selfCode = nullptr, *m_address = nullptr, *m_addressCode = nullptr;
 +    QHash<QString, QPointer<QLineEdit>> m_codeFields;
 +    QPlainTextEdit *m_log = nullptr;
++    QScrollArea *m_scroll = nullptr;
++    bool m_pairSeen = false;
 +    Retries m_retries;
 +    bool m_busySelf = false, m_qrBusy = false, m_opened = false;
 +    QString m_pendingCode;

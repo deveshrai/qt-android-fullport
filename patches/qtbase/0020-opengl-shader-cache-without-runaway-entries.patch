@@ -1,0 +1,31 @@
+--- a/qtbase/src/gui/opengl/qopenglprogrambinarycache.cpp
++++ b/qtbase/src/gui/opengl/qopenglprogrambinarycache.cpp
+@@ -36,6 +36,10 @@
+ #define GL_NUM_PROGRAM_BINARY_FORMATS     0x87FE
+ #endif
+ 
++// qt-android-fullport: Qt's own shaders take kilobytes. The Android emulator's driver returns a
++// binary that grows each time it's loaded and saved again, up to gigabytes, until the app is
++// killed at its start for lack of memory. Leave such alone.
++const quint32 MAX_BLOB_SIZE = 4 * 1024 * 1024;
+ const quint32 BINSHADER_MAGIC = 0x5174;
+ const quint32 BINSHADER_VERSION = 0x3;
+ const quint32 BINSHADER_QTVERSION = QT_VERSION;
+@@ -358,7 +362,7 @@
+         return false;
+     }
+ 
+-    if (blobSize > reader.remaining() || blobSize > quint32(std::numeric_limits<int>::max())) {
++    if (blobSize > MAX_BLOB_SIZE || blobSize > reader.remaining() || blobSize > quint32(std::numeric_limits<int>::max())) {
+         qCDebug(lcOpenGLProgramDiskCache, "Cached program binary claims %u bytes, file has %llu",
+                 blobSize, reader.remaining());
+         undertaker.setActive();
+@@ -431,7 +435,7 @@
+     const int totalSize = headerSize + paddingSize + blobSize;
+ 
+     qCDebug(lcOpenGLProgramDiskCache, "Program binary is %d bytes, err = 0x%x, total %d", blobSize, funcs->glGetError(), totalSize);
+-    if (!blobSize)
++    if (blobSize <= 0 || blobSize > int(MAX_BLOB_SIZE))
+         return;
+ 
+     QByteArray blob(totalSize, Qt::Uninitialized);
