@@ -347,6 +347,15 @@ turned off (`ADB_LOCAL_TRANSPORT_MAX_PORT=5553`), so only Wireless debugging was
 - ✅📱 Quarry asks for file access once. Projects may live in Documents, Download…; they're built
   in `~/builds`, as shared folders allow neither programs nor symlinks. 🔧 SD cards not checked.
 - ✅ Release builds no longer download Android's lint tool (Qt patch 0017).
+- ✅ Release builds install and run (reported from a Tab S12+, where the install failed with
+  `INSTALL_PARSE_FAILED_NO_CERTIFICATES`): without a key of your own they are signed with the
+  debug key, which is made if it's missing, so Debug and Release replace each other. Checked on
+  the emulator with qmake: Run, Stop, Export APK, and Debug to Release and back. Bundles (.aab)
+  still need your own key, and so do app stores.
+- ✅ Menus are wide enough for their longest entry (Qt patch 0022); Projects → Add showed
+  "D…g", "R…e", "Pr…le".
+- 📱 Quarry on a Tab S12+ (in DeX) connected to the tablet itself and sent an app to it
+  (2026-12-23, the user's build log).
 - ✅📱 Layout follows turning, split screen, Display size and screen size while running. Narrow
   windows get an icon-only mode bar and no left sidebar. Every dialog stays on screen, above the
   keyboard, and scrolls when it can't fit. Qt patches 0018 and 0019 do their part for built apps.

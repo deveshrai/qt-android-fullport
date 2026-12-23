@@ -3339,8 +3339,99 @@ index 11cfb717..4fb28eef 100644
 +if (ANDROID AND TARGET Android)
 +  set_target_properties(Android PROPERTIES OUTPUT_NAME AndroidDevPlugin)
 +endif()
+diff --git a/src/plugins/android/androidbuildapkstep.cpp b/src/plugins/android/androidbuildapkstep.cpp
+index 8809586c..fbf8b6fd 100644
+--- a/src/plugins/android/androidbuildapkstep.cpp
++++ b/src/plugins/android/androidbuildapkstep.cpp
+@@ -311,6 +311,33 @@ static bool checkCertificateExists(const FilePath &keystorePath, const QString &
+     return proc.result() == ProcessResult::FinishedWithSuccess;
+ }
+ 
++// The key the Android Gradle plugin signs debug builds with (and makes, with these values, the
++// first time it does). Using the same one lets debug and release builds replace each other.
++const char kDebugKeyPassword[] = "android";
++const char kDebugKeyAlias[] = "androiddebugkey";
++
++static Result<FilePath> debugKeystore(const Environment &env)
++{
++    const QString userHome = env.value("ANDROID_USER_HOME");
++    const FilePath dir = userHome.isEmpty() ? FileUtils::homePath() / ".android"
++                                            : FilePath::fromUserInput(userHome);
++    const FilePath keystore = dir / "debug.keystore";
++    if (keystore.exists())
++        return keystore;
++    if (const Result<> made = dir.ensureWritableDir(); !made)
++        return ResultError(made.error());
++    Process proc;
++    proc.setCommand({AndroidConfig::keytoolPath(),
++                     {"-genkeypair", "-keystore", keystore.path(), "-storepass", kDebugKeyPassword,
++                      "-keypass", kDebugKeyPassword, "-alias", kDebugKeyAlias, "-keyalg", "RSA",
++                      "-keysize", "2048", "-validity", "10950",
++                      "-dname", "C=US, O=Android, CN=Android Debug"}});
++    proc.runBlocking(60s);
++    if (proc.result() != ProcessResult::FinishedWithSuccess || !keystore.exists())
++        return ResultError(proc.exitMessage() + '\n' + proc.allOutput());
++    return keystore;
++}
++
+ // AndroidBuildApkWidget
+ 
+ class AndroidBuildApkWidget : public QWidget
+@@ -695,7 +722,7 @@ AndroidBuildApkStep::AndroidBuildApkStep(BuildStepList *parent, Utils::Id id)
+ static QString packageSubPath(const AndroidBuildApkStep *step)
+ {
+     const bool deb = (step->buildConfiguration()->buildType() == BuildConfiguration::Debug);
+-    const bool sign = step->signPackage();
++    const bool sign = step->signPackage() || step->usesDebugKey();
+     if (!step->buildAAB()) { // APK build
+         if (deb && !sign)
+             return "apk/debug/android-build-debug.apk";
+@@ -804,6 +831,17 @@ bool AndroidBuildApkStep::init()
+             argumentsPasswordConcealed << "--keypass" << "******";
+         }
+ 
++    } else if (usesDebugKey()) {
++        const Result<FilePath> keystore = debugKeystore(buildConfiguration()->environment());
++        if (!keystore) {
++            reportWarningOrError(Tr::tr("Cannot create the debug key to sign the package with: %1")
++                                     .arg(keystore.error()), Task::Error);
++            return false;
++        }
++        const QStringList sign = {"--sign", keystore->path(), kDebugKeyAlias,
++                                  "--storepass", kDebugKeyPassword};
++        arguments << sign;
++        argumentsPasswordConcealed << sign; // everyone's debug key has this password
+     }
+ 
+     // Must be the last option, otherwise androiddeployqt might use the other
+@@ -1239,6 +1277,11 @@ void AndroidBuildApkStep::setCertificatePassword(const QString &pwd)
+     m_certificatePasswd = pwd;
+ }
+ 
++bool AndroidBuildApkStep::usesDebugKey() const
++{
++    return !m_signPackage && !buildAAB() && buildType() == BuildConfiguration::Release;
++}
++
+ bool AndroidBuildApkStep::signPackage() const
+ {
+     return m_signPackage;
+diff --git a/src/plugins/android/androidbuildapkstep.h b/src/plugins/android/androidbuildapkstep.h
+index e7a62829..c57ae8b9 100644
+--- a/src/plugins/android/androidbuildapkstep.h
++++ b/src/plugins/android/androidbuildapkstep.h
+@@ -34,6 +34,9 @@ public:
+ 
+     QAbstractItemModel *keystoreCertificates();
+     bool signPackage() const;
++    // A release APK with no certificate chosen for it: signed with the debug key, because
++    // Android doesn't install unsigned ones.
++    bool usesDebugKey() const;
+     void setSignPackage(bool b);
+ 
+     Utils::BoolAspect buildAAB{this};
 diff --git a/src/plugins/android/androiddeployqtstep.cpp b/src/plugins/android/androiddeployqtstep.cpp
-index 50d69273..619c7f90 100644
+index 50d69273..ac8a4525 100644
 --- a/src/plugins/android/androiddeployqtstep.cpp
 +++ b/src/plugins/android/androiddeployqtstep.cpp
 @@ -10,6 +10,7 @@
@@ -3379,6 +3470,16 @@ index 50d69273..619c7f90 100644
          return false;
      }
  
+@@ -268,7 +276,8 @@ bool AndroidDeployQtStep::init()
+ 
+         const auto androidBuildApkStep =
+             buildConfiguration()->buildSteps()->firstOfType<AndroidBuildApkStep>();
+-        if (androidBuildApkStep && androidBuildApkStep->signPackage()) {
++        if (androidBuildApkStep
++            && (androidBuildApkStep->signPackage() || androidBuildApkStep->usesDebugKey())) {
+             // The androiddeployqt tool is not really written to do stand-alone installations.
+             // This hack forces it to use the correct filename for the apk file when installing
+             // as a temporary fix until androiddeployqt gets the support. Since the --sign is
 diff --git a/src/plugins/android/androiddevice.cpp b/src/plugins/android/androiddevice.cpp
 index 249a97de..86858f6b 100644
 --- a/src/plugins/android/androiddevice.cpp
@@ -5919,10 +6020,10 @@ index 00000000..51c2cc89
 +} // namespace Android::Internal
 diff --git a/src/plugins/android/quarrytools.cpp b/src/plugins/android/quarrytools.cpp
 new file mode 100644
-index 00000000..763247c7
+index 00000000..44b5a4e5
 --- /dev/null
 +++ b/src/plugins/android/quarrytools.cpp
-@@ -0,0 +1,2183 @@
+@@ -0,0 +1,2190 @@
 +// Copyright (C) 2026 qt-android-fullport
 +// SPDX-License-Identifier: LicenseRef-Qt-Commercial OR GPL-3.0-only WITH Qt-GPL-exception-1.0
 +#include "quarrytools.h"
@@ -5931,6 +6032,7 @@ index 00000000..763247c7
 +
 +#ifdef Q_OS_ANDROID
 +
++#include "androidbuildapkstep.h"
 +#include "androidconfigurations.h"
 +#include "androidconstants.h"
 +#include "androidtr.h"
@@ -5946,6 +6048,7 @@ index 00000000..763247c7
 +
 +#include <projectexplorer/buildconfiguration.h>
 +#include <projectexplorer/buildmanager.h>
++#include <projectexplorer/buildsteplist.h>
 +#include <projectexplorer/devicesupport/devicekitaspects.h>
 +#include <projectexplorer/devicesupport/devicemanager.h>
 +#include <projectexplorer/kit.h>
@@ -7291,9 +7394,7 @@ index 00000000..763247c7
 +    if (!apk.exists()) {
 +        QMessageBox::warning(Core::ICore::dialogParent(), Tr::tr("Export APK"),
 +                             Tr::tr("The build finished, but no installable APK was found in %1. "
-+                                    "A release build needs signing (Projects › Build › Build "
-+                                    "Android APK › Sign package); debug builds are signed "
-+                                    "with Quarry's debug key.")
++                                    "Look for errors in Compile Output.")
 +                                 .arg(androidBuildDirectory(bc).toUserOutput()));
 +        return;
 +    }
@@ -7335,10 +7436,17 @@ index 00000000..763247c7
 +    const QString saved = url.isLocalFile()
 +        ? Tr::tr("Saved the APK (%1 MB) as %2.").arg(size, QDir::toNativeSeparators(target))
 +        : Tr::tr("Saved the APK (%1 MB) where you picked.").arg(size);
++    QString hint = Tr::tr("Open it on an Android 16 or later device to install "
++                          "it (allow installs from the app you open it with).");
++    const auto step = bc->buildSteps()->firstOfType<AndroidBuildApkStep>();
++    if (!step || !step->signPackage()) {
++        hint += "\n\n"
++                + Tr::tr("It is signed with Quarry's debug key, which app stores don't accept. To "
++                         "publish it, build Release with your own key: Projects › Build › Build "
++                         "Android APK › Sign package.");
++    }
 +    QMessageBox::information(Core::ICore::dialogParent(), Tr::tr("Export APK"),
-+                             saved + "\n\n"
-+                                 + Tr::tr("Open it on an Android 16 or later device to install "
-+                                          "it (allow installs from the app you open it with)."));
++                             saved + "\n\n" + hint);
 +}
 +
 +void exportQuarryApk()

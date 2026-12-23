@@ -1,0 +1,14 @@
+--- a/qtbase/src/widgets/styles/qfusionstyle.cpp
++++ b/qtbase/src/widgets/styles/qfusionstyle.cpp
+@@ -2728,6 +2728,11 @@
+ #endif
+             }
+             newSize.setWidth(newSize.width() + int(QStyleHelper::dpiScaled(12, dpi)));
++            // CE_MenuItem makes the check column wider in tall rows; without room for that it
++            // elides the text of the widest item.
++            const int paintedCheckcol = qMax<int>(newSize.height() * 0.79,
++                                                  QStyleHelper::dpiScaled(21, dpi));
++            newSize.setWidth(newSize.width() + qMax(0, paintedCheckcol - checkcol));
+             newSize.setWidth(qMax<int>(newSize.width(), int(QStyleHelper::dpiScaled(120, dpi))));
+         }
+         break;
