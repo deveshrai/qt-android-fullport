@@ -298,6 +298,17 @@ public class QuarryDevices
 
     // --- This device's own Settings page ---
 
+    // Whether Wireless debugging is switched on: known also where the network hides it.
+    public static boolean wirelessDebuggingOn(Context context)
+    {
+        try {
+            return android.provider.Settings.Global.getInt(
+                context.getContentResolver(), "adb_wifi_enabled", 0) != 0;
+        } catch (RuntimeException e) {
+            return false; // not readable here
+        }
+    }
+
     // Opens Developer options › Wireless debugging, beside Quarry where the screen allows.
     public static boolean openWirelessDebugging(Context activity)
     {

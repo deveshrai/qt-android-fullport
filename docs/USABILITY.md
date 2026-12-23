@@ -311,9 +311,12 @@ Legend: ✅ verified (emulator; 📱 = also on a Galaxy Tab SM-X840, Android 17)
   own open ports (for networks that drop multicast).
 - ✅📱 *Open Wireless Debugging*'s intent lands on Developer options with Wireless
   debugging highlighted (Android 17 emulator).
-- 🔧 Not yet checked on hardware: pairing by code (this device and others) and by QR code.
-  The emulator can't: its Wireless debugging says "IP address & Port: Unavailable (Not
-  allowed)" on the virtual Wi-Fi.
+- ✅📱 Pairing this device by code, start to finish, on the Android 17 emulator at tablet size:
+  Open Wireless Debugging (splits the screen), code typed into Devices, Enter, connected, Run.
+  Correction: the emulator can do Wireless debugging. It said "Not allowed" only because it had
+  been switched on with a shell command, which skips the "Allow on this network?" prompt.
+- 🔧 Not yet checked: the code typed into the notification; pairing another device by code or
+  QR code; any of it on real hardware.
 - ℹ️ Android 16+ shows debuggable apps a "not 16 KB compatible … Unknown error" warning
   for Quarry's libraries. They are 16 KB aligned (LOAD p_align 0x4000); the checker probably can't
   read them because they're stored compressed (`extractNativeLibs`, which Quarry needs).
@@ -323,3 +326,29 @@ Legend: ✅ verified (emulator; 📱 = also on a Galaxy Tab SM-X840, Android 17)
   phone emulator. The settings panel is still a little wider than a phone and scrolls sideways.
 - ✅📱 Devices and App Settings dialogs stay inside the free screen area (their title bar
   used to push the Close button under the gesture bar).
+
+## Tablet round: running on this device, Git, shared folders, layout (2026-12-23)
+
+Found by doing what a new user does, on the emulator at 2800x1752 with adb's port 5555 shortcut
+turned off (`ADB_LOCAL_TRANSPORT_MAX_PORT=5553`), so only Wireless debugging was left.
+
+- ✅📱 Enter in a code field pairs. It used to press Open Wireless Debugging, the dialog's first
+  button, which closed the pairing screen and voided the code.
+- ✅📱 Run uses the device Devices shows. Qt Creator lost wireless devices: it removed one when
+  its name became known, and misread adb's list after it had been empty (now parsed by length).
+- ✅📱 Paired devices reconnect after restarts and port changes, with retries (a TLS handshake
+  fails now and then), and this device also when the network hides it: its ports are tried.
+- ✅📱 File → **Open from Git Link** (also on Welcome): any https Git server, `owner/repo`,
+  `git@` links (as https; there's no ssh), `/tree/<branch>/<folder>`. Checked with a public
+  qmake repository cloned into Documents, built and run. 🔧 Private repositories (user name and
+  token) not checked.
+- ✅📱 Quarry asks for file access once. Projects may live in Documents, Download…; they're built
+  in `~/builds`, as shared folders allow neither programs nor symlinks. 🔧 SD cards not checked.
+- ✅ Release builds no longer download Android's lint tool (Qt patch 0017).
+- ✅📱 Layout follows turning, split screen, Display size and screen size while running. Narrow
+  windows get an icon-only mode bar and no left sidebar. Every dialog stays on screen, above the
+  keyboard, and scrolls when it can't fit. Qt patches 0018 and 0019 do their part for built apps.
+- ✅ qmake subprojects whose .pro isn't named like its folder get packaged; apps with a window
+  are preferred over command-line tools as the one to run.
+- ⚠️ On an upright phone the right edge is cut off by a few millimetres.
+- ⚠️ Not checked: Assistant's folder picker and Ollama (started, set aside for this).

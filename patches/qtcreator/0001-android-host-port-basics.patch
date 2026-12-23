@@ -145,10 +145,10 @@ index 8b66cb09..6f640e3e 100644
      // Make sure we honor the system's proxy settings
 diff --git a/src/app/qtide_android.cpp b/src/app/qtide_android.cpp
 new file mode 100644
-index 00000000..a7a58478
+index 00000000..b505c370
 --- /dev/null
 +++ b/src/app/qtide_android.cpp
-@@ -0,0 +1,1327 @@
+@@ -0,0 +1,1357 @@
 +// Copyright (C) 2026 qt-android-fullport contributors
 +// SPDX-License-Identifier: GPL-3.0-only WITH Qt-GPL-exception-1.0
 +
@@ -159,6 +159,10 @@ index 00000000..a7a58478
 +
 +#include <QAbstractItemView>
 +#include <QApplication>
++#include <QTabBar>
++#include <QMenuBar>
++#include <QComboBox>
++#include <QAbstractButton>
 +#include <QHBoxLayout>
 +#include <QVBoxLayout>
 +#include <QLabel>
@@ -265,6 +269,8 @@ index 00000000..a7a58478
 +        qputenv("QT_SCALE_FACTOR", QByteArray::number(s_scale, 'f', 2));
 +}
 +
++static void relayoutAll();
++
 +// The same while running: folding, another display, the Display size and Font size settings.
 +static void updateScale()
 +{
@@ -286,8 +292,27 @@ index 00000000..a7a58478
 +    for (QWindow *w : QGuiApplication::allWindows())
 +        if (QPlatformWindow *pw = w->handle()) // the same pixels, now at another scale
 +            QWindowSystemInterface::handleGeometryChange(w, pw->geometry());
-+    for (QWidget *w : QApplication::topLevelWidgets())
-+        w->update();
++    relayoutAll();
++}
++
++// Text is a little wider or narrower at another scale, and menu bars, tabs and buttons keep
++// the sizes they once worked out: have those work them out again. Not everything: editors and
++// trees lay themselves out anyway, and asking them all took many seconds.
++static void relayoutAll()
++{
++    QElapsedTimer clock;
++    clock.start();
++    int n = 0;
++    for (QWidget *w : QApplication::allWidgets()) {
++        if (!qobject_cast<QMenuBar *>(w) && !qobject_cast<QTabBar *>(w)
++            && !qobject_cast<QAbstractButton *>(w) && !qobject_cast<QComboBox *>(w))
++            continue;
++        QEvent changed(QEvent::StyleChange);
++        QCoreApplication::sendEvent(w, &changed);
++        w->updateGeometry();
++        ++n;
++    }
++    qInfo("Quarry: scale changed, %d widgets laid out again in %lld ms", n, clock.elapsed());
 +}
 +
 +void setupEnvironment()
@@ -804,7 +829,12 @@ index 00000000..a7a58478
 +    settle.setSingleShot(true);
 +    settle.setInterval(200);
 +    QObject::connect(&settle, &QTimer::timeout, qApp, [] {
++        static qreal ratio = qApp->devicePixelRatio();
 +        updateScale();
++        if (!qFuzzyCompare(ratio, qApp->devicePixelRatio())) {
++            ratio = qApp->devicePixelRatio();
++            relayoutAll();
++        }
 +        DialogKeeper::instance()->placeAllSoon();
 +    });
 +    const auto changed = [] { settle.start(); };
@@ -5748,10 +5778,10 @@ index 00000000..51c2cc89
 +} // namespace Android::Internal
 diff --git a/src/plugins/android/quarrytools.cpp b/src/plugins/android/quarrytools.cpp
 new file mode 100644
-index 00000000..f2614bfa
+index 00000000..612a5a2f
 --- /dev/null
 +++ b/src/plugins/android/quarrytools.cpp
-@@ -0,0 +1,2054 @@
+@@ -0,0 +1,2134 @@
 +// Copyright (C) 2026 qt-android-fullport
 +// SPDX-License-Identifier: LicenseRef-Qt-Commercial OR GPL-3.0-only WITH Qt-GPL-exception-1.0
 +#include "quarrytools.h"
@@ -5821,6 +5851,7 @@ index 00000000..f2614bfa
 +#include <QScrollArea>
 +#include <QSettings>
 +#include <QElapsedTimer>
++#include <QThreadPool>
 +#include <QTimer>
 +#include <QToolButton>
 +#include <QVBoxLayout>
@@ -6084,6 +6115,12 @@ index 00000000..f2614bfa
 +        DeviceManager::setDeviceState(id, IDevice::DeviceDisconnected);
 +}
 +
++static bool wirelessDebuggingOn()
++{
++    return QJniObject::callStaticMethod<jboolean>(kJavaClass, "wirelessDebuggingOn",
++                                                  "(Landroid/content/Context;)Z", appContext().object());
++}
++
 +// When to try an address again. Android refuses connections for a moment after Wireless
 +// debugging starts, and a handshake fails now and then: several tries, ever further apart.
 +class Retries
@@ -6122,6 +6159,7 @@ index 00000000..f2614bfa
 +            if (s == Qt::ApplicationActive) {
 +                discoveryRefresh();
 +                m_retries.clear();
++                m_scans = 0;
 +                tick();
 +            }
 +        });
@@ -6134,9 +6172,15 @@ index 00000000..f2614bfa
 +            || QGuiApplication::applicationState() != Qt::ApplicationActive) // spare the battery
 +            return;
 +        QList<Service> wanted;
-+        for (const Service &s : discovered())
-+            if (!s.pairing && keys.contains(s.deviceKey()))
-+                wanted << s;
++        bool selfSeen = false;
++        for (const Service &s : discovered()) {
++            if (s.pairing || !keys.contains(s.deviceKey()))
++                continue;
++            wanted << s;
++            selfSeen = selfSeen || s.self;
++        }
++        if (!selfSeen)
++            findSelf();
 +        if (wanted.isEmpty())
 +            return;
 +        m_busy = true;
@@ -6168,7 +6212,68 @@ index 00000000..f2614bfa
 +    }
 +
 +private:
++    // This device without the network's help. Hotels and guest networks often block the
++    // discovery traffic; adbd still listens on this device, on some port.
++    void findSelf()
++    {
++        if (m_finding || (m_scans && m_lastScan.elapsed() < 15000 * m_scans) || m_scans >= 6
++            || !wirelessDebuggingOn())
++            return;
++        m_finding = true;
++        adbAsync(this, {"devices"}, [this](bool, const QString &out) {
++            const QList<AdbDevice> devs = parseAdbDevices(out);
++            markMissing(devs);
++            for (const AdbDevice &d : devs) {
++                if (isLoopbackSerial(d.serial) && d.state == "device") { // it's here
++                    m_finding = false;
++                    if (!runDeviceReady())
++                        pickForRun(d.serial);
++                    return;
++                }
++            }
++            ++m_scans;
++            m_lastScan.start();
++            QPointer<Reconnector> self(this);
++            QThreadPool::globalInstance()->start([self] {
++                const QList<int> ports = openLoopbackPorts();
++                QMetaObject::invokeMethod(qApp, [self, ports] {
++                    if (self)
++                        self->tryPorts(ports, 0);
++                });
++            });
++        });
++    }
++
++    void tryPorts(const QList<int> &ports, int i)
++    {
++        if (i >= ports.size()) {
++            m_finding = false;
++            return;
++        }
++        const QString addr = QString("127.0.0.1:%1").arg(ports[i]);
++        adbAsync(this, {"connect", addr}, [this, ports, i, addr](bool, const QString &out) {
++            if (!out.contains("connected to")) {
++                tryPorts(ports, i + 1);
++                return;
++            }
++            adbAsync(this, {"-s", addr, "get-state"}, [this, ports, i, addr](bool, const QString &st) {
++                if (st.trimmed() != "device") {
++                    adbAsync(this, {"disconnect", addr}, {});
++                    tryPorts(ports, i + 1);
++                    return;
++                }
++                m_finding = false;
++                m_scans = 0;
++                Core::ICore::settings()->setValue("Android/QtIdeLastConnect", addr);
++                QTimer::singleShot(2000, [addr] { pickForRun(addr); });
++            }, 5);
++        }, 5);
++    }
++
 +    QTimer m_timer;
++    int m_scans = 0;
++    bool m_finding = false;
++    QElapsedTimer m_lastScan;
 +    Retries m_retries;
 +    bool m_busy = false;
 +};
@@ -6544,11 +6649,16 @@ index 00000000..f2614bfa
 +            text = Tr::tr("Wireless debugging is on. Connecting…");
 +        else if (conn)
 +            text = Tr::tr("Wireless debugging is on. Pair once to connect.");
++        else if (wirelessDebuggingOn())
++            text = pairedKeys().isEmpty()
++                       ? Tr::tr("Wireless debugging is on. Pair once to connect.")
++                       : Tr::tr("Wireless debugging is on, though this network doesn't show it. "
++                                "Quarry looks for it on this device…");
 +        else
 +            text = Tr::tr("Not connected. Wireless debugging is off, or this device isn't on Wi-Fi.");
 +        m_selfStatus->setText(text);
 +        m_selfSteps->setVisible(serial.isEmpty());
-+        m_connectSelf->setVisible(serial.isEmpty() && conn && !pair);
++        m_connectSelf->setVisible(serial.isEmpty() && !pair && (conn || wirelessDebuggingOn()));
 +        if (serial.isEmpty() && conn && !pair && !m_busySelf
 +            && pairedKeys().contains(conn->deviceKey()) && m_retries.due(conn->address())) {
 +            connectSelf();

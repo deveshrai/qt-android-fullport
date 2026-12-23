@@ -32,6 +32,10 @@ saves the app anywhere the file picker reaches, and **Android App Settings** set
 name, package, version and permissions in CMakeLists.txt or the .pro file. Apps are built
 for Android 16 (API 36) and later.
 
+**Open from Git Link** (File menu, or Welcome) clones a repository from GitHub, GitLab or any
+Git server and opens the Qt project in it. Projects can live in the device's shared folders,
+such as Documents, or in Quarry's own storage.
+
 ## Status
 
 This is early. Builds are numbered `0.1.aN` and published as pre-releases.
