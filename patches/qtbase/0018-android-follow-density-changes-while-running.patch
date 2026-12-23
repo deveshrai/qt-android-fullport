@@ -1,0 +1,88 @@
+--- a/qtbase/src/plugins/platforms/android/androidjnimain.cpp
++++ b/qtbase/src/plugins/platforms/android/androidjnimain.cpp
+@@ -732,7 +732,11 @@
+ 
+ static void handleScreenDensityChanged(JNIEnv */*env*/, jclass /*cls*/, jdouble density)
+ {
++    const bool changed = !qFuzzyCompare(m_density + 1, density + 1);
+     m_density = density;
++    // qt-android-fullport: also while running (the Display size setting, another screen).
++    if (changed && m_androidPlatformIntegration)
++        m_androidPlatformIntegration->handleDensityChanged();
+ }
+ Q_DECLARE_JNI_NATIVE_METHOD(handleScreenDensityChanged)
+ 
+--- a/qtbase/src/plugins/platforms/android/qandroidplatformintegration.cpp
++++ b/qtbase/src/plugins/platforms/android/qandroidplatformintegration.cpp
+@@ -559,6 +559,12 @@
+ {
+     if (m_primaryScreen)
+         QMetaObject::invokeMethod(m_primaryScreen, "setAvailableGeometry", Qt::AutoConnection, Q_ARG(QRect, availableGeometry));
++}
++
++void QAndroidPlatformIntegration::handleDensityChanged()
++{
++    if (m_primaryScreen)
++        QMetaObject::invokeMethod(m_primaryScreen, "applyDensity", Qt::QueuedConnection);
+ }
+ 
+ void QAndroidPlatformIntegration::setPhysicalSize(int width, int height)
+--- a/qtbase/src/plugins/platforms/android/qandroidplatformintegration.h
++++ b/qtbase/src/plugins/platforms/android/qandroidplatformintegration.h
+@@ -70,6 +70,7 @@
+ #endif
+ 
+     void setAvailableGeometry(const QRect &availableGeometry);
++    void handleDensityChanged();
+     void setPhysicalSize(int width, int height);
+     void setScreenSize(int width, int height);
+     void setRefreshRate(qreal refreshRate);
+--- a/qtbase/src/plugins/platforms/android/qandroidplatformscreen.h
++++ b/qtbase/src/plugins/platforms/android/qandroidplatformscreen.h
+@@ -56,6 +56,7 @@
+     void setPhysicalSizeFromPixels(const QSize &size);
+     void setAvailableGeometry(const QRect &rect);
+     void setSize(const QSize &size);
++    void applyDensity();
+     void setRefreshRate(qreal refreshRate);
+     void setOrientation(Qt::ScreenOrientation orientation);
+ 
+--- a/qtbase/src/plugins/platforms/android/qandroidplatformscreen.cpp
++++ b/qtbase/src/plugins/platforms/android/qandroidplatformscreen.cpp
+@@ -240,6 +240,23 @@
+         QPlatformScreen::screen(), geometry(), availableGeometry());
+ }
+ 
++// qt-android-fullport: the density changed while running. Tell QtGui, which works out the
++// scale again, then have every window take its unchanged size in pixels at the new scale.
++void QAndroidPlatformScreen::applyDensity()
++{
++    QScreen *s = screen();
++    if (!s)
++        return;
++    const QDpi dpi = logicalDpi();
++    QWindowSystemInterface::handleScreenLogicalDotsPerInchChange(s, dpi.first, dpi.second);
++    QWindowSystemInterface::handleScreenGeometryChange(s, geometry(), availableGeometry());
++    const QList<QWindow *> windows = QGuiApplication::allWindows();
++    for (QWindow *w : windows) {
++        if (w->handle() && w->screen() == s)
++            QWindowSystemInterface::handleGeometryChange(w, w->handle()->geometry());
++    }
++}
++
+ int QAndroidPlatformScreen::displayId() const
+ {
+     return m_displayId;
+--- a/qtbase/src/android/jar/src/org/qtproject/qt/android/QtActivityBase.java
++++ b/qtbase/src/android/jar/src/org/qtproject/qt/android/QtActivityBase.java
+@@ -239,6 +239,10 @@
+ 
+         if ((diff & ActivityInfo.CONFIG_LOCALE) != 0)
+             QtNative.updateLocale();
++
++        // qt-android-fullport: the density was only read at the start.
++        if ((diff & ActivityInfo.CONFIG_DENSITY) != 0)
++            QtDisplayManager.updateScreenDensity(this);
+ 
+         m_prevConfig = new Configuration(newConfig);
+     }

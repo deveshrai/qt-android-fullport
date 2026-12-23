@@ -65,6 +65,7 @@ public class QuarryDevices
     private static final Handler s_handler = new Handler(Looper.getMainLooper());
     private static boolean s_resolving;
     private static String s_pairingCode;
+    private static boolean s_askingCode, s_codePosted;
     private static String s_status = "";
 
     private static String key(String type, String name) { return type + "/" + name; }
@@ -323,7 +324,23 @@ public class QuarryDevices
 
     // --- The pairing code, typed into a notification ---
 
-    public static void askPairingCode(Context context)
+    public static synchronized void askPairingCode(Context context)
+    {
+        s_askingCode = true;
+        s_codePosted = false;
+        postPairingNotification(context);
+    }
+
+    // Called every second while Quarry waits for a code. The first time, Android asks whether
+    // Quarry may show notifications only when one is wanted, and drops what was posted before
+    // the answer: post it again once it's allowed.
+    public static synchronized void repostPairingNotification(Context context)
+    {
+        if (s_askingCode && !s_codePosted)
+            postPairingNotification(context);
+    }
+
+    private static void postPairingNotification(Context context)
     {
         Context app = context.getApplicationContext();
         NotificationManager nm = (NotificationManager) app.getSystemService(Context.NOTIFICATION_SERVICE);
@@ -352,11 +369,32 @@ public class QuarryDevices
          .addAction(action)
          .setOnlyAlertOnce(true)
          .setAutoCancel(true);
-        nm.notify(NOTIFICATION, b.build());
+        if (nm.areNotificationsEnabled()) {
+            nm.notify(NOTIFICATION, b.build());
+            s_codePosted = true;
+        }
     }
 
-    public static void cancelPairingNotification(Context context)
+    public static boolean notificationsAllowed(Context context)
     {
+        NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+        return nm == null || nm.areNotificationsEnabled();
+    }
+
+    public static void openNotificationSettings(Context context)
+    {
+        try {
+            context.startActivity(new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.getPackageName())
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        } catch (RuntimeException e) {
+            // no such page: the code can still be typed into Quarry
+        }
+    }
+
+    public static synchronized void cancelPairingNotification(Context context)
+    {
+        s_askingCode = false;
         NotificationManager nm = (NotificationManager) context.getApplicationContext()
                                      .getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm != null)

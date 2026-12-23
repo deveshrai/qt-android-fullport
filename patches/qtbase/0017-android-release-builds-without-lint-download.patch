@@ -1,0 +1,14 @@
+--- a/qtbase/src/android/templates/build.gradle
++++ b/qtbase/src/android/templates/build.gradle
+@@ -71,6 +71,11 @@
+         noCompress 'rcc'
+     }
+ 
++    lint {
++        // Release builds would download the lint tool and run it: they must build offline.
++        checkReleaseBuilds = false
++    }
++
+     packagingOptions {
+         jniLibs {
+             useLegacyPackaging = legacyPackaging.toBoolean()

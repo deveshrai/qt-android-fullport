@@ -41,7 +41,7 @@ index a5eaa16b..918f4aed 100644
    if (WITH_SANITIZE)
      qtc_enable_sanitize("${name}" ${SANITIZE_FLAGS})
 diff --git a/src/app/CMakeLists.txt b/src/app/CMakeLists.txt
-index c9c1b327..6243e886 100644
+index c9c1b327..170f8a85 100644
 --- a/src/app/CMakeLists.txt
 +++ b/src/app/CMakeLists.txt
 @@ -19,6 +19,7 @@ if(WIN32)
@@ -58,7 +58,7 @@ index c9c1b327..6243e886 100644
  
 +extend_qtc_executable(qtcreator
 +  CONDITION ANDROID
-+  DEPENDS log
++  DEPENDS log Qt::GuiPrivate
 +  SOURCES
 +    qtide_android.cpp qtide_android.h
 +)
@@ -145,10 +145,10 @@ index 8b66cb09..6f640e3e 100644
      // Make sure we honor the system's proxy settings
 diff --git a/src/app/qtide_android.cpp b/src/app/qtide_android.cpp
 new file mode 100644
-index 00000000..27af93bb
+index 00000000..a7a58478
 --- /dev/null
 +++ b/src/app/qtide_android.cpp
-@@ -0,0 +1,1099 @@
+@@ -0,0 +1,1327 @@
 +// Copyright (C) 2026 qt-android-fullport contributors
 +// SPDX-License-Identifier: GPL-3.0-only WITH Qt-GPL-exception-1.0
 +
@@ -160,7 +160,9 @@ index 00000000..27af93bb
 +#include <QAbstractItemView>
 +#include <QApplication>
 +#include <QHBoxLayout>
++#include <QVBoxLayout>
 +#include <QLabel>
++#include <QSplitter>
 +#include <QStyle>
 +#include <QToolButton>
 +#include <QPlainTextEdit>
@@ -170,27 +172,38 @@ index 00000000..27af93bb
 +#include <QContextMenuEvent>
 +#include <QCoreApplication>
 +#include <QDialog>
++#include <QDialogButtonBox>
 +#include <QDrag>
 +#include <QInputMethod>
 +#include <QKeyEvent>
 +#include <QMouseEvent>
 +#include <QPointer>
++#include <QScopedValueRollback>
 +#include <QScreen>
++#include <QScrollArea>
 +#include <QTimer>
 +#include <QDir>
 +#include <QDirIterator>
 +#include <algorithm>
 +#include <QJniObject>
++#include <QtGui/private/qhighdpiscaling_p.h>
++#include <qpa/qplatformscreen.h>
++#include <qpa/qplatformwindow.h>
++#include <qpa/qwindowsysteminterface.h>
 +#include <QMap>
 +#include <QtCore/qcoreapplication_platform.h>
 +#include <QEventLoop>
 +#include <QFile>
++#include <QFileDialog>
++#include <QFileIconProvider>
 +#include <QFileInfo>
 +#include <QFontDatabase>
 +#include <QMessageBox>
 +#include <QProgressDialog>
++#include <QSettings>
 +#include <QStandardPaths>
 +#include <QTextStream>
++#include <QUrl>
 +
 +#include <unistd.h>
 +#include <memory>
@@ -212,35 +225,69 @@ index 00000000..27af93bb
 +
 +// Qt Creator's layout needs room: on a small screen (a phone, a foldable's inner screen of
 +// ~7", reported as ~930 x 700 dp) it's all panels and cut-off buttons. Scale the IDE down so
-+// its shorter side gets at least ~900 logical pixels; big screens (tablets, DeX) keep 1.
++// the screen's shorter side gets at least ~900 logical pixels; big screens (tablets, DeX) keep
++// 1. Android's font size setting scales on top. The whole screen counts, not Quarry's share of
++// it in split screen: things keep their size when a window is opened beside it.
 +// files/.qtide/scale_factor overrides it (e.g. "1" to turn it off, "0.8").
-+static void setupCompactScaling()
++static double wantedScale()
 +{
-+    if (qEnvironmentVariableIsSet("QT_SCALE_FACTOR"))
-+        return;
 +    QFile override(files(".qtide/scale_factor"));
 +    if (override.open(QIODevice::ReadOnly)) {
 +        bool ok = false;
 +        const double f = override.readAll().trimmed().toDouble(&ok);
-+        if (ok && f >= 0.4 && f <= 3)
-+            qputenv("QT_SCALE_FACTOR", QByteArray::number(f));
-+        return;
++        return ok && f >= 0.4 && f <= 3 ? f : 1;
 +    }
 +    const QJniObject context = QNativeInterface::QAndroidApplication::context();
 +    if (!context.isValid())
++        return 1;
++    const QJniObject size = QJniObject::callStaticObjectMethod(
++        "io/qtide/QuarryScreen", "metrics", "(Landroid/content/Context;)Ljava/lang/String;",
++        context.object());
++    const QStringList m = size.toString().split(' '); // short side in dp, font scale
++    const double shortSideDp = m.value(0).toDouble(), fontScale = m.value(1).toDouble();
++    if (shortSideDp <= 0)
++        return 1;
++    const double factor = std::clamp(shortSideDp / 900.0, 0.65, 1.0)
++                          * std::clamp(fontScale > 0 ? fontScale : 1.0, 0.85, 1.3);
++    return factor > 0.95 && factor < 1.05 ? 1 : std::round(factor * 100) / 100;
++}
++
++static double s_scale = 1;
++
++static void setupCompactScaling()
++{
++    if (qEnvironmentVariableIsSet("QT_SCALE_FACTOR")) {
++        s_scale = 0; // set by hand: leave it
 +        return;
-+    const QJniObject metrics = context.callMethod<jobject>("getResources", "()Landroid/content/res/Resources;")
-+                                   .callMethod<jobject>("getDisplayMetrics", "()Landroid/util/DisplayMetrics;");
-+    if (!metrics.isValid())
++    }
++    s_scale = wantedScale();
++    if (s_scale != 1)
++        qputenv("QT_SCALE_FACTOR", QByteArray::number(s_scale, 'f', 2));
++}
++
++// The same while running: folding, another display, the Display size and Font size settings.
++static void updateScale()
++{
++    if (s_scale == 0)
 +        return;
-+    const double density = metrics.getField<jfloat>("density");
-+    const int w = metrics.getField<jint>("widthPixels"), h = metrics.getField<jint>("heightPixels");
-+    if (density <= 0 || w <= 0 || h <= 0)
++    const double scale = wantedScale();
++    if (qFuzzyCompare(scale, s_scale))
 +        return;
-+    const double shortSideDp = std::min(w, h) / density;
-+    const double factor = std::clamp(shortSideDp / 900.0, 0.65, 1.0);
-+    if (factor < 0.95)
-+        qputenv("QT_SCALE_FACTOR", QByteArray::number(factor, 'f', 2));
++    s_scale = scale;
++    QHighDpiScaling::setGlobalFactor(scale);
++    for (QScreen *screen : QGuiApplication::screens()) {
++        if (QPlatformScreen *ps = screen->handle()) {
++            const QDpi dpi = ps->logicalDpi();
++            QWindowSystemInterface::handleScreenLogicalDotsPerInchChange(screen, dpi.first, dpi.second);
++            QWindowSystemInterface::handleScreenGeometryChange(screen, ps->geometry(),
++                                                               ps->availableGeometry());
++        }
++    }
++    for (QWindow *w : QGuiApplication::allWindows())
++        if (QPlatformWindow *pw = w->handle()) // the same pixels, now at another scale
++            QWindowSystemInterface::handleGeometryChange(w, pw->geometry());
++    for (QWidget *w : QApplication::topLevelWidgets())
++        w->update();
 +}
 +
 +void setupEnvironment()
@@ -274,6 +321,7 @@ index 00000000..27af93bb
 +    set("SSL_CERT_FILE", usr + "/etc/tls/cert.pem");
 +    set("GIT_SSL_CAINFO", usr + "/etc/tls/cert.pem");
 +    set("CURL_CA_BUNDLE", usr + "/etc/tls/cert.pem");
++    set("GIT_CONFIG_SYSTEM", files(".qtide/gitconfig")); // writeGitDefaults()
 +    set("QTC_ANDROID_INSTALL_ROOT", files("qtcreator"));
 +    // termux-exec: maps #!/bin/sh, #!/usr/bin/env ... to the prefix for every child process.
 +    // Only children see it; the IDE itself was started by zygote.
@@ -578,57 +626,200 @@ index 00000000..27af93bb
 +    bool m_swallowRelease = false;
 +};
 +
-+// Dialogs are separate top-level windows that Android's adjustResize does not move: keep the
-+// active dialog above the soft keyboard while it is shown, and put it back afterwards.
-+static void keepDialogAboveKeyboard()
++// Where dialogs go. Android has no window manager to keep them on screen, and its adjustResize
++// only moves the main window. Every dialog wants a size (the one it was given, or was dragged
++// to) and gets it as far as the free area allows: inside the bars, in split screen Quarry's
++// share, and above the soft keyboard while that shows. One that can't get small enough is made
++// scrollable, its buttons staying in place.
++class DialogKeeper final : public QObject
 +{
-+    static QPointer<QWidget> moved;
-+    static QRect original;
-+    QInputMethod *im = QGuiApplication::inputMethod();
-+    const QRectF kb = im->keyboardRectangle();
-+    QWidget *dlg = QApplication::activeModalWidget();
-+    if (!dlg)
-+        dlg = qobject_cast<QDialog *>(QApplication::activeWindow()); // not the main window
-+    if (!im->isVisible() || kb.isEmpty()) {
-+        if (moved)
-+            moved->setGeometry(original);
-+        moved = nullptr;
-+        return;
++public:
++    static DialogKeeper *instance()
++    {
++        static DialogKeeper *keeper = new DialogKeeper;
++        return keeper;
 +    }
-+    if (!dlg)
-+        return;
-+    const QRect screen = dlg->screen()->geometry();
-+    const int kbTop = screen.top() + screen.height() - int(kb.height());
-+    if (moved != dlg) {
-+        if (moved)
-+            moved->setGeometry(original);
-+        moved = dlg;
-+        original = dlg->geometry();
-+    }
-+    QRect g = original;
-+    if (g.bottom() > kbTop) {
-+        const int top = screen.top();
-+        g.moveBottom(kbTop);
-+        if (g.top() < top) {
-+            g.setTop(top);
-+            g.setBottom(kbTop);
++
++    bool eventFilter(QObject *o, QEvent *e) override
++    {
++        if (e->type() != QEvent::Show && e->type() != QEvent::Resize && e->type() != QEvent::Move)
++            return false;
++        auto dlg = qobject_cast<QDialog *>(o);
++        if (!dlg || !dlg->isWindow() || m_placing)
++            return false;
++        if (e->type() == QEvent::Show) {
++            // After DialogFrameFilter has added the title bar.
++            QTimer::singleShot(0, dlg, [this, dlg] {
++                if (!dlg->isVisible())
++                    return;
++                QSize wanted = dlg->size();
++                if (auto fd = qobject_cast<QFileDialog *>(dlg)) {
++                    wanted = wanted.expandedTo(QSize(960, 680));
++                    static FileIcons icons;
++                    fd->setIconProvider(&icons);
++                    // The places' names were cut off.
++                    if (auto split = fd->findChild<QSplitter *>())
++                        QTimer::singleShot(0, split, [split] {
++                            const int places = split->fontMetrics().averageCharWidth() * 20;
++                            split->setSizes({places, qMax(places, split->width() - places)});
++                        });
++                }
++                dlg->setProperty(kWanted, wanted);
++                place(dlg, true);
++            });
++        } else if (e->type() == QEvent::Resize && dlg->isVisible()
++                   && dlg->property(kWanted).isValid()) {
++            // By its own code or a person: that's what it wants now.
++            dlg->setProperty(kWanted, dlg->size());
++            m_later.start();
 +        }
-+        dlg->setGeometry(g);
-+        // A dialog whose minimum height doesn't fit above the keyboard (the New Project wizard
-+        // on a ~7" screen) stays taller: slide it up so its buttons show, but never so far
-+        // that the field being typed into goes off the top.
-+        const QRect actual = dlg->geometry();
-+        if (actual.bottom() > kbTop) {
-+            int y = kbTop - actual.height() + 1;
-+            if (QWidget *fw = QApplication::focusWidget(); fw && dlg->isAncestorOf(fw)) {
-+                const int fieldTop = fw->mapTo(dlg, QPoint(0, 0)).y();
-+                const int margin = 8;
-+                if (y + fieldTop < top + margin)
-+                    y = top + margin - fieldTop;
++        return false;
++    }
++
++    void placeAllSoon() { m_later.start(); }
++
++private:
++    // Android's theme has one icon for everything: folders looked like files.
++    class FileIcons final : public QFileIconProvider
++    {
++    public:
++        QIcon icon(IconType type) const override
++        {
++            return QApplication::style()->standardIcon(type == File ? QStyle::SP_FileIcon
++                                                                    : QStyle::SP_DirIcon);
++        }
++        QIcon icon(const QFileInfo &info) const override { return icon(info.isDir() ? Folder : File); }
++    };
++
++    static constexpr char kWanted[] = "_q_quarryWantedSize";
++
++    DialogKeeper()
++        : QObject(qApp)
++    {
++        m_later.setSingleShot(true);
++        m_later.setInterval(120);
++        connect(&m_later, &QTimer::timeout, this, [this] {
++            // Not under a finger: what it is about to tap would move away.
++            if (QGuiApplication::mouseButtons() != Qt::NoButton) {
++                m_later.start();
++                return;
 +            }
-+            dlg->move(actual.x(), y);
-+        }
++            const QRect area = freeArea(nullptr);
++            const bool changed = area != m_area;
++            m_area = area;
++            for (QWidget *w : QApplication::topLevelWidgets())
++                if (auto dlg = qobject_cast<QDialog *>(w); dlg && dlg->isVisible())
++                    place(dlg, changed);
++        });
 +    }
++
++    static QRect freeArea(int *keyboardTop)
++    {
++        const QScreen *screen = QGuiApplication::primaryScreen();
++        QRect area = screen ? screen->availableGeometry() : QRect();
++        const QInputMethod *im = QGuiApplication::inputMethod();
++        const QRectF kb = im->keyboardRectangle();
++        int top = area.bottom() + 1;
++        if (im->isVisible() && !kb.isEmpty())
++            top = qMin(top, screen->geometry().bottom() + 1 - int(kb.height()));
++        if (keyboardTop)
++            *keyboardTop = top;
++        return area;
++    }
++
++    void place(QDialog *dlg, bool recenter)
++    {
++        if (dlg->windowFlags() & Qt::FramelessWindowHint)
++            return;
++        const QSize wanted = dlg->property(kWanted).toSize();
++        if (!wanted.isValid())
++            return;
++        int kbTop = 0;
++        QRect area = freeArea(&kbTop);
++        const bool typing = kbTop <= area.bottom() && dlg->isActiveWindow();
++        QRect room = area;
++        if (typing)
++            room.setBottom(kbTop - 1);
++        QSize least = dlg->minimumSizeHint().expandedTo(dlg->minimumSize());
++        if (least.width() > area.width() || least.height() > area.height()) {
++            makeScrollable(dlg);
++            least = dlg->minimumSizeHint().expandedTo(dlg->minimumSize());
++        }
++        QScopedValueRollback guard(m_placing, true);
++        const QSize size = wanted.boundedTo(room.size()).expandedTo(least);
++        QRect r(dlg->pos(), size);
++        if (recenter && !typing)
++            r.moveCenter(area.center());
++        r.moveLeft(qMax(area.left(), qMin(r.left(), area.right() + 1 - r.width())));
++        r.moveTop(qMax(area.top(), qMin(r.top(), room.bottom() + 1 - r.height())));
++        if (typing && r.bottom() > room.bottom()) {
++            // Taller than what's left above the keyboard: show the field being typed into,
++            // and as much of the bottom, where the buttons are, as that leaves.
++            int y = room.bottom() + 1 - r.height();
++            if (QWidget *fw = QApplication::focusWidget(); fw && dlg->isAncestorOf(fw))
++                y = qMax(y, room.top() + 8 - fw->mapTo(dlg, QPoint(0, 0)).y());
++            r.moveTop(qMin(area.top(), y));
++        }
++        if (dlg->geometry() != r)
++            dlg->setGeometry(r);
++    }
++
++    // Puts a dialog's contents in a scroll area, except its row of buttons.
++    static void makeScrollable(QDialog *dlg)
++    {
++        QLayout *old = dlg->layout();
++        if (!old || dlg->findChild<QScrollArea *>("QuarryDialogScroll", Qt::FindDirectChildrenOnly)
++            || qobject_cast<QMessageBox *>(dlg) || qobject_cast<QProgressDialog *>(dlg))
++            return;
++        auto box = dlg->findChild<QDialogButtonBox *>();
++        if (box && old->indexOf(box) >= 0)
++            old->removeWidget(box);
++        else
++            box = nullptr;
++        auto content = new QWidget;
++        content->setLayout(old); // takes the widgets along
++        auto scroll = new QScrollArea;
++        scroll->setObjectName("QuarryDialogScroll");
++        scroll->setFrameShape(QFrame::NoFrame);
++        scroll->setWidgetResizable(true);
++        scroll->setWidget(content);
++        auto outer = new QVBoxLayout(dlg);
++        outer->setContentsMargins(0, 0, 0, box ? 8 : 0);
++        outer->addWidget(scroll, 1);
++        if (box)
++            outer->addWidget(box);
++        dlg->setMinimumSize(0, 0);
++    }
++
++    QTimer m_later;
++    QRect m_area;
++    bool m_placing = false;
++};
++
++// Everything that follows the screen: scale and dialogs. The main window is maximized, and
++// follows by itself.
++static void setupScreenChanges()
++{
++    static QTimer settle; // several changes come at once
++    settle.setSingleShot(true);
++    settle.setInterval(200);
++    QObject::connect(&settle, &QTimer::timeout, qApp, [] {
++        updateScale();
++        DialogKeeper::instance()->placeAllSoon();
++    });
++    const auto changed = [] { settle.start(); };
++    const auto watch = [changed](QScreen *s) {
++        QObject::connect(s, &QScreen::availableGeometryChanged, qApp, changed);
++        QObject::connect(s, &QScreen::geometryChanged, qApp, changed);
++        QObject::connect(s, &QScreen::logicalDotsPerInchChanged, qApp, changed);
++    };
++    for (QScreen *s : QGuiApplication::screens())
++        watch(s);
++    QObject::connect(qApp, &QGuiApplication::screenAdded, qApp, watch);
++    QObject::connect(qApp, &QGuiApplication::applicationStateChanged, qApp, [changed](Qt::ApplicationState st) {
++        if (st == Qt::ApplicationActive) // back from Settings
++            changed();
++    });
 +}
 +
 +// Finger drags scroll text views (the code editor, output panes) and item views that don't drag
@@ -999,10 +1190,12 @@ index 00000000..27af93bb
 +        if (im->isVisible() && (!s_lastTap.isValid() || s_lastTap.elapsed() > 1500))
 +            QTimer::singleShot(0, im, [im] { im->hide(); });
 +    });
++    qApp->installEventFilter(DialogKeeper::instance());
++    setupScreenChanges();
 +    QObject::connect(QGuiApplication::inputMethod(), &QInputMethod::visibleChanged, qApp,
-+                     [] { QTimer::singleShot(150, qApp, &keepDialogAboveKeyboard); });
++                     [] { DialogKeeper::instance()->placeAllSoon(); });
 +    QObject::connect(QGuiApplication::inputMethod(), &QInputMethod::keyboardRectangleChanged, qApp,
-+                     [] { QTimer::singleShot(150, qApp, &keepDialogAboveKeyboard); });
++                     [] { DialogKeeper::instance()->placeAllSoon(); });
 +}
 +
 +// Quarry's samples (opt/quarry-samples) are copied to ~/projects once each, as writable
@@ -1162,6 +1355,39 @@ index 00000000..27af93bb
 +    }
 +}
 +
++// Files in the device's shared folders belong to Android's media service, so git takes every
++// repository there for someone else's and refuses it. Only this app's user is ever here.
++static void writeGitDefaults()
++{
++    QFile f(files(".qtide/gitconfig"));
++    if (f.open(QIODevice::WriteOnly | QIODevice::Truncate))
++        f.write("[safe]\n\tdirectory = *\n");
++}
++
++// The places in the sidebar of Qt's file dialogs: Quarry's projects and the shared folders
++// people know from Files. Once, so that changing them sticks.
++static void addFileDialogPlaces()
++{
++    QSettings s(QSettings::UserScope, "QtProject");
++    s.beginGroup("FileDialog");
++    if (s.value("quarryPlaces").toInt() >= 3)
++        return;
++    QStringList places = s.value("shortcuts").toStringList();
++    // Qt's own first entries: "Computer" and / can't be listed on Android; home comes last.
++    places.removeIf([](const QString &place) {
++        const QString path = QDir::cleanPath(QUrl(place).toLocalFile());
++        return path.isEmpty() || path == "." || path == "/" || path == files("home");
++    });
++    for (const QString &dir : {files("home/projects"), QString("/storage/emulated/0/Documents"),
++                               QString("/storage/emulated/0/Download"), files("home")}) {
++        const QString url = QUrl::fromLocalFile(dir).toString(QUrl::FullyEncoded);
++        if (!places.contains(url))
++            places << url;
++    }
++    s.setValue("shortcuts", places);
++    s.setValue("quarryPlaces", 3);
++}
++
 +bool ensureInstalled()
 +{
 +    const QString appData = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
@@ -1242,6 +1468,8 @@ index 00000000..27af93bb
 +    }
 +    linkPlugins();
 +    writeGradleDefaults();
++    writeGitDefaults();
++    addFileDialogPlaces();
 +    loadFonts();
 +    setupTouchSupport();
 +    return true;
@@ -2954,19 +3182,20 @@ index 8b27ffe4..29f0133e 100644
                                                       ? QLatin1String("qtcreator_process_stub.exe")
                                                       : QLatin1String("qtcreator_process_stub")));
 diff --git a/src/plugins/android/CMakeLists.txt b/src/plugins/android/CMakeLists.txt
-index 11cfb717..de1cc191 100644
+index 11cfb717..4fb28eef 100644
 --- a/src/plugins/android/CMakeLists.txt
 +++ b/src/plugins/android/CMakeLists.txt
-@@ -28,6 +28,8 @@ add_qtc_plugin(Android
+@@ -28,6 +28,9 @@ add_qtc_plugin(Android
      androidsettingswidget.cpp androidsettingswidget.h
      androidtoolchain.cpp androidtoolchain.h
      androidtoolmenu.cpp androidtoolmenu.h
++    quarryprojects.cpp quarryprojects.h
 +    quarrytools.cpp quarrytools.h
 +    qrcodegen/qrcodegen.cpp qrcodegen/qrcodegen.hpp
      androidutils.cpp androidutils.h
      avdcreatordialog.cpp avdcreatordialog.h
      avdmanageroutputparser.cpp avdmanageroutputparser.h
-@@ -59,3 +61,9 @@ qtc_add_resources(Android "images"
+@@ -59,3 +62,9 @@ qtc_add_resources(Android "images"
      images/androiddevicesmall.png
      images/androiddevicesmall@2x.png
  )
@@ -3017,14 +3246,20 @@ index 50d69273..619c7f90 100644
      }
  
 diff --git a/src/plugins/android/androiddevice.cpp b/src/plugins/android/androiddevice.cpp
-index 249a97de..ce65b399 100644
+index 249a97de..86858f6b 100644
 --- a/src/plugins/android/androiddevice.cpp
 +++ b/src/plugins/android/androiddevice.cpp
-@@ -909,7 +909,14 @@ static void handleDevicesListChange(const QString &serialNumber)
+@@ -905,11 +905,20 @@ static void handleDevicesListChange(const QString &serialNumber)
+     // 0000001711201JEC207789 offline
+     // emulator-5554 device
+     QString dirtySerial = serialBits.first().trimmed();
++#ifndef Q_OS_ANDROID // qt-android-fullport: see handleTrackDevicesOutput()
+     if (dirtySerial.startsWith("0000"))
          dirtySerial = dirtySerial.mid(4);
      if (dirtySerial.startsWith("00"))
          dirtySerial = dirtySerial.mid(4);
 -    const bool isEmulator = dirtySerial.startsWith("emulator");
++#endif
 +    bool isEmulator = dirtySerial.startsWith("emulator");
 +#ifdef Q_OS_ANDROID
 +    // qt-android-fullport: a phone with "adb tcpip 5555" shows up to an adb server on the
@@ -3036,6 +3271,110 @@ index 249a97de..ce65b399 100644
  
      const QString &serial = dirtySerial;
      const QString stateStr = serialBits.at(1).trimmed();
+@@ -942,12 +951,15 @@ static void handleDevicesListChange(const QString &serialNumber)
+             displayName += QLatin1String(" (WiFi)");
+ 
+         if (IDevice::Ptr dev = DeviceManager::find(id)) {
+-            // DeviceManager doens't seem to have a way to directly update the name, if the name
+-            // of the device has changed, remove it and register it again with the new name.
+-            if (dev->displayName() == displayName)
+-                dev->setDeviceState(state);
+-            else
+-                DeviceManager::removeDevice(id);
++            // qt-android-fullport: a wireless device is reported "offline" first and "device" a
++            // moment later, when its name can be read. Removing it for its new name, as this
++            // did, left it out until some later report: Run then had no device.
++            if (dev->displayName() != displayName) {
++                dev->setDisplayName(displayName);
++                dev->setExtraData(Constants::AndroidCpuAbi, AndroidConfig::getAbis(serial));
++                dev->setExtraData(Constants::AndroidSdk, AndroidConfig::getSDKVersion(serial));
++            }
++            DeviceManager::setDeviceState(id, state);
+         } else {
+             AndroidDevice *newDev = new AndroidDevice();
+             newDev->setupId(IDevice::AutoDetected, id);
+@@ -967,6 +979,46 @@ static void handleDevicesListChange(const QString &serialNumber)
+     }
+ }
+ 
++#ifdef Q_OS_ANDROID
++// qt-android-fullport: "adb track-devices" writes the whole list each time it changes: its
++// length as four hex digits, then a line per device. Guessing where the digits end lost
++// devices that came back after the list had been empty ("00000000" "0017127.0.0.1:…"); and
++// nothing said that a device had left it.
++static void handleTrackDevicesOutput(QByteArray &buffer, const QString &output)
++{
++    buffer += output.toUtf8();
++    while (buffer.size() >= 4) {
++        bool ok = false;
++        const int length = buffer.first(4).toInt(&ok, 16);
++        if (!ok) { // not in step: never seen, start over with the next message
++            buffer.clear();
++            return;
++        }
++        if (buffer.size() < 4 + length)
++            return;
++        const QStringList lines = QString::fromUtf8(buffer.mid(4, length)).split('\n', Qt::SkipEmptyParts);
++        buffer.remove(0, 4 + length);
++        QStringList present;
++        for (const QString &line : lines) {
++            present << line.section('\t', 0, 0).trimmed();
++            handleDevicesListChange(line);
++        }
++        QList<Id> gone;
++        const QString prefix = QString(Constants::ANDROID_DEVICE_ID) + ':';
++        DeviceManager::forEachDevice([&](const IDeviceConstPtr &dev) {
++            const QString id = dev->id().toString();
++            if (dev->type() == Id(Constants::ANDROID_DEVICE_TYPE) && id.startsWith(prefix)
++                && dev->machineType() == IDevice::Hardware
++                && dev->deviceState() != IDevice::DeviceDisconnected
++                && !present.contains(id.mid(prefix.size())))
++                gone << dev->id();
++        });
++        for (const Id id : std::as_const(gone))
++            DeviceManager::setDeviceState(id, IDevice::DeviceDisconnected);
++    }
++}
++#endif
++
+ static void modifyManufacturerTag(const FilePath &avdPath, TagModification modification)
+ {
+     if (!avdPath.exists())
+@@ -1143,9 +1195,16 @@ void AndroidDeviceManagerInstance::setupDevicesWatcher()
+         process.setEnvironment(AndroidConfig::toolsEnvironment());
+         process.setStdErrLineCallback([](const QString &error) {
+             qCDebug(androidDeviceLog) << "ADB device watcher error" << error; });
++#ifdef Q_OS_ANDROID
++        const auto buffer = std::make_shared<QByteArray>();
++        process.setStdOutCallback([buffer](const QString &output) {
++            handleTrackDevicesOutput(*buffer, output);
++        });
++#else
+         process.setStdOutLineCallback([](const QString &output) {
+             handleDevicesListChange(output);
+         });
++#endif
+     };
+     const auto onDone = [](const Process &process, DoneWith result) {
+         qCDebug(androidDeviceLog) << "ADB device watcher finished.";
+diff --git a/src/plugins/android/androidpackageinstallationstep.cpp b/src/plugins/android/androidpackageinstallationstep.cpp
+index 8a6197ad..0530ca52 100644
+--- a/src/plugins/android/androidpackageinstallationstep.cpp
++++ b/src/plugins/android/androidpackageinstallationstep.cpp
+@@ -86,7 +86,12 @@ bool AndroidPackageInstallationStep::init()
+     const FilePath makeCommand = tc->makeCommand(buildEnvironment());
+     CommandLine cmd{makeCommand};
+     // Run install on both the target and the whole project as a workaround for QTCREATORBUG-26550.
+-    cmd.addArgs(QString("%1 install && cd %2 && %3 %1 install")
++    // qt-android-fullport: qmake calls a subproject's makefile Makefile.<name> when its .pro file
++    // isn't named like its folder. Found when it runs: the first time, qmake hasn't yet.
++    const QString makefile = HostOsInfo::isWindowsHost()
++                                 ? QString()
++                                 : QString("-f \"$(ls Makefile Makefile.* 2>/dev/null | head -n 1)\" ");
++    cmd.addArgs(makefile + QString("%1 install && cd %2 && %3 %1 install")
+                 .arg(outerQuoted).arg(ProcessArgs::quoteArg(buildDirectory().toUserOutput()))
+                 .arg(ProcessArgs::quoteArg(makeCommand.toUserOutput())), CommandLine::Raw);
+ 
 diff --git a/src/plugins/android/androidplugin.cpp b/src/plugins/android/androidplugin.cpp
 index 36185318..ab3f62d9 100644
 --- a/src/plugins/android/androidplugin.cpp
@@ -4574,12 +4913,845 @@ index 00000000..91354bbb
 +};
 +
 +}
+diff --git a/src/plugins/android/quarryprojects.cpp b/src/plugins/android/quarryprojects.cpp
+new file mode 100644
+index 00000000..144981ea
+--- /dev/null
++++ b/src/plugins/android/quarryprojects.cpp
+@@ -0,0 +1,789 @@
++// Copyright (C) 2026 qt-android-fullport
++// SPDX-License-Identifier: LicenseRef-Qt-Commercial OR GPL-3.0-only WITH Qt-GPL-exception-1.0
++#include "quarryprojects.h"
++
++#include <QRegularExpression>
++#include <QStringList>
++#include <QtGlobal> // Q_OS_ANDROID
++
++namespace Android::Internal {
++
++// Reads https://host/owner/repo (with .git, /tree/<branch>/<folder>, /commit/<sha>,
++// /releases/tag/<tag>, GitLab's /-/tree/ and Gitea's /src/branch/), host/owner/repo,
++// owner/repo (GitHub), git@host:owner/repo.git, or a copied "git clone <link>".
++GitLink parseGitLink(const QString &text)
++{
++    GitLink link;
++    QString t = text.simplified();
++    static const QRegularExpression cloneRe(QStringLiteral("^git clone (?:.* )?([^ ]+)$"));
++    if (const auto m = cloneRe.match(t); m.hasMatch())
++        t = m.captured(1);
++    const auto bad = [&link](const QString &shown) {
++        link.error = QStringLiteral("\"%1\" isn't a repository link. Paste one such as "
++                                    "https://github.com/owner/repo, or owner/repo.").arg(shown);
++        return link;
++    };
++    if (t.isEmpty() || t.contains(QLatin1Char(' ')))
++        return bad(t);
++
++    // There's no ssh in Quarry's toolchain: the same repository over https.
++    static const QRegularExpression scp(QStringLiteral("^[\\w.-]+@([\\w.-]+):(.+)$"));
++    static const QRegularExpression ssh(QStringLiteral("^ssh://(?:[^@/]+@)?([\\w.-]+)(?::\\d+)?/(.+)$"));
++    QString scheme = QStringLiteral("https"), host, path;
++    if (const auto m = scp.match(t); m.hasMatch()) {
++        host = m.captured(1);
++        path = m.captured(2);
++    } else if (const auto n = ssh.match(t); n.hasMatch()) {
++        host = n.captured(1);
++        path = n.captured(2);
++    } else {
++        static const QRegularExpression web(
++            QStringLiteral("^(https?)://(?:[^@/]*@)?([\\w.-]+(?::\\d+)?)/(.+)$"),
++            QRegularExpression::CaseInsensitiveOption);
++        if (const auto w = web.match(t); w.hasMatch()) {
++            scheme = w.captured(1).toLower();
++            host = w.captured(2);
++            path = w.captured(3);
++        } else if (t.contains(QLatin1String("://"))) {
++            return bad(t);
++        } else {
++            const QStringList p = t.split(QLatin1Char('/'), Qt::SkipEmptyParts);
++            if (p.size() == 2) {
++                host = QStringLiteral("github.com");
++                path = t;
++            } else if (p.size() > 2 && p[0].contains(QLatin1Char('.'))) {
++                host = p[0];
++                path = t.mid(t.indexOf(QLatin1Char('/')) + 1);
++            } else {
++                return bad(t);
++            }
++        }
++    }
++    host = host.toLower();
++    if (host.startsWith(QLatin1String("www.")))
++        host.remove(0, 4);
++    path = path.section(QLatin1Char('?'), 0, 0).section(QLatin1Char('#'), 0, 0);
++
++    QStringList parts = path.split(QLatin1Char('/'), Qt::SkipEmptyParts);
++    qsizetype repoEnd = parts.size();
++    const qsizetype dash = parts.indexOf(QStringLiteral("-"));
++    if (dash >= 2) { // GitLab: groups may nest, "/-/" ends the repository
++        repoEnd = dash;
++        parts.removeAt(dash);
++    } else if (host == QLatin1String("github.com") || host == QLatin1String("bitbucket.org")
++               || host == QLatin1String("codeberg.org")) {
++        repoEnd = qMin<qsizetype>(2, parts.size());
++    } else {
++        for (qsizetype i = 2; i < parts.size(); ++i) {
++            static const QStringList words{QStringLiteral("tree"), QStringLiteral("blob"),
++                                           QStringLiteral("src"), QStringLiteral("commit"),
++                                           QStringLiteral("releases")};
++            if (words.contains(parts[i])) {
++                repoEnd = i;
++                break;
++            }
++        }
++    }
++    QStringList repo = parts.mid(0, repoEnd);
++    QStringList rest = parts.mid(repoEnd);
++    if (repo.isEmpty() || (repo.size() < 2 && !repo.last().endsWith(QLatin1String(".git"))))
++        return bad(t);
++    if (repo.last().endsWith(QLatin1String(".git")))
++        repo.last().chop(4);
++    static const QRegularExpression word(QStringLiteral("^[\\w.~+-]+$"));
++    for (const QString &r : std::as_const(repo))
++        if (!word.match(r).hasMatch() || r == QLatin1String(".") || r == QLatin1String("..")
++            || r.startsWith(QLatin1Char('-')))
++            return bad(t);
++
++    if (rest.size() >= 2) {
++        if (rest[0] == QLatin1String("releases") && rest[1] == QLatin1String("tag"))
++            rest.remove(0, 2);
++        else if (rest[0] == QLatin1String("src")
++                 && (rest[1] == QLatin1String("branch") || rest[1] == QLatin1String("tag")
++                     || rest[1] == QLatin1String("commit")))
++            rest.remove(0, 2);
++        else if (rest[0] == QLatin1String("blob")) { // a file: its folder
++            rest.removeFirst();
++            if (rest.size() > 1)
++                rest.removeLast();
++        } else if (rest[0] == QLatin1String("tree") || rest[0] == QLatin1String("commit")
++                   || rest[0] == QLatin1String("src"))
++            rest.removeFirst();
++        else
++            rest.clear(); // issues, wiki, pulls …: the repository
++        for (const QString &r : std::as_const(rest))
++            if (r.startsWith(QLatin1Char('-')) || r == QLatin1String("..") )
++                return bad(t);
++        link.inside = rest;
++    }
++    link.name = repo.join(QLatin1Char('/'));
++    link.folder = repo.last();
++    link.url = scheme + QStringLiteral("://") + host + QLatin1Char('/') + link.name + QStringLiteral(".git");
++    return link;
++}
++
++} // namespace Android::Internal
++
++#ifdef Q_OS_ANDROID
++
++#include "androidtr.h"
++
++#include <coreplugin/actionmanager/actioncontainer.h>
++#include <coreplugin/actionmanager/actionmanager.h>
++#include <coreplugin/actionmanager/command.h>
++#include <coreplugin/coreconstants.h>
++#include <coreplugin/documentmanager.h>
++#include <coreplugin/icore.h>
++#include <coreplugin/modemanager.h>
++#include <coreplugin/navigationwidget.h>
++
++#include <projectexplorer/projectexplorer.h>
++
++#include <utils/environment.h>
++#include <utils/filepath.h>
++#include <utils/qtcsettings.h>
++
++#include <QAction>
++#include <QCheckBox>
++#include <QDialog>
++#include <QDir>
++#include <QDirIterator>
++#include <QFileDialog>
++#include <QFormLayout>
++#include <QGuiApplication>
++#include <QHBoxLayout>
++#include <QInputDialog>
++#include <QJniObject>
++#include <QLabel>
++#include <QLineEdit>
++#include <QPointer>
++#include <QProcess>
++#include <QProgressBar>
++#include <QPushButton>
++#include <QStandardPaths>
++#include <QTimer>
++#include <QVBoxLayout>
++
++#include <functional>
++
++using namespace Utils;
++
++namespace Android::Internal {
++
++// --- Shared folders ----------------------------------------------------------------------
++
++static const char kFiles[] = "io/qtide/QuarryFiles";
++
++static bool hasStorageAccess()
++{
++    return QJniObject::callStaticMethod<jboolean>(kFiles, "hasAccess", "(Landroid/content/Context;)Z",
++                                                  QNativeInterface::QAndroidApplication::context().object());
++}
++
++static void requestStorageAccess()
++{
++    QJniObject::callStaticMethod<void>(kFiles, "request", "(Landroid/content/Context;)V",
++                                       QNativeInterface::QAndroidApplication::context().object());
++}
++
++static bool isShared(const QString &path)
++{
++    return path.startsWith("/storage/") || path.startsWith("/sdcard") || path.startsWith("/mnt/");
++}
++
++// --- Open from Git Link ------------------------------------------------------------------
++
++// The projects in a folder: of the shallowest folders that have any (three levels deep), one
++// file each. CMakeLists.txt counts when it starts a project; a folder's .pro comes second.
++static QStringList findProjects(const QString &root)
++{
++    static const QStringList skip{"3rdparty", "third_party", "thirdparty", "external", "build", "node_modules"};
++    const auto projectIn = [](const QString &dir) -> QString {
++        QFile cmake(dir + "/CMakeLists.txt");
++        if (cmake.open(QIODevice::ReadOnly)) {
++            static const QRegularExpression re("^\\s*project\\s*\\(",
++                                               QRegularExpression::CaseInsensitiveOption
++                                                   | QRegularExpression::MultilineOption);
++            if (re.match(QString::fromUtf8(cmake.readAll())).hasMatch())
++                return cmake.fileName();
++        }
++        for (const char *suffix : {"*.pro", "*.pyproject", "*.qmlproject"}) {
++            const QStringList files = QDir(dir).entryList({QString::fromLatin1(suffix)}, QDir::Files);
++            if (!files.isEmpty())
++                return dir + '/' + files.first();
++        }
++        return {};
++    };
++    QStringList level{root};
++    for (int depth = 0; depth < 4 && !level.isEmpty(); ++depth) {
++        QStringList found, next;
++        for (const QString &dir : std::as_const(level)) {
++            if (const QString p = projectIn(dir); !p.isEmpty())
++                found << p;
++            for (const QString &sub : QDir(dir).entryList(QDir::Dirs | QDir::NoDotAndDotDot))
++                if (!sub.startsWith('.') && !skip.contains(sub, Qt::CaseInsensitive))
++                    next << dir + '/' + sub;
++        }
++        if (!found.isEmpty())
++            return found;
++        level = next;
++    }
++    return {};
++}
++
++class GitLinkDialog : public QDialog
++{
++public:
++    explicit GitLinkDialog(QWidget *parent)
++        : QDialog(parent)
++    {
++        setWindowTitle(Tr::tr("Open from Git Link"));
++        auto v = new QVBoxLayout(this);
++
++        m_form = new QWidget;
++        auto f = new QVBoxLayout(m_form);
++        f->setContentsMargins(0, 0, 0, 0);
++        f->addWidget(text(Tr::tr("The repository's link, from GitHub, GitLab, or any Git server:")));
++        m_link = new QLineEdit;
++        m_link->setPlaceholderText("https://github.com/owner/repo");
++        m_link->setInputMethodHints(Qt::ImhUrlCharactersOnly | Qt::ImhNoPredictiveText);
++        f->addWidget(m_link);
++        f->addSpacing(8);
++        f->addWidget(text(Tr::tr("Put it in (the repository gets its own folder there):")));
++        auto row = new QHBoxLayout;
++        m_folder = new QLineEdit;
++        QtcSettings *s = Core::ICore::settings();
++        m_folder->setText(s->value("Android/QuarryCloneFolder",
++                                   Core::DocumentManager::projectsDirectory().path()).toString());
++        auto browse = new QPushButton(Tr::tr("Browse..."));
++        row->addWidget(m_folder, 1);
++        row->addWidget(browse);
++        f->addLayout(row);
++        m_shallow = new QCheckBox(Tr::tr("Latest version only (faster, without the history)"));
++        f->addWidget(m_shallow);
++
++        // Shown when a server wants a sign-in.
++        m_signIn = new QWidget;
++        auto form = new QFormLayout(m_signIn);
++        form->setContentsMargins(0, 8, 0, 0);
++        m_user = new QLineEdit;
++        m_token = new QLineEdit;
++        m_token->setEchoMode(QLineEdit::Password);
++        m_token->setInputMethodHints(Qt::ImhSensitiveData | Qt::ImhNoPredictiveText);
++        m_remember = new QCheckBox(Tr::tr("Stay signed in (kept in Quarry's private storage)"));
++        form->addRow(text(Tr::tr("For a private repository, sign in with your user name and an "
++                                 "<b>access token</b> (on GitHub: Settings › Developer settings › "
++                                 "Personal access tokens). Passwords don't work.")));
++        form->addRow(Tr::tr("User name:"), m_user);
++        form->addRow(Tr::tr("Access token:"), m_token);
++        form->addRow(m_remember);
++        m_signIn->hide();
++        f->addWidget(m_signIn);
++        v->addWidget(m_form);
++
++        m_status = text({});
++        v->addWidget(m_status);
++        m_bar = new QProgressBar;
++        m_bar->setRange(0, 0);
++        m_bar->hide();
++        v->addWidget(m_bar);
++        v->addStretch();
++
++        auto buttons = new QHBoxLayout;
++        m_cancel = new QPushButton(Tr::tr("Cancel"));
++        m_go = new QPushButton(Tr::tr("Clone and Open"));
++        m_go->setEnabled(false);
++        browse->setAutoDefault(false);
++        m_cancel->setAutoDefault(false);
++        m_go->setDefault(true);
++        buttons->addStretch();
++        buttons->addWidget(m_cancel);
++        buttons->addWidget(m_go);
++        v->addLayout(buttons);
++
++        connect(m_link, &QLineEdit::textChanged, this,
++                [this](const QString &t) { m_go->setEnabled(!t.trimmed().isEmpty()); });
++        connect(browse, &QPushButton::clicked, this, [this] {
++            withStorageAccess([this] {
++                const QString dir = QFileDialog::getExistingDirectory(
++                    this, Tr::tr("Where to Put the Repository"), m_folder->text());
++                if (!dir.isEmpty())
++                    m_folder->setText(dir);
++            });
++        });
++        connect(m_go, &QPushButton::clicked, this, &GitLinkDialog::start);
++        connect(m_cancel, &QPushButton::clicked, this, &GitLinkDialog::reject);
++        m_link->setFocus();
++    }
++
++    void reject() override
++    {
++        if (m_git) { // the first press stops the clone, the next closes
++            m_cancelled = true;
++            m_git->terminate();
++            QTimer::singleShot(3000, m_git, &QProcess::kill);
++            return;
++        }
++        QDialog::reject();
++    }
++
++private:
++    static QLabel *text(const QString &t)
++    {
++        auto l = new QLabel(t);
++        l->setWordWrap(true);
++        return l;
++    }
++
++    // Runs `then` once Quarry may use shared folders, or was refused (it then shows what it can).
++    void withStorageAccess(const std::function<void()> &then)
++    {
++        if (hasStorageAccess()) {
++            then();
++            return;
++        }
++        requestStorageAccess();
++        auto wait = new QTimer(this);
++        auto left = new bool(false); // the prompt took the focus
++        connect(wait, &QObject::destroyed, [left] { delete left; });
++        connect(wait, &QTimer::timeout, this, [this, wait, then, left, n = 0]() mutable {
++            const bool active = QGuiApplication::applicationState() == Qt::ApplicationActive;
++            if (!active)
++                *left = true;
++            if (hasStorageAccess() || (active && (*left || ++n > 20))) {
++                wait->stop();
++                wait->deleteLater();
++                then();
++            }
++        });
++        wait->start(200);
++    }
++
++    void fail(const QString &why)
++    {
++        setBusy(false);
++        m_status->setText("<span style='color:#c0392b'>" + why.toHtmlEscaped() + "</span>");
++    }
++
++    void setBusy(bool busy)
++    {
++        m_form->setEnabled(!busy);
++        m_go->setEnabled(!busy && !m_link->text().trimmed().isEmpty());
++        m_bar->setVisible(busy);
++        m_bar->setRange(0, 0);
++        m_cancel->setText(busy ? Tr::tr("Stop") : Tr::tr("Cancel"));
++    }
++
++    void start()
++    {
++        if (m_git)
++            return;
++        m_repo = parseGitLink(m_link->text());
++        if (!m_repo.error.isEmpty())
++            return fail(m_repo.error);
++        QString parent = m_folder->text().trimmed();
++        if (parent == "~" || parent.startsWith("~/"))
++            parent.replace(0, 1, QDir::homePath());
++        if (!QDir::isAbsolutePath(parent))
++            return fail(Tr::tr("Choose the folder to put it in (Browse...)."));
++        if (isShared(parent) && !hasStorageAccess()) {
++            withStorageAccess([this] {
++                if (hasStorageAccess())
++                    start();
++                else
++                    fail(Tr::tr("Quarry isn't allowed to use that folder. Allow it, or choose a "
++                                "folder in Quarry's own storage (~/projects)."));
++            });
++            return;
++        }
++        m_parent = QDir::cleanPath(parent);
++        m_dir = m_parent + '/' + m_repo.folder;
++        m_cancelled = false;
++        m_warning.clear();
++        m_ref.clear();
++        m_sub.clear();
++        m_status->clear();
++        setBusy(true);
++        if (QFileInfo::exists(m_dir)) {
++            if (QDir(m_dir).isEmpty()) {
++                m_made = false;
++            } else {
++                // Already cloned: open it. Anything else in the way isn't touched.
++                git({"-C", m_dir, "remote", "get-url", "origin"}, [this](bool ok, const QString &out) {
++                    const GitLink there = parseGitLink(out.trimmed());
++                    if (ok && there.error.isEmpty() && there.url.toLower() == m_repo.url.toLower()) {
++                        m_sub = m_repo.inside.mid(1).join('/');
++                        openProject(Tr::tr("%1 was here already.").arg(m_repo.name));
++                    } else {
++                        fail(Tr::tr("%1 already exists and isn't this repository. Choose another "
++                                    "folder.").arg(m_dir));
++                    }
++                });
++                return;
++            }
++        } else {
++            m_made = true;
++        }
++        if (!QDir().mkpath(m_parent))
++            return fail(Tr::tr("Can't create %1.").arg(m_parent));
++        // "main/examples/calc": where the branch's name ends and the folder begins, only the
++        // server's list of branches tells.
++        if (m_repo.inside.size() > 1) {
++            m_status->setText(Tr::tr("Looking at %1…").arg(m_repo.name));
++            git({"ls-remote", "--heads", "--tags", m_repo.url}, [this](bool ok, const QString &out) {
++                if (!ok)
++                    return gitFailed(out);
++                for (qsizetype n = m_repo.inside.size(); n > 0; --n) {
++                    const QString ref = m_repo.inside.mid(0, n).join('/');
++                    if (out.contains("refs/heads/" + ref + '\n') || out.contains("refs/tags/" + ref + '\n')) {
++                        m_ref = ref;
++                        m_sub = m_repo.inside.mid(n).join('/');
++                        break;
++                    }
++                }
++                if (m_ref.isEmpty()) {
++                    m_ref = m_repo.inside.first(); // a commit
++                    m_sub = m_repo.inside.mid(1).join('/');
++                }
++                clone();
++            });
++            return;
++        }
++        m_ref = m_repo.inside.value(0);
++        clone();
++    }
++
++    void clone()
++    {
++        static const QRegularExpression sha("^[0-9a-fA-F]{7,40}$");
++        const bool commit = sha.match(m_ref).hasMatch();
++        QStringList args{"clone", "--progress"};
++        if (m_shallow->isChecked() && !commit)
++            args << "--depth" << "1";
++        if (!m_ref.isEmpty() && !commit)
++            args << "--branch" << m_ref;
++        args << "--" << m_repo.url << m_dir;
++        m_status->setText(Tr::tr("Cloning %1…").arg(m_repo.name));
++        git(args, [this, commit](bool ok, const QString &out) {
++            if (!ok)
++                return gitFailed(out);
++            if (!commit)
++                return submodules();
++            git({"-C", m_dir, "checkout", "--detach", m_ref}, [this](bool ok, const QString &) {
++                if (!ok)
++                    m_warning = Tr::tr("Commit %1 isn't in it, so this is the latest version.").arg(m_ref);
++                submodules();
++            });
++        });
++    }
++
++    void submodules()
++    {
++        if (!QFileInfo::exists(m_dir + "/.gitmodules"))
++            return openProject({});
++        m_status->setText(Tr::tr("Getting the repositories it includes…"));
++        QStringList args{"-C", m_dir, "submodule", "update", "--init", "--recursive", "--progress"};
++        if (m_shallow->isChecked())
++            args << "--depth" << "1";
++        git(args, [this](bool ok, const QString &) {
++            if (!ok)
++                m_warning = Tr::tr("Some repositories it includes (submodules) couldn't be cloned.");
++            openProject({});
++        });
++    }
++
++    void openProject(const QString &note)
++    {
++        QtcSettings *s = Core::ICore::settings();
++        s->setValue("Android/QuarryCloneFolder", m_parent);
++        if (!m_token->text().isEmpty() && m_remember->isChecked())
++            rememberSignIn();
++        QStringList projects;
++        if (!m_sub.isEmpty())
++            projects = findProjects(m_dir + '/' + m_sub);
++        if (projects.isEmpty())
++            projects = findProjects(m_dir);
++        if (projects.isEmpty()) {
++            fail(Tr::tr("%1 is in %2, but there's no Qt project in it (no CMakeLists.txt or .pro).")
++                     .arg(m_repo.name, m_dir));
++            return;
++        }
++        QString project = projects.first();
++        if (projects.size() > 1) {
++            setBusy(false);
++            QStringList shown;
++            for (const QString &p : std::as_const(projects))
++                shown << p.mid(m_dir.size() + 1);
++            bool ok = false;
++            const QString pick = QInputDialog::getItem(this, Tr::tr("Open from Git Link"),
++                                                       Tr::tr("%1 has several projects. Open:").arg(m_repo.name),
++                                                       shown, 0, false, &ok);
++            if (!ok)
++                return;
++            project = m_dir + '/' + pick;
++        }
++        const QString warning = QStringList{note, m_warning}.join(' ').trimmed();
++        if (!m_warning.isEmpty())
++            qWarning("Open from Git Link: %s", qPrintable(warning));
++        accept();
++        ProjectExplorer::ProjectExplorerPlugin::openProjectWelcomePage(FilePath::fromString(project));
++    }
++
++    // git's words, in ours.
++    void gitFailed(const QString &out)
++    {
++        if (m_made)
++            QDir(m_dir).removeRecursively(); // only what this clone made
++        if (m_cancelled) {
++            setBusy(false);
++            m_status->setText(Tr::tr("Stopped."));
++            return;
++        }
++        const QString l = out.toLower();
++        if (l.contains("could not read username") || l.contains("could not read password")
++            || l.contains("authentication failed") || l.contains("repository not found")
++            || l.contains("returned error: 403") || l.contains("invalid username or")
++            || l.contains("access denied")) {
++            m_signIn->show();
++            return fail(m_token->text().isEmpty()
++                            ? Tr::tr("The server didn't give access to %1: there's no such "
++                                     "repository, or it's private. Check the link, or sign in.")
++                                  .arg(m_repo.name)
++                            : Tr::tr("The server refused this sign-in for %1. Check the user name, "
++                                     "and that the token may read this repository.").arg(m_repo.name));
++        }
++        if (l.contains("remote branch") && l.contains("not found"))
++            return fail(Tr::tr("%1 has no branch or tag \"%2\".").arg(m_repo.name, m_ref));
++        if (l.contains("could not resolve host") || l.contains("failed to connect")
++            || l.contains("couldn't connect") || l.contains("could not connect")
++            || l.contains("network is unreachable"))
++            return fail(Tr::tr("Couldn't reach the server. Check the internet connection and the link."));
++        if (l.contains("no space left"))
++            return fail(Tr::tr("There isn't enough free storage for it."));
++        QString last;
++        for (const QString &line : out.split('\n', Qt::SkipEmptyParts))
++            if (line.startsWith("fatal:") || line.startsWith("error:"))
++                last = line.section(':', 1).trimmed();
++        fail(last.isEmpty() ? Tr::tr("git couldn't clone it.") : Tr::tr("git: %1").arg(last));
++    }
++
++    QProcessEnvironment gitEnvironment()
++    {
++        QProcessEnvironment env = Environment::systemEnvironment().toProcessEnvironment();
++        env.insert("GIT_TERMINAL_PROMPT", "0"); // nobody would see it: fail with a reason
++        env.insert("LC_ALL", "C");
++        if (!m_token->text().isEmpty()) {
++            // Handed over in the environment: never on a command line, in a URL or on disk.
++            const QString ask = QDir::homePath() + "/.quarry-askpass";
++            QFile f(ask);
++            if (f.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
++                f.write("#!/system/bin/sh\ncase \"$1\" in\nUsername*) echo \"$QUARRY_GIT_USER\" ;;\n"
++                        "*) echo \"$QUARRY_GIT_TOKEN\" ;;\nesac\n");
++                f.close();
++                f.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
++            }
++            env.insert("GIT_ASKPASS", ask);
++            env.insert("QUARRY_GIT_USER", m_user->text().trimmed().isEmpty() ? QString("git")
++                                                                             : m_user->text().trimmed());
++            env.insert("QUARRY_GIT_TOKEN", m_token->text().trimmed());
++        }
++        return env;
++    }
++
++    // git's own credential store, so pulling and pushing later work too.
++    void rememberSignIn()
++    {
++        QProcess p;
++        p.setProcessEnvironment(gitEnvironment());
++        p.start("git", {"config", "--global", "credential.helper", "store"});
++        p.waitForFinished(5000);
++        const QString host = m_repo.url.section('/', 2, 2);
++        p.start("git", {"credential", "approve"});
++        p.write(QString("protocol=%1\nhost=%2\nusername=%3\npassword=%4\n\n")
++                    .arg(m_repo.url.section(':', 0, 0), host,
++                         m_user->text().trimmed().isEmpty() ? QString("git") : m_user->text().trimmed(),
++                         m_token->text().trimmed()).toUtf8());
++        p.closeWriteChannel();
++        p.waitForFinished(5000);
++    }
++
++    // Runs git; its progress ("Receiving objects:  42% (…)") moves the bar.
++    void git(const QStringList &args, const std::function<void(bool, const QString &)> &done)
++    {
++        m_out.clear();
++        m_git = new QProcess(this);
++        m_git->setProcessEnvironment(gitEnvironment());
++        m_git->setProcessChannelMode(QProcess::MergedChannels);
++        connect(m_git, &QProcess::readyRead, this, [this] {
++            const QString chunk = QString::fromUtf8(m_git->readAll());
++            m_out += QString(chunk).replace('\r', '\n');
++            static const QRegularExpression re("(Counting|Compressing|Receiving|Resolving|Updating)"
++                                               "[^:\n]*:\\s+(\\d+)%[^\n]*");
++            auto it = re.globalMatch(m_out.right(400));
++            QRegularExpressionMatch last;
++            while (it.hasNext())
++                last = it.next();
++            if (last.hasMatch()) {
++                m_bar->setRange(0, 100);
++                m_bar->setValue(last.captured(2).toInt());
++                m_status->setText(Tr::tr("Cloning %1…").arg(m_repo.name) + "<br><small>"
++                                  + last.captured(0).simplified().toHtmlEscaped() + "</small>");
++            }
++        });
++        const auto finish = [this, done](bool ok) {
++            if (!m_git)
++                return;
++            m_out += QString::fromUtf8(m_git->readAll()).replace('\r', '\n');
++            m_git->deleteLater();
++            m_git = nullptr;
++            done(ok && !m_cancelled, m_out);
++        };
++        connect(m_git, &QProcess::finished, this, [finish](int code, QProcess::ExitStatus st) {
++            finish(st == QProcess::NormalExit && code == 0);
++        });
++        connect(m_git, &QProcess::errorOccurred, this, [this, finish](QProcess::ProcessError e) {
++            if (e == QProcess::FailedToStart) {
++                m_out = "fatal: git didn't start";
++                finish(false);
++            }
++        });
++        m_git->start("git", args);
++    }
++
++    QWidget *m_form = nullptr, *m_signIn = nullptr;
++    QLineEdit *m_link = nullptr, *m_folder = nullptr, *m_user = nullptr, *m_token = nullptr;
++    QCheckBox *m_shallow = nullptr, *m_remember = nullptr;
++    QLabel *m_status = nullptr;
++    QProgressBar *m_bar = nullptr;
++    QPushButton *m_go = nullptr, *m_cancel = nullptr;
++    QProcess *m_git = nullptr;
++    GitLink m_repo;
++    QString m_parent, m_dir, m_ref, m_sub, m_out, m_warning;
++    bool m_made = false, m_cancelled = false;
++};
++
++static void showGitLink()
++{
++    static QPointer<GitLinkDialog> open;
++    if (!open) {
++        open = new GitLinkDialog(Core::ICore::dialogParent());
++        open->setAttribute(Qt::WA_DeleteOnClose);
++        fitToScreen(open, 720, 460);
++    }
++    open->show();
++    open->raise();
++    open->activateWindow();
++}
++
++// --- Narrow windows ----------------------------------------------------------------------
++
++// An upright phone, or a small share of a split screen: the mode bar keeps its icons only and
++// the left sidebar gets out of the editor's way (the button at the bottom left, or Alt+0,
++// shows it). With room again, both are as they were.
++class NarrowLayout : public QObject
++{
++public:
++    explicit NarrowLayout(QWidget *window)
++        : QObject(window), m_window(window)
++    {
++        m_later.setSingleShot(true);
++        m_later.setInterval(200);
++        connect(&m_later, &QTimer::timeout, this, &NarrowLayout::update);
++        window->installEventFilter(this);
++        m_later.start();
++    }
++
++    bool eventFilter(QObject *o, QEvent *e) override
++    {
++        if (e->type() == QEvent::Resize)
++            m_later.start();
++        return QObject::eventFilter(o, e);
++    }
++
++private:
++    void update()
++    {
++        // In characters, so it holds at any scale. An upright phone is ~75 wide, half a
++        // tablet's screen ~100, a whole one 180 and more.
++        const bool narrow = m_window->width() < m_window->fontMetrics().averageCharWidth() * 95;
++        if (m_known && narrow == m_narrow)
++            return;
++        const bool first = !m_known;
++        m_known = true;
++        m_narrow = narrow;
++        // Remembered in the settings: Quarry may be closed narrow and started wide.
++        QtcSettings *s = Core::ICore::settings();
++        const Key key = "Android/QuarryWideLayout"; // "<mode bar style> <sidebar shown>"
++        const QStringList wide = s->value(key).toString().split(' ', Qt::SkipEmptyParts);
++        auto side = Core::NavigationWidget::instance(Core::Side::Left);
++        using Style = Core::ModeManager::Style;
++        if (narrow && !(first && wide.size() == 2)) {
++            s->setValue(key, QString("%1 %2").arg(int(Core::ModeManager::modeStyle()))
++                                 .arg(side && side->isShown() ? 1 : 0));
++            if (Core::ModeManager::modeStyle() == Style::IconsAndText)
++                Core::ModeManager::setModeStyle(Style::IconsOnly);
++            if (side)
++                side->setShown(false);
++        } else if (!narrow && wide.size() == 2) {
++            // What was changed while narrow stays changed.
++            if (Core::ModeManager::modeStyle() == Style::IconsOnly)
++                Core::ModeManager::setModeStyle(Style(wide[0].toInt()));
++            if (side && wide[1] == "1")
++                side->setShown(true);
++            s->remove(key);
++        }
++    }
++
++    QWidget *m_window;
++    QTimer m_later;
++    bool m_known = false, m_narrow = false;
++};
++
++void setupQuarryProjects()
++{
++    QObject::connect(Core::ICore::instance(), &Core::ICore::coreOpened, Core::ICore::instance(),
++                     [] { new NarrowLayout(Core::ICore::mainWindow()); });
++
++    Core::ActionContainer *file = Core::ActionManager::actionContainer(Core::Constants::M_FILE);
++
++    auto git = new QAction(Tr::tr("Open from Git Link..."), Core::ICore::instance());
++    Core::Command *cmd = Core::ActionManager::registerAction(git, "Android.Quarry.OpenGitLink");
++    QObject::connect(git, &QAction::triggered, [] { showGitLink(); });
++    file->addAction(cmd, Core::Constants::G_FILE_OPEN);
++
++    // Gone once it's allowed.
++    auto allow = new QAction(Tr::tr("Allow Access to Device Folders..."), Core::ICore::instance());
++    cmd = Core::ActionManager::registerAction(allow, "Android.Quarry.AllowStorage");
++    cmd->setAttribute(Core::Command::CA_Hide);
++    QObject::connect(allow, &QAction::triggered, [] { requestStorageAccess(); });
++    file->addAction(cmd, Core::Constants::G_FILE_OPEN);
++    const auto update = [allow] {
++        const bool needed = !hasStorageAccess();
++        allow->setEnabled(needed);
++        allow->setVisible(needed);
++    };
++    QObject::connect(qApp, &QGuiApplication::applicationStateChanged, allow, update);
++    update();
++
++    // Asked once, when Quarry has started; later from File or where a folder is picked.
++    QObject::connect(Core::ICore::instance(), &Core::ICore::coreOpened, allow, [] {
++        QTimer::singleShot(1500, Core::ICore::instance(), [] {
++            QtcSettings *s = Core::ICore::settings();
++            if (hasStorageAccess() || s->value("Android/QuarryStorageAsked").toBool())
++                return;
++            s->setValue("Android/QuarryStorageAsked", true);
++            requestStorageAccess();
++        });
++    });
++}
++
++} // namespace Android::Internal
++
++#else
++
++namespace Android::Internal {
++void setupQuarryProjects() {}
++} // namespace Android::Internal
++
++#endif
+diff --git a/src/plugins/android/quarryprojects.h b/src/plugins/android/quarryprojects.h
+new file mode 100644
+index 00000000..51c2cc89
+--- /dev/null
++++ b/src/plugins/android/quarryprojects.h
+@@ -0,0 +1,32 @@
++// Copyright (C) 2026 qt-android-fullport
++// SPDX-License-Identifier: LicenseRef-Qt-Commercial OR GPL-3.0-only WITH Qt-GPL-exception-1.0
++#pragma once
++
++#include <QString>
++#include <QStringList>
++
++QT_BEGIN_NAMESPACE
++class QWidget;
++QT_END_NAMESPACE
++
++// qt-android-fullport (Quarry): where projects come from and live.
++//  - Open from Git Link: clones a repository into a folder and opens the project in it.
++//  - Access to the device's shared folders, asked for once at the start.
++
++namespace Android::Internal {
++
++// A repository's address, understood: what git clones, and what the link points at in it.
++struct GitLink
++{
++    QString url;       // https://github.com/owner/repo.git
++    QString name;      // owner/repo, to show
++    QString folder;    // repo
++    QStringList inside; // after /tree/: a branch or tag, and maybe a folder ("main", "examples")
++    QString error;     // why the link can't be used; empty when it can
++};
++GitLink parseGitLink(const QString &text);
++
++void setupQuarryProjects();
++void fitToScreen(QWidget *dialog, int width, int height); // quarrytools.cpp
++
++} // namespace Android::Internal
 diff --git a/src/plugins/android/quarrytools.cpp b/src/plugins/android/quarrytools.cpp
 new file mode 100644
-index 00000000..706f649f
+index 00000000..f2614bfa
 --- /dev/null
 +++ b/src/plugins/android/quarrytools.cpp
-@@ -0,0 +1,1954 @@
+@@ -0,0 +1,2054 @@
 +// Copyright (C) 2026 qt-android-fullport
 +// SPDX-License-Identifier: LicenseRef-Qt-Commercial OR GPL-3.0-only WITH Qt-GPL-exception-1.0
 +#include "quarrytools.h"
@@ -4593,6 +5765,7 @@ index 00000000..706f649f
 +#include "androidtr.h"
 +#include "androidutils.h"
 +#include "qrcodegen/qrcodegen.hpp"
++#include "quarryprojects.h"
 +
 +#include <coreplugin/actionmanager/actioncontainer.h>
 +#include <coreplugin/actionmanager/actionmanager.h>
@@ -4605,6 +5778,7 @@ index 00000000..706f649f
 +#include <projectexplorer/devicesupport/devicekitaspects.h>
 +#include <projectexplorer/devicesupport/devicemanager.h>
 +#include <projectexplorer/kit.h>
++#include <projectexplorer/kitmanager.h>
 +#include <projectexplorer/project.h>
 +#include <projectexplorer/projectexplorerconstants.h>
 +#include <projectexplorer/projectmanager.h>
@@ -4841,38 +6015,97 @@ index 00000000..706f649f
 +    }
 +}
 +
-+// Makes `serial` the device the active project runs on.
++// The active project's kit, or any Android kit while no project is open.
++static Kit *androidKit()
++{
++    if (Project *p = ProjectManager::startupProject())
++        if (Kit *k = p->activeKit())
++            return k;
++    return KitManager::kit([](const Kit *k) {
++        return RunDeviceTypeKitAspect::deviceTypeId(k) == Constants::ANDROID_DEVICE_TYPE;
++    });
++}
++
++// Makes `serial` the device to run on, for projects opened later too.
 +static void useForRun(const QString &serial)
 +{
-+    if (Project *p = ProjectManager::startupProject()) {
-+        if (Kit *k = p->activeKit()) {
-+            const Id id = Id(Constants::ANDROID_DEVICE_ID).withSuffix(':').withSuffix(serial);
++    const Id id = Id(Constants::ANDROID_DEVICE_ID).withSuffix(':').withSuffix(serial);
++    for (Kit *k : KitManager::kits())
++        if (RunDeviceTypeKitAspect::deviceTypeId(k) == Constants::ANDROID_DEVICE_TYPE)
 +            RunDeviceKitAspect::setDeviceId(k, id);
-+        }
-+    }
 +}
 +
 +static QString runSerial()
 +{
-+    if (Project *p = ProjectManager::startupProject())
-+        if (Kit *k = p->activeKit()) {
-+            const QString id = RunDeviceKitAspect::deviceId(k).toString();
-+            const QString prefix = QString(Constants::ANDROID_DEVICE_ID) + ':';
-+            if (id.startsWith(prefix))
-+                return id.mid(prefix.size());
-+        }
++    if (const Kit *k = androidKit()) {
++        const QString id = RunDeviceKitAspect::deviceId(k).toString();
++        const QString prefix = QString(Constants::ANDROID_DEVICE_ID) + ':';
++        if (id.startsWith(prefix))
++            return id.mid(prefix.size());
++    }
 +    return {};
 +}
 +
-+// Whether the active project's run device is there to run on.
++// Whether the run device is there to run on.
 +static bool runDeviceReady()
 +{
-+    if (Project *p = ProjectManager::startupProject())
-+        if (Kit *k = p->activeKit())
-+            if (const IDeviceConstPtr dev = RunDeviceKitAspect::device(k))
-+                return dev->deviceState() == IDevice::DeviceReadyToUse;
++    if (const Kit *k = androidKit())
++        if (const IDeviceConstPtr dev = RunDeviceKitAspect::device(k))
++            return dev->deviceState() == IDevice::DeviceReadyToUse;
 +    return false;
 +}
++
++// Makes a device that just connected the one to run on, unless another one is ready. This
++// device's own address changes each time Wireless debugging is turned on: follow it.
++static void pickForRun(const QString &serial)
++{
++    const QString current = runSerial();
++    if (current != serial
++        && (!runDeviceReady() || (isLoopbackSerial(current) && isLoopbackSerial(serial))))
++        useForRun(serial);
++}
++
++// adb's list no longer has these: Qt Creator isn't told when a device leaves it, and would
++// go on taking an address that is gone for ready.
++static void markMissing(const QList<AdbDevice> &present)
++{
++    QList<Id> gone;
++    DeviceManager::forEachDevice([&](const IDeviceConstPtr &dev) {
++        const QString id = dev->id().toString(), prefix = QString(Constants::ANDROID_DEVICE_ID) + ':';
++        if (dev->type() != Id(Constants::ANDROID_DEVICE_TYPE) || !id.startsWith(prefix)
++            || dev->machineType() != IDevice::Hardware
++            || dev->deviceState() == IDevice::DeviceDisconnected)
++            return;
++        const QString serial = id.mid(prefix.size());
++        if (!Utils::anyOf(present, [&](const AdbDevice &d) { return d.serial == serial; }))
++            gone << dev->id();
++    });
++    for (const Id id : std::as_const(gone))
++        DeviceManager::setDeviceState(id, IDevice::DeviceDisconnected);
++}
++
++// When to try an address again. Android refuses connections for a moment after Wireless
++// debugging starts, and a handshake fails now and then: several tries, ever further apart.
++class Retries
++{
++public:
++    // Whether to try now; counts it as a try.
++    bool due(const QString &address)
++    {
++        Try &t = m_tries[address];
++        if (t.count >= 10 || (t.count && t.last.elapsed() < qMin(3000 * t.count, 20000)))
++            return false;
++        ++t.count;
++        t.last.start();
++        return true;
++    }
++    void clear() { m_tries.clear(); }
++    void forget(const QString &address) { m_tries.remove(address); }
++
++private:
++    struct Try { int count = 0; QElapsedTimer last; };
++    QHash<QString, Try> m_tries;
++};
 +
 +// Connects paired devices as they appear on the network (and this one, when Wireless
 +// debugging is on), so Run just works after the first pairing.
@@ -4882,13 +6115,13 @@ index 00000000..706f649f
 +    Reconnector()
 +    {
 +        discoveryStart();
-+        m_timer.setInterval(4000);
++        m_timer.setInterval(5000);
 +        connect(&m_timer, &QTimer::timeout, this, &Reconnector::tick);
 +        m_timer.start();
 +        connect(qApp, &QGuiApplication::applicationStateChanged, this, [this](Qt::ApplicationState s) {
 +            if (s == Qt::ApplicationActive) {
 +                discoveryRefresh();
-+                m_tried.clear();
++                m_retries.clear();
 +                tick();
 +            }
 +        });
@@ -4897,11 +6130,12 @@ index 00000000..706f649f
 +    void tick()
 +    {
 +        const QStringList keys = pairedKeys();
-+        if (keys.isEmpty() || m_busy)
++        if (keys.isEmpty() || m_busy
++            || QGuiApplication::applicationState() != Qt::ApplicationActive) // spare the battery
 +            return;
 +        QList<Service> wanted;
 +        for (const Service &s : discovered())
-+            if (!s.pairing && keys.contains(s.deviceKey()) && !m_tried.contains(s.address()))
++            if (!s.pairing && keys.contains(s.deviceKey()))
 +                wanted << s;
 +        if (wanted.isEmpty())
 +            return;
@@ -4909,19 +6143,24 @@ index 00000000..706f649f
 +        adbAsync(this, {"devices"}, [this, wanted](bool, const QString &out) {
 +            const QList<AdbDevice> devs = parseAdbDevices(out);
 +            m_busy = false;
++            markMissing(devs);
 +            for (const Service &s : wanted) {
 +                const QString addr = s.address();
 +                const bool there = Utils::anyOf(devs, [&](const AdbDevice &d) {
 +                    return d.serial == addr && d.state == "device";
 +                });
-+                if (there)
++                if (there) {
++                    m_retries.forget(addr); // it may go and come back
++                    if (!runDeviceReady())
++                        pickForRun(addr);
 +                    continue;
-+                m_tried << addr; // once per appearance: a refused connect isn't retried
++                }
++                if (!m_retries.due(addr))
++                    continue;
 +                adbAsync(this, {"connect", addr}, [addr](bool ok, const QString &out) {
 +                    if (ok && out.contains("connected to"))
 +                        QTimer::singleShot(2000, [addr] { // once Qt Creator has seen it
-+                            if (!runDeviceReady())
-+                                useForRun(addr);
++                            pickForRun(addr);
 +                        });
 +                });
 +            }
@@ -4930,7 +6169,7 @@ index 00000000..706f649f
 +
 +private:
 +    QTimer m_timer;
-+    QSet<QString> m_tried;
++    Retries m_retries;
 +    bool m_busy = false;
 +};
 +
@@ -4963,27 +6202,12 @@ index 00000000..706f649f
 +    return f;
 +}
 +
-+// Sizes a dialog to (w, h) points, or to the screen where that is smaller (a phone).
-+static void fitToScreen(QWidget *dlg, int w, int h)
++// The size a dialog would like; Quarry keeps every dialog inside the screen, whatever its size
++// (DialogKeeper in src/app/qtide_android.cpp).
++void fitToScreen(QWidget *dlg, int w, int h)
 +{
-+    const QScreen *screen = dlg->screen() ? dlg->screen() : QGuiApplication::primaryScreen();
-+    const QRect avail = screen ? screen->availableGeometry() : QRect(0, 0, w, h);
++    const QRect avail = dlg->screen() ? dlg->screen()->availableGeometry() : QRect(0, 0, w, h);
 +    dlg->resize(qMin(w, avail.width()), qMin(h, avail.height()));
-+    // The title bar comes on top of that size, which pushed the buttons under the gesture
-+    // bar on phones: once shown (frame known), shrink and move it inside the free area.
-+    QPointer<QWidget> guard(dlg);
-+    QTimer::singleShot(0, dlg, [guard, avail] {
-+        if (!guard)
-+            return;
-+        const QRect frame = guard->frameGeometry();
-+        const int extra = frame.height() - guard->height();
-+        if (frame.height() > avail.height())
-+            guard->resize(guard->width(), avail.height() - extra);
-+        QRect f = guard->frameGeometry();
-+        f.moveTop(qBound(avail.top(), f.top(), avail.bottom() - f.height() + 1));
-+        f.moveLeft(qBound(avail.left(), f.left(), avail.right() - f.width() + 1));
-+        guard->move(f.topLeft());
-+    });
 +}
 +
 +static QImage qrImage(const QString &text, int scale)
@@ -5036,10 +6260,12 @@ index 00000000..706f649f
 +        steps->addWidget(note(Tr::tr(
 +            "<b>1.</b> Turn on <i>Developer options</i> once: Settings › About › Software "
 +            "information, tap <i>Build number</i> seven times.<br>"
-+            "<b>2.</b> Open Wireless debugging (this button opens it beside Quarry), turn it "
-+            "on, and tap <i>Pair device with pairing code</i>.<br>"
-+            "<b>3.</b> Type the 6-digit code into Quarry's notification (pull down the "
-+            "notification shade; the code stays on screen), or below.")));
++            "<b>2.</b> This button opens Developer options, beside Quarry where there's room. "
++            "Find <i>Wireless debugging</i> (under <i>Debugging</i>), turn it on, tap its name, "
++            "then <i>Pair device with pairing code</i>.<br>"
++            "<b>3.</b> With Settings beside Quarry, type the 6-digit code below and press Enter. "
++            "With Settings covering Quarry, stay there (leaving voids the code): pull down the "
++            "notifications and type it into Quarry's.")));
 +        auto open = new QPushButton(Tr::tr("Open Wireless Debugging"));
 +        connect(open, &QPushButton::clicked, this, [this] {
 +            QJniObject::callStaticMethod<jboolean>(kJavaClass, "openWirelessDebugging",
@@ -5049,6 +6275,7 @@ index 00000000..706f649f
 +                                               "(Landroid/content/Context;)V",
 +                                               appContext().object());
 +            log(Tr::tr("Waiting for the pairing code…"));
++            m_opened = true;
 +        });
 +        auto codeRow = new QHBoxLayout;
 +        m_selfCode = new QLineEdit;
@@ -5057,10 +6284,21 @@ index 00000000..706f649f
 +        m_selfCode->setMaxLength(6);
 +        auto pairSelf = new QPushButton(Tr::tr("Pair"));
 +        connect(pairSelf, &QPushButton::clicked, this, [this] { pairSelfWith(m_selfCode->text()); });
++        connect(m_selfCode, &QLineEdit::returnPressed, this, [this] { pairSelfWith(m_selfCode->text()); });
 +        steps->addWidget(open, 0, Qt::AlignLeft);
 +        codeRow->addWidget(m_selfCode, 1);
 +        codeRow->addWidget(pairSelf);
 +        steps->addLayout(codeRow);
++        m_selfMessage = note({});
++        m_selfMessage->hide();
++        steps->addWidget(m_selfMessage);
++        m_allowNotes = new QPushButton(Tr::tr("Allow Quarry's Notifications"));
++        connect(m_allowNotes, &QPushButton::clicked, this, [] {
++            QJniObject::callStaticMethod<void>(kJavaClass, "openNotificationSettings",
++                                               "(Landroid/content/Context;)V", appContext().object());
++        });
++        m_allowNotes->hide();
++        steps->addWidget(m_allowNotes, 0, Qt::AlignLeft);
 +        sv->addWidget(m_selfSteps);
 +        auto connectSelf = new QPushButton(Tr::tr("Connect This Device"));
 +        connect(connectSelf, &QPushButton::clicked, this, &DevicesDialog::connectSelf);
@@ -5104,6 +6342,8 @@ index 00000000..706f649f
 +        m_addressCode->setMaxLength(6);
 +        auto go = new QPushButton(Tr::tr("Pair or Connect"));
 +        connect(go, &QPushButton::clicked, this, &DevicesDialog::byAddress);
++        connect(m_address, &QLineEdit::returnPressed, this, &DevicesDialog::byAddress);
++        connect(m_addressCode, &QLineEdit::returnPressed, this, &DevicesDialog::byAddress);
 +        addrRow->addWidget(m_address, 2);
 +        addrRow->addWidget(m_addressCode, 1);
 +        av->addLayout(addrRow);
@@ -5128,6 +6368,10 @@ index 00000000..706f649f
 +        outer->addWidget(scroll);
 +        outer->addWidget(buttons);
 +        setStyleSheet("QFrame#QuarryCard { border-radius: 8px; }");
++        // Enter in a code field pairs. It must not press the dialog's first button: that is
++        // Open Wireless Debugging, which closes the pairing screen and voids its code.
++        for (QPushButton *b : findChildren<QPushButton *>())
++            b->setAutoDefault(false);
 +
 +        connect(&m_timer, &QTimer::timeout, this, &DevicesDialog::poll);
 +        m_timer.start(1000);
@@ -5157,6 +6401,12 @@ index 00000000..706f649f
 +            log(Tr::tr("Network discovery: %1").arg(status));
 +        m_lastStatus = status;
 +
++        QJniObject::callStaticMethod<void>(kJavaClass, "repostPairingNotification",
++                                           "(Landroid/content/Context;)V", appContext().object());
++        // Android asks about notifications by itself, but only once per install.
++        m_allowNotes->setVisible(
++            m_opened && !QJniObject::callStaticMethod<jboolean>(
++                kJavaClass, "notificationsAllowed", "(Landroid/content/Context;)Z", appContext().object()));
 +        const QString code = QJniObject::callStaticObjectMethod(kJavaClass, "takePairingCode",
 +                                                                "()Ljava/lang/String;").toString();
 +        if (!code.isEmpty()) {
@@ -5176,6 +6426,7 @@ index 00000000..706f649f
 +    {
 +        adbAsync(this, {"devices", "-l"}, [this](bool, const QString &out) {
 +            m_devices = parseAdbDevices(out);
++            markMissing(m_devices);
 +            updateConnected();
 +            updateSelf();
 +        });
@@ -5244,6 +6495,7 @@ index 00000000..706f649f
 +                    row->addWidget(new QLabel(Tr::tr("✓ Runs here")));
 +                } else {
 +                    auto use = new QPushButton(Tr::tr("Run Here"));
++                    use->setAutoDefault(false);
 +                    const QString serial = d.serial;
 +                    connect(use, &QPushButton::clicked, this, [this, serial] {
 +                        useForRun(serial);
@@ -5298,17 +6550,24 @@ index 00000000..706f649f
 +        m_selfSteps->setVisible(serial.isEmpty());
 +        m_connectSelf->setVisible(serial.isEmpty() && conn && !pair);
 +        if (serial.isEmpty() && conn && !pair && !m_busySelf
-+            && pairedKeys().contains(conn->deviceKey()) && !m_autoTried.contains(conn->address())) {
-+            m_autoTried << conn->address();
++            && pairedKeys().contains(conn->deviceKey()) && m_retries.due(conn->address())) {
 +            connectSelf();
 +        }
++    }
++
++    // Said by the code field as well: the log is further down.
++    void say(const QString &text)
++    {
++        log(text);
++        m_selfMessage->setText("<i>" + text.toHtmlEscaped() + "</i>");
++        m_selfMessage->show();
 +    }
 +
 +    void pairSelfWith(const QString &code)
 +    {
 +        const QString c = code.trimmed();
 +        if (c.size() != 6) {
-+            log(Tr::tr("The pairing code has 6 digits."));
++            say(Tr::tr("The pairing code has 6 digits."));
 +            return;
 +        }
 +        if (m_busySelf)
@@ -5319,11 +6578,11 @@ index 00000000..706f649f
 +            // and poll() pairs when the screen shows up (or looks for its port directly).
 +            m_pendingCode = c;
 +            m_pendingTimer.start();
-+            log(Tr::tr("Looking for the pairing screen…"));
++            say(Tr::tr("Looking for the pairing screen…"));
 +            return;
 +        }
 +        m_busySelf = true;
-+        log(Tr::tr("Pairing with this device…"));
++        say(Tr::tr("Pairing with this device…"));
 +        const QString key = pair->deviceKey();
 +        adbAsync(this, {"pair", "127.0.0.1:" + QString::number(pair->port), c},
 +                 [this, key](bool ok, const QString &out) {
@@ -5354,7 +6613,7 @@ index 00000000..706f649f
 +    {
 +        if (i >= ports.size()) {
 +            selfPairDone(false, {});
-+            log(Tr::tr("Couldn't find the pairing screen. In Wireless debugging, tap \"Pair "
++            say(Tr::tr("Couldn't find the pairing screen. In Wireless debugging, tap \"Pair "
 +                       "device with pairing code\" and enter the code it shows."));
 +            return;
 +        }
@@ -5376,10 +6635,11 @@ index 00000000..706f649f
 +                                           "(Landroid/content/Context;)V", appContext().object());
 +        if (!paired) {
 +            if (!key.isEmpty())
-+                log(Tr::tr("Pairing failed. Check the code and try again (the code changes "
++                say(Tr::tr("Pairing failed. Check the code and try again (the code changes "
 +                           "each time the pairing screen opens)."));
 +            return;
 +        }
++        say(Tr::tr("Paired. Connecting…"));
 +        rememberPaired(key.isEmpty() ? selfKey() : key);
 +        m_selfCode->clear();
 +        // The connect service of this device: same key; give discovery a moment.
@@ -5416,7 +6676,7 @@ index 00000000..706f649f
 +    {
 +        if (i >= ports.size()) {
 +            m_busySelf = false;
-+            log(Tr::tr("Couldn't connect. Is Wireless debugging on, and this device paired?"));
++            say(Tr::tr("Couldn't connect. Is Wireless debugging on, and this device paired?"));
 +            return;
 +        }
 +        const QString addr = QString("127.0.0.1:%1").arg(ports[i]);
@@ -5455,8 +6715,7 @@ index 00000000..706f649f
 +        Core::ICore::settings()->setValue("Android/QtIdeLastConnect", addr);
 +        // Wait for the device to come up, then make it the one to run on if none is set.
 +        QTimer::singleShot(1500, this, [this, addr] {
-+            if (!runDeviceReady())
-+                useForRun(addr);
++            pickForRun(addr);
 +            m_connectedKey.clear();
 +            refreshDevices();
 +        });
@@ -5525,10 +6784,13 @@ index 00000000..706f649f
 +                connect(pairBtn, &QPushButton::clicked, this, [this, p, code] {
 +                    pairOther(p, code->text().trimmed());
 +                });
++                pairBtn->setAutoDefault(false);
++                connect(code, &QLineEdit::returnPressed, pairBtn, &QPushButton::click);
 +                row->addWidget(code);
 +                row->addWidget(pairBtn);
 +            } else if (conn && !connected) {
 +                auto c = new QPushButton(Tr::tr("Connect"));
++                c->setAutoDefault(false);
 +                const QString addr = conn->address();
 +                const QString k = devKey;
 +                connect(c, &QPushButton::clicked, this, [this, addr, k] {
@@ -5660,16 +6922,17 @@ index 00000000..706f649f
 +    int m_ticks = 0;
 +    QList<Service> m_services;
 +    QList<AdbDevice> m_devices;
-+    QString m_lastStatus, m_connectedKey, m_nearbyKey;
++    QString m_lastStatus, m_connectedKey, m_nearbyKey = "not shown yet";
 +    QVBoxLayout *m_connected = nullptr, *m_nearby = nullptr;
 +    QLabel *m_selfStatus = nullptr, *m_qr = nullptr;
 +    QWidget *m_selfSteps = nullptr;
-+    QPushButton *m_connectSelf = nullptr, *m_qrButton = nullptr;
++    QLabel *m_selfMessage = nullptr;
++    QPushButton *m_connectSelf = nullptr, *m_qrButton = nullptr, *m_allowNotes = nullptr;
 +    QLineEdit *m_selfCode = nullptr, *m_address = nullptr, *m_addressCode = nullptr;
 +    QHash<QString, QPointer<QLineEdit>> m_codeFields;
 +    QPlainTextEdit *m_log = nullptr;
-+    QSet<QString> m_autoTried;
-+    bool m_busySelf = false, m_qrBusy = false;
++    Retries m_retries;
++    bool m_busySelf = false, m_qrBusy = false, m_opened = false;
 +    QString m_pendingCode;
 +    QElapsedTimer m_pendingTimer;
 +    QString m_qrName, m_qrPassword;
@@ -6493,24 +7756,33 @@ index 00000000..706f649f
 +    Core::ActionContainer *build = Core::ActionManager::actionContainer(
 +        ProjectExplorer::Constants::M_BUILDPROJECT);
 +
++    // Together at the top: at the end, tall menus wrapped them into a second column.
++    const Id group = "Android.Quarry.Group";
++    if (build)
++        build->insertGroup(ProjectExplorer::Constants::G_BUILD_ALLPROJECTS, group);
++
 +    auto devices = new QAction(Tr::tr("Devices…"), Core::ICore::instance());
 +    Core::Command *cmd = Core::ActionManager::registerAction(devices, "Android.Quarry.Devices");
 +    QObject::connect(devices, &QAction::triggered, [] { showQuarryDevices(); });
 +    if (build)
-+        build->addAction(cmd, ProjectExplorer::Constants::G_BUILD_RUN);
++        build->addAction(cmd, group);
 +
 +    auto exportApk = new QAction(exportIcon(), Tr::tr("Build and Export APK…"), Core::ICore::instance());
 +    cmd = Core::ActionManager::registerAction(exportApk, "Android.Quarry.ExportApk");
 +    QObject::connect(exportApk, &QAction::triggered, [] { exportQuarryApk(); });
 +    if (build)
-+        build->addAction(cmd, ProjectExplorer::Constants::G_BUILD_BUILD);
++        build->addAction(cmd, group);
 +    Core::ModeManager::addAction(exportApk, 70); // under Build (80) in the mode bar
 +
 +    auto settings = new QAction(Tr::tr("Android App Settings…"), Core::ICore::instance());
 +    cmd = Core::ActionManager::registerAction(settings, "Android.Quarry.AppSettings");
 +    QObject::connect(settings, &QAction::triggered, [] { showQuarryAppSettings(); });
-+    if (build)
-+        build->addAction(cmd, ProjectExplorer::Constants::G_BUILD_BUILD);
++    if (build) {
++        build->addAction(cmd, group);
++        build->addSeparator(group);
++    }
++
++    setupQuarryProjects();
 +
 +    auto updateEnabled = [exportApk, settings] {
 +        const bool has = ProjectManager::startupProject() != nullptr;
@@ -6561,7 +7833,7 @@ index 00000000..cbf464b4
 +
 +} // namespace Android::Internal
 diff --git a/src/plugins/coreplugin/icore.cpp b/src/plugins/coreplugin/icore.cpp
-index ad7b2eac..c6eda9f2 100644
+index ad7b2eac..689ca89b 100644
 --- a/src/plugins/coreplugin/icore.cpp
 +++ b/src/plugins/coreplugin/icore.cpp
 @@ -1338,6 +1338,22 @@ void ICorePrivate::init()
@@ -6599,6 +7871,49 @@ index ad7b2eac..c6eda9f2 100644
          connect(&m_trimTimer, &QTimer::timeout, this, [] { malloc_trim(0); });
  #endif
      }
+@@ -2667,8 +2686,14 @@ void ICorePrivate::restoreWindowState()
+     NANOTRACE_SCOPE("Core", "MainWindow::restoreWindowState");
+     QtcSettings *settings = &userSettings();
+     settings->beginGroup(settingsGroup);
++#ifdef Q_OS_ANDROID
++    // qt-android-fullport: the window always fills what Android gives Quarry. The size saved
++    // last time may be from the other orientation, and would stay until the next rotation.
++    m_mainwindow->setWindowState(Qt::WindowMaximized);
++#else
+     if (!m_mainwindow->restoreGeometry(settings->value(windowGeometryKey).toByteArray()))
+         m_mainwindow->resize(1260, 700); // size without window decoration
++#endif
+     m_mainwindow->restoreState(settings->value(windowStateKey).toByteArray());
+     settings->endGroup();
+ 
+diff --git a/src/plugins/coreplugin/navigationwidget.cpp b/src/plugins/coreplugin/navigationwidget.cpp
+index 913c25bd..9311a4fe 100644
+--- a/src/plugins/coreplugin/navigationwidget.cpp
++++ b/src/plugins/coreplugin/navigationwidget.cpp
+@@ -203,6 +203,11 @@ NavigationWidget::~NavigationWidget()
+     delete d;
+ }
+ 
++NavigationWidget *NavigationWidget::instance(Side side)
++{
++    return Core::instance(side);
++}
++
+ QWidget *NavigationWidget::activateSubWidget(Id factoryId, Side fallbackSide)
+ {
+     NavigationWidget *navigationWidget = instance(fallbackSide);
+diff --git a/src/plugins/coreplugin/navigationwidget.h b/src/plugins/coreplugin/navigationwidget.h
+index 1d49a546..d268f66c 100644
+--- a/src/plugins/coreplugin/navigationwidget.h
++++ b/src/plugins/coreplugin/navigationwidget.h
+@@ -81,6 +81,7 @@ public:
+     void setShown(bool b);
+ 
+     static QWidget *activateSubWidget(Utils::Id factoryId, Side fallbackSide);
++    static NavigationWidget *instance(Side side); // qt-android-fullport: for narrow windows
+ 
+     int storedWidth();
+ 
 diff --git a/src/plugins/cppeditor/clangdsettings.cpp b/src/plugins/cppeditor/clangdsettings.cpp
 index cb1b6e25..8bbe89f7 100644
 --- a/src/plugins/cppeditor/clangdsettings.cpp
@@ -6616,6 +7931,57 @@ index cb1b6e25..8bbe89f7 100644
      const std::optional<quint64> totalRam = Utils::HostOsInfo::totalMemoryInstalledInBytes();
      return !totalRam || *totalRam >= minRam;
  }
+diff --git a/src/plugins/projectexplorer/buildconfiguration.cpp b/src/plugins/projectexplorer/buildconfiguration.cpp
+index 4ec942ac..4145d4c4 100644
+--- a/src/plugins/projectexplorer/buildconfiguration.cpp
++++ b/src/plugins/projectexplorer/buildconfiguration.cpp
+@@ -42,6 +42,7 @@
+ #include <utils/variablechooser.h>
+ 
+ #include <QCheckBox>
++#include <QCryptographicHash>
+ #include <QDebug>
+ #include <QFormLayout>
+ #include <QLoggingCategory>
+@@ -784,6 +785,13 @@ void BuildConfiguration::updateDefaultRunConfigurations()
+     }
+ 
+     // Do actual changes:
++#ifdef Q_OS_ANDROID
++    // qt-android-fullport: the first one becomes the one to run. A command-line tool built
++    // beside the app has nothing to show on Android: apps with a window come first.
++    std::stable_partition(newConfigured.begin(), newConfigured.end(), [](RunConfiguration *rc) {
++        return !rc->buildTargetInfo().usesTerminal;
++    });
++#endif
+     for (RunConfiguration *rc : std::as_const(newConfigured))
+         addRunConfiguration(rc, NameHandling::Uniquify);
+     for (RunConfiguration *rc : std::as_const(newUnconfigured))
+@@ -1296,6 +1304,24 @@ FilePath BuildConfiguration::rawBuildDirectoryFromTemplate(
+         buildPropertiesSettings().buildDirectoryTemplate()));
+     qCDebug(bcLog) << "build dir template:" << buildDir.toUserOutput();
+ 
++#ifdef Q_OS_ANDROID
++    // qt-android-fullport: the device's shared folders (Documents, SD cards) can't hold
++    // symlinks nor run programs, so projects there are built in Quarry's own storage.
++    if (const QString project = projectFilePath.path();
++        buildDir.isRelativePath() && !buildDir.path().startsWith('%')
++        && (project.startsWith("/storage/") || project.startsWith("/sdcard/")
++            || project.startsWith("/mnt/"))) {
++        const FilePath dir = projectFilePath.parentDir();
++        const QString hash = QString::fromLatin1(
++            QCryptographicHash::hash(dir.path().toUtf8(), QCryptographicHash::Sha1).toHex().left(6));
++        QString rel = buildDir.path();
++        while (rel.startsWith("./") || rel.startsWith("../"))
++            rel.remove(0, rel.indexOf('/') + 1);
++        return FilePath::fromString(QDir::homePath() + "/builds/" + dir.fileName() + '-' + hash
++                                    + '/' + rel);
++    }
++#endif
++
+     // If it's a relative path, we are done.
+     if (buildDir.isRelativePath() && !buildDir.path().startsWith('%'))
+         return buildDir;
 diff --git a/src/plugins/projectexplorer/kitmanager.cpp b/src/plugins/projectexplorer/kitmanager.cpp
 index 7a0cdfb2..d435d58a 100644
 --- a/src/plugins/projectexplorer/kitmanager.cpp
@@ -6853,6 +8219,20 @@ index 08d2d573..35a7f5b7 100644
                  // set vars to new location
                  const FilePaths::Iterator end = filesToOpen.end();
                  for (FilePaths::Iterator it = filesToOpen.begin(); it != end; ++it) {
+diff --git a/src/plugins/terminal/terminalsettings.cpp b/src/plugins/terminal/terminalsettings.cpp
+index 1ee6d1bb..de84a474 100644
+--- a/src/plugins/terminal/terminalsettings.cpp
++++ b/src/plugins/terminal/terminalsettings.cpp
+@@ -48,6 +48,9 @@ static QString defaultFontFamily()
+ 
+ static int defaultFontSize()
+ {
++#ifdef Q_OS_ANDROID
++    return 14; // qt-android-fullport: like the editor's; 9 is tiny on tablets
++#endif
+     if (Utils::HostOsInfo::isMacHost())
+         return 12;
+     if (Utils::HostOsInfo::isAnyUnixHost())
 diff --git a/src/plugins/texteditor/fontsettings.cpp b/src/plugins/texteditor/fontsettings.cpp
 index 35fe4eca..ac418b59 100644
 --- a/src/plugins/texteditor/fontsettings.cpp
@@ -6938,6 +8318,34 @@ index 60a1e3f0..1ea341fb 100644
                  }
              },
              Group {
+diff --git a/src/plugins/welcome/welcomeplugin.cpp b/src/plugins/welcome/welcomeplugin.cpp
+index 32402823..169edfa4 100644
+--- a/src/plugins/welcome/welcomeplugin.cpp
++++ b/src/plugins/welcome/welcomeplugin.cpp
+@@ -69,11 +69,23 @@ public:
+         auto newButton = new QtcButton(Tr::tr("Create Project..."), QtcButton::MediumPrimary);
+         auto openButton = new QtcButton(Tr::tr("Open Project..."), QtcButton::MediumSecondary);
+ 
++#ifdef Q_OS_ANDROID
++        // qt-android-fullport: File > Open from Git Link (android/quarryprojects.cpp)
++        auto gitButton = new QtcButton(Tr::tr("Open from Git..."), QtcButton::MediumSecondary);
++        connect(gitButton, &QtcButton::clicked, this, [] {
++            if (Command *cmd = ActionManager::command("Android.Quarry.OpenGitLink"))
++                cmd->action()->trigger();
++        });
++#else
++        auto gitButton = new QWidget;
++#endif
++
+         using namespace Layouting;
+         Column {
+             Row {
+                 m_pluginButtons,
+                 st,
++                gitButton,
+                 openButton,
+                 newButton,
+                 spacing(GapHXl),
 diff --git a/src/shared/qtsingleapplication/qtsingleapplication.cpp b/src/shared/qtsingleapplication/qtsingleapplication.cpp
 index c0640abd..249da8dd 100644
 --- a/src/shared/qtsingleapplication/qtsingleapplication.cpp

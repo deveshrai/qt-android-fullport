@@ -1,0 +1,28 @@
+--- a/qtbase/src/plugins/platforms/android/androidjnimain.cpp
++++ b/qtbase/src/plugins/platforms/android/androidjnimain.cpp
+@@ -110,6 +110,12 @@
+     void setAndroidPlatformIntegration(QAndroidPlatformIntegration *androidPlatformIntegration)
+     {
+         m_androidPlatformIntegration = androidPlatformIntegration;
++        // qt-android-fullport: the size may have changed after the screen was created and
++        // before it could be told. No change, no effect.
++        if (const QRect r = QAndroidPlatformScreen::defaultAvailableGeometry();
++            m_androidPlatformIntegration && !r.isEmpty()) {
++            m_androidPlatformIntegration->setAvailableGeometry(r);
++        }
+         QtAndroid::notifyNativePluginIntegrationReady((bool)m_androidPlatformIntegration);
+ 
+         // flush the pending state if necessary.
+@@ -602,8 +608,11 @@
+     const QRect availableGeometry(0, 0, availableWidth, availableHeight);
+     if (m_androidPlatformIntegration)
+         m_androidPlatformIntegration->setAvailableGeometry(availableGeometry);
+-    else if (QAndroidPlatformScreen::defaultAvailableGeometry().isNull())
++    else if (!availableGeometry.isEmpty()) {
++        // qt-android-fullport: the latest one, not the first: the device may be turned, or its
++        // screen split, while the app is still loading.
+         QAndroidPlatformScreen::defaultAvailableGeometry() = availableGeometry;
++    }
+ }
+ Q_DECLARE_JNI_NATIVE_METHOD(handleLayoutSizeChanged)
+ 
