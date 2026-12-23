@@ -299,5 +299,22 @@ Legend: ✅ verified (emulator; 📱 = also on a Galaxy Tab SM-X840, Android 17)
   decodes to `WIFI:T:ADB;S:quarry-…;P:…;;`; App Settings on WordCounter wrote the block,
   the installed app shows "Word Counter", the chosen icon, CAMERA, minSdk 36; Build and
   Export APK saved the full 37.7 MB APK to Downloads through Android's picker.
+- ✅📱 Devices nearby show the name they give themselves (Wireless debugging's TXT
+  `given_name`, e.g. "Sam's Galaxy Tab") with the serial underneath; unpaired ones say how
+  to pair, and Connect on one says it isn't paired yet.
+- ✅📱 A device whose record lapses stays listed for 10 minutes (phones in power saving
+  miss the multicast queries that refresh it, though their port still works; seen with the
+  Fold, whose record expired after 2 minutes). Opening Devices, or coming back to Quarry,
+  restarts the queries so answers come quickly.
+- ✅ This device: a pairing code that comes in before discovery has seen the pairing
+  screen is kept; Quarry pairs when the screen shows up, or after 5 s tries the device's
+  own open ports (for networks that drop multicast).
+- ✅📱 *Open Wireless Debugging*'s intent lands on Developer options with Wireless
+  debugging highlighted (Android 17 emulator).
 - 🔧 Not yet checked on hardware: pairing by code (this device and others) and by QR code.
+  The emulator can't: its Wireless debugging says "IP address & Port: Unavailable (Not
+  allowed)" on the virtual Wi-Fi.
+- ℹ️ Android 16+ shows debuggable apps a "not 16 KB compatible … Unknown error" warning
+  for Quarry's libraries. They are 16 KB aligned (LOAD p_align 0x4000); the checker probably can't
+  read them because they're stored compressed (`extractNativeLibs`, which Quarry needs).
 - ⚠️ Phone portrait: the Projects page (Configure Project) is cramped; use landscape.

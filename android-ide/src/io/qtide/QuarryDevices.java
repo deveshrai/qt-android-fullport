@@ -46,9 +46,15 @@ public class QuarryDevices
 
     private static class Found
     {
-        String type, name, host = "", port = "";
+        String type, name, host = "", port = "", label = "";
         boolean self;
+        boolean fresh;  // resolved since discovery (re)started
+        long lostAt;    // when discovery last reported it gone, 0 while it's there
     }
+
+    // A device whose connect record lapses stays listed this long: phones in power saving
+    // often miss the multicast queries that would refresh it, while its port still works.
+    private static final long KEEP_LOST_MS = 10 * 60 * 1000;
 
     private static NsdManager s_nsd;
     private static Context s_context;
@@ -81,10 +87,29 @@ public class QuarryDevices
         });
     }
 
-    public static synchronized void stop()
+    // Starts asking afresh, keeping what was found: Android queries often at first and then
+    // less and less, so a dialog that opens after a while would wait long for answers.
+    public static synchronized void refresh(Context context)
     {
-        if (s_nsd == null)
+        if (s_nsd == null) {
+            start(context);
             return;
+        }
+        stopListeners();
+        for (Found f : s_found.values())
+            f.fresh = false;
+        s_handler.post(() -> {
+            synchronized (QuarryDevices.class) {
+                if (s_nsd == null)
+                    return;
+                for (String type : new String[] {CONNECT, PAIRING})
+                    discover(type);
+            }
+        });
+    }
+
+    private static void stopListeners()
+    {
         for (NsdManager.DiscoveryListener l : s_listeners) {
             try {
                 s_nsd.stopServiceDiscovery(l);
@@ -96,6 +121,13 @@ public class QuarryDevices
         s_toResolve.clear();
         s_queued.clear();
         s_resolving = false;
+    }
+
+    public static synchronized void stop()
+    {
+        if (s_nsd == null)
+            return;
+        stopListeners();
         s_found.clear();
         s_nsd = null;
     }
@@ -107,9 +139,12 @@ public class QuarryDevices
         StringBuilder out = new StringBuilder();
         if (!s_status.isEmpty())
             out.append("#status\t").append(s_status).append('\n');
+        long now = System.currentTimeMillis();
+        s_found.values().removeIf(f -> f.lostAt != 0 && now - f.lostAt > KEEP_LOST_MS);
         for (Found f : s_found.values()) {
             out.append(f.type).append('\t').append(f.name).append('\t').append(f.host)
-               .append('\t').append(f.port).append('\t').append(f.self ? "self" : "").append('\n');
+               .append('\t').append(f.port).append('\t').append(f.self ? "self" : "")
+               .append('\t').append(f.label).append('\n');
         }
         return out.toString();
     }
@@ -135,8 +170,11 @@ public class QuarryDevices
                         s_found.put(k, f);
                     }
                     // Once per service: discovery reports the same ones again and again.
+                    // Found again after a refresh or a loss, it's resolved again (the port
+                    // changes when Wireless debugging is turned off and on).
                     Found f = s_found.get(k);
-                    if (f.host.isEmpty() && !s_queued.contains(k)) {
+                    f.lostAt = 0;
+                    if (!f.fresh && !s_queued.contains(k)) {
                         s_queued.add(k);
                         s_toResolve.add(info);
                         resolveNext();
@@ -147,8 +185,19 @@ public class QuarryDevices
             {
                 synchronized (QuarryDevices.class) {
                     String k = key(type, info.getServiceName());
-                    s_found.remove(k);
                     s_queued.remove(k);
+                    Found f = s_found.get(k);
+                    // A pairing screen that closed is gone for good; a device that stopped
+                    // answering is kept for a while (see KEEP_LOST_MS).
+                    if (f == null)
+                        return;
+                    if (type.equals(PAIRING) || f.host.isEmpty()) {
+                        s_found.remove(k);
+                    } else {
+                        f.fresh = false;
+                        if (f.lostAt == 0)
+                            f.lostAt = System.currentTimeMillis();
+                    }
                 }
             }
         };
@@ -201,6 +250,12 @@ public class QuarryDevices
                             f.host = i.getHost().getHostAddress();
                             f.port = Integer.toString(i.getPort());
                             f.self = isLocal(i.getHost());
+                            f.fresh = true;
+                            String label = attribute(i, "given_name");
+                            if (label.isEmpty())
+                                label = attribute(i, "name");
+                            if (!label.isEmpty())
+                                f.label = label;
                         }
                         resolveNext();
                     }
@@ -208,6 +263,20 @@ public class QuarryDevices
             });
         } catch (RuntimeException e) {
             s_resolving = false;
+        }
+    }
+
+    // Wireless debugging's TXT record: given_name (the device name people chose), name (model).
+    private static String attribute(NsdServiceInfo info, String key)
+    {
+        try {
+            byte[] v = info.getAttributes().get(key);
+            if (v == null)
+                return "";
+            return new String(v, java.nio.charset.StandardCharsets.UTF_8)
+                .replace('\t', ' ').replace('\n', ' ').trim();
+        } catch (RuntimeException e) {
+            return "";
         }
     }
 

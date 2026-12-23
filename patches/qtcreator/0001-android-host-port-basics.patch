@@ -4576,10 +4576,10 @@ index 00000000..91354bbb
 +}
 diff --git a/src/plugins/android/quarrytools.cpp b/src/plugins/android/quarrytools.cpp
 new file mode 100644
-index 00000000..1b1eeea3
+index 00000000..567f02e6
 --- /dev/null
 +++ b/src/plugins/android/quarrytools.cpp
-@@ -0,0 +1,1855 @@
+@@ -0,0 +1,1939 @@
 +// Copyright (C) 2026 qt-android-fullport
 +// SPDX-License-Identifier: LicenseRef-Qt-Commercial OR GPL-3.0-only WITH Qt-GPL-exception-1.0
 +#include "quarrytools.h"
@@ -4646,6 +4646,7 @@ index 00000000..1b1eeea3
 +#include <QScreen>
 +#include <QScrollArea>
 +#include <QSettings>
++#include <QElapsedTimer>
 +#include <QTimer>
 +#include <QToolButton>
 +#include <QVBoxLayout>
@@ -4770,6 +4771,7 @@ index 00000000..1b1eeea3
 +{
 +    bool pairing = false; // _adb-tls-pairing (a "Pair device" screen is open) or -connect
 +    QString name, host;
++    QString label; // the device's name, e.g. "Sam's Galaxy Tab", when it says
 +    int port = 0;
 +    bool self = false;
 +    // "RZGL62ZE1AZ" from "adb-RZGL62ZE1AZ-UtQORj": the same for both services of a device.
@@ -4785,6 +4787,14 @@ index 00000000..1b1eeea3
 +static void discoveryStart()
 +{
 +    QJniObject::callStaticMethod<void>(kJavaClass, "start", "(Landroid/content/Context;)V",
++                                       appContext().object());
++}
++
++// Asks the network afresh, keeping what was found (for a dialog that just opened, or when
++// Quarry comes back from Settings with a pairing screen open).
++static void discoveryRefresh()
++{
++    QJniObject::callStaticMethod<void>(kJavaClass, "refresh", "(Landroid/content/Context;)V",
 +                                       appContext().object());
 +}
 +
@@ -4808,6 +4818,7 @@ index 00000000..1b1eeea3
 +        s.host = f[2];
 +        s.port = f[3].toInt();
 +        s.self = f[4] == "self";
++        s.label = f.value(5);
 +        list << s;
 +    }
 +    return list;
@@ -4876,7 +4887,7 @@ index 00000000..1b1eeea3
 +        m_timer.start();
 +        connect(qApp, &QGuiApplication::applicationStateChanged, this, [this](Qt::ApplicationState s) {
 +            if (s == Qt::ApplicationActive) {
-+                discoveryStart();
++                discoveryRefresh();
 +                m_tried.clear();
 +                tick();
 +            }
@@ -4982,7 +4993,7 @@ index 00000000..1b1eeea3
 +        : QDialog(parent)
 +    {
 +        setWindowTitle(Tr::tr("Devices"));
-+        discoveryStart();
++        discoveryRefresh();
 +
 +        auto content = new QWidget;
 +        auto v = new QVBoxLayout(content);
@@ -5137,6 +5148,7 @@ index 00000000..1b1eeea3
 +            m_selfCode->setText(code);
 +            pairSelfWith(code);
 +        }
++        pairPending();
 +        if (!m_qrName.isEmpty())
 +            pairFromQr();
 +        if (++m_ticks % 3 == 1)
@@ -5181,9 +5193,14 @@ index 00000000..1b1eeea3
 +
 +    void updateConnected()
 +    {
++        // Names the devices give themselves on the network, by adb serial (ip:port).
++        QHash<QString, QString> labels;
++        for (const Service &s : std::as_const(m_services))
++            if (!s.pairing && !s.label.isEmpty())
++                labels[s.address()] = s.label;
 +        QString key;
 +        for (const AdbDevice &d : m_devices)
-+            key += d.serial + d.state + d.model + ';';
++            key += d.serial + d.state + d.model + labels.value(d.serial) + ';';
 +        key += runSerial();
 +        if (key == m_connectedKey)
 +            return;
@@ -5196,7 +5213,7 @@ index 00000000..1b1eeea3
 +        const QString current = runSerial();
 +        for (const AdbDevice &d : m_devices) {
 +            auto row = new QHBoxLayout;
-+            QString name = d.model.isEmpty() ? d.serial : d.model;
++            QString name = labels.value(d.serial, d.model.isEmpty() ? d.serial : d.model);
 +            if (isLoopbackSerial(d.serial))
 +                name = Tr::tr("This device (%1)").arg(name);
 +            QString state;
@@ -5279,31 +5296,88 @@ index 00000000..1b1eeea3
 +            log(Tr::tr("The pairing code has 6 digits."));
 +            return;
 +        }
++        if (m_busySelf)
++            return;
 +        const Service *pair = selfService(true);
 +        if (!pair) {
-+            log(Tr::tr("Open \"Pair device with pairing code\" in Wireless debugging first, "
-+                       "then enter the code it shows."));
++            // The code can come in before discovery has seen the pairing screen: keep it,
++            // and poll() pairs when the screen shows up (or looks for its port directly).
++            m_pendingCode = c;
++            m_pendingTimer.start();
++            log(Tr::tr("Looking for the pairing screen…"));
 +            return;
 +        }
-+        const QString key = pair->deviceKey();
-+        const QString addr = "127.0.0.1:" + QString::number(pair->port);
 +        m_busySelf = true;
 +        log(Tr::tr("Pairing with this device…"));
-+        adbAsync(this, {"pair", addr, c}, [this, key](bool ok, const QString &out) {
-+            m_busySelf = false;
++        const QString key = pair->deviceKey();
++        adbAsync(this, {"pair", "127.0.0.1:" + QString::number(pair->port), c},
++                 [this, key](bool ok, const QString &out) {
 +            log(out);
-+            QJniObject::callStaticMethod<void>(kJavaClass, "cancelPairingNotification",
-+                                               "(Landroid/content/Context;)V", appContext().object());
-+            if (!ok || !out.contains("Successfully paired")) {
++            selfPairDone(ok && out.contains("Successfully paired"), key);
++        });
++    }
++
++    // A code is waiting for the pairing screen (see pairSelfWith).
++    void pairPending()
++    {
++        if (m_pendingCode.isEmpty() || m_busySelf)
++            return;
++        if (selfService(true)) {
++            pairSelfWith(std::exchange(m_pendingCode, {}));
++        } else if (m_pendingTimer.elapsed() > 5000) {
++            // Discovery doesn't see it (multicast can be blocked): try this device's ports.
++            const QString code = std::exchange(m_pendingCode, {});
++            m_busySelf = true;
++            QList<int> ports = openLoopbackPorts();
++            if (const Service *conn = selfService(false))
++                ports.removeAll(conn->port);
++            tryPairLoopback(ports, 0, code);
++        }
++    }
++
++    void tryPairLoopback(const QList<int> &ports, int i, const QString &code)
++    {
++        if (i >= ports.size()) {
++            selfPairDone(false, {});
++            log(Tr::tr("Couldn't find the pairing screen. In Wireless debugging, tap \"Pair "
++                       "device with pairing code\" and enter the code it shows."));
++            return;
++        }
++        const QString addr = QString("127.0.0.1:%1").arg(ports[i]);
++        adbAsync(this, {"pair", addr, code}, [this, ports, i, code](bool ok, const QString &out) {
++            if (ok && out.contains("Successfully paired")) {
++                log(out);
++                selfPairDone(true, {});
++            } else {
++                tryPairLoopback(ports, i + 1, code);
++            }
++        }, 5);
++    }
++
++    void selfPairDone(bool paired, const QString &key)
++    {
++        m_busySelf = false;
++        QJniObject::callStaticMethod<void>(kJavaClass, "cancelPairingNotification",
++                                           "(Landroid/content/Context;)V", appContext().object());
++        if (!paired) {
++            if (!key.isEmpty())
 +                log(Tr::tr("Pairing failed. Check the code and try again (the code changes "
 +                           "each time the pairing screen opens)."));
-+                return;
-+            }
-+            rememberPaired(key);
-+            m_selfCode->clear();
-+            // The connect service of this device: same key; give discovery a moment.
-+            QTimer::singleShot(1500, this, &DevicesDialog::connectSelf);
-+        });
++            return;
++        }
++        rememberPaired(key.isEmpty() ? selfKey() : key);
++        m_selfCode->clear();
++        // The connect service of this device: same key; give discovery a moment.
++        QTimer::singleShot(1500, this, &DevicesDialog::connectSelf);
++    }
++
++    // This device's key as Wireless debugging names it (adb-<serial>-…), when discovery saw it.
++    QString selfKey() const
++    {
++        for (const Service &s : std::as_const(m_services))
++            if (s.self)
++                return s.deviceKey();
++        return {};
 +    }
 +
 +    void connectSelf()
@@ -5406,16 +5480,24 @@ index 00000000..1b1eeea3
 +            for (const Service &s : it.value())
 +                (s.pairing ? pair : conn) = &s;
 +            const QString host = (conn ? conn : pair)->host;
++            QString label;
++            for (const Service &s : it.value())
++                if (!s.label.isEmpty())
++                    label = s.label;
 +            const bool connected = conn && Utils::anyOf(m_devices, [&](const AdbDevice &d) {
 +                return d.serial == conn->address() && d.state == "device";
 +            });
 +            auto row = new QHBoxLayout;
 +            QString state = connected ? Tr::tr("connected")
 +                            : pair    ? Tr::tr("ready to pair: enter the code it shows")
-+                            : pairedKeys().contains(devKey) ? Tr::tr("paired")
-+                                                            : Tr::tr("wireless debugging on");
++                            : pairedKeys().contains(devKey)
++                                ? Tr::tr("paired")
++                                : Tr::tr("not paired yet: on it, open <i>Pair device with "
++                                         "pairing code</i>, or scan the QR code");
++            const QString title = label.isEmpty() ? devKey : label;
++            const QString where = label.isEmpty() ? host : devKey + " · " + host;
 +            row->addWidget(note(QString("<b>%1</b><br><small>%2 · %3</small>")
-+                                    .arg(devKey.toHtmlEscaped(), host.toHtmlEscaped(), state)), 1);
++                                    .arg(title.toHtmlEscaped(), where.toHtmlEscaped(), state)), 1);
 +            if (pair) {
 +                auto code = new QLineEdit(typed.value(devKey));
 +                code->setPlaceholderText(Tr::tr("Code"));
@@ -5573,6 +5655,8 @@ index 00000000..1b1eeea3
 +    QPlainTextEdit *m_log = nullptr;
 +    QSet<QString> m_autoTried;
 +    bool m_busySelf = false, m_qrBusy = false;
++    QString m_pendingCode;
++    QElapsedTimer m_pendingTimer;
 +    QString m_qrName, m_qrPassword;
 +};
 +
