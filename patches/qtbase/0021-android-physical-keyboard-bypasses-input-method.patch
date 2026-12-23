@@ -1,0 +1,167 @@
+--- a/qtbase/src/android/jar/src/org/qtproject/qt/android/QtRootLayout.java
++++ b/qtbase/src/android/jar/src/org/qtproject/qt/android/QtRootLayout.java
+@@ -7,7 +7,18 @@
+ import android.app.Activity;
+ import android.content.Context;
+ import android.content.res.Configuration;
++import android.os.SystemClock;
++import android.view.InputDevice;
++import android.view.KeyEvent;
++import android.view.View;
++import android.view.ViewTreeObserver;
++import android.view.inputmethod.InputMethodManager;
++import android.view.inputmethod.InputMethodSubtype;
+ 
++import java.util.Arrays;
++import java.util.List;
++import java.util.Locale;
++
+ /**
+     A layout which corresponds to one Activity, i.e. is the root layout where the top level window
+     and handles orientation changes.
+@@ -17,9 +28,85 @@
+     QtRootLayout(Context context)
+     {
+         super(context);
++        // qt-android-fullport: takes Android's focus while no window's text field has it, so
++        // that keys always come through dispatchKeyEventPreIme() below.
++        setFocusable(true);
++        setFocusableInTouchMode(true);
++        setDescendantFocusability(FOCUS_AFTER_DESCENDANTS);
++        setDefaultFocusHighlightEnabled(false);
+     }
+ 
++    private final ViewTreeObserver.OnGlobalFocusChangeListener m_focusKeeper =
++        (oldFocus, newFocus) -> {
++            if (newFocus == null && !requestFocus())
++                post(this::requestFocus);
++        };
++
+     @Override
++    protected void onAttachedToWindow()
++    {
++        super.onAttachedToWindow();
++        getViewTreeObserver().addOnGlobalFocusChangeListener(m_focusKeeper);
++    }
++
++    @Override
++    protected void onDetachedFromWindow()
++    {
++        getViewTreeObserver().removeOnGlobalFocusChangeListener(m_focusKeeper);
++        super.onDetachedFromWindow();
++    }
++
++    // Languages whose characters the input method puts together from several keys.
++    private static final List<String> COMPOSED = Arrays.asList("zh", "yue", "ja", "ko", "vi", "am");
++    private boolean m_imeComposes = false;
++    private long m_imeCheckedAt = 0;
++
++    private boolean imeComposes()
++    {
++        final long now = SystemClock.uptimeMillis();
++        if (m_imeCheckedAt != 0 && now - m_imeCheckedAt < 2000)
++            return m_imeComposes;
++        m_imeCheckedAt = now;
++        m_imeComposes = false;
++        InputMethodManager imm = (InputMethodManager)
++            getContext().getSystemService(Context.INPUT_METHOD_SERVICE);
++        InputMethodSubtype subtype = imm != null ? imm.getCurrentInputMethodSubtype() : null;
++        if (subtype != null) {
++            String tag = subtype.getLanguageTag();
++            if (tag.isEmpty())
++                tag = subtype.getLocale().replace('_', '-');
++            m_imeComposes = COMPOSED.contains(Locale.forLanguageTag(tag).getLanguage());
++        }
++        return m_imeComposes;
++    }
++
++    // qt-android-fullport: keys of a physical keyboard go straight to the application. Android
++    // offers them to the on-screen keyboard's app first, which composes words from them. While
++    // Qt moves the focus from one field or window to another, those were lost, or put into the
++    // field that came next. Keys typed on the on-screen keyboard don't come this way.
++    @Override
++    public boolean dispatchKeyEventPreIme(KeyEvent event)
++    {
++        final int key = event.getKeyCode();
++        final boolean keyboard = event.isFromSource(InputDevice.SOURCE_KEYBOARD)
++                || event.getSource() == InputDevice.SOURCE_UNKNOWN; // e.g. "adb shell input"
++        if (!keyboard || event.isSystem()
++                || event.isMetaPressed() || key == KeyEvent.KEYCODE_META_LEFT
++                || key == KeyEvent.KEYCODE_META_RIGHT || key == KeyEvent.KEYCODE_LANGUAGE_SWITCH
++                || event.getAction() == KeyEvent.ACTION_MULTIPLE
++                || !(getContext() instanceof Activity) || imeComposes()) {
++            return super.dispatchKeyEventPreIme(event);
++        }
++        if (event.getAction() == KeyEvent.ACTION_DOWN && !KeyEvent.isModifierKey(key)) {
++            View focus = findFocus();
++            if (focus instanceof QtEditText)
++                ((QtEditText) focus).finishComposing();
++        }
++        ((Activity) getContext()).dispatchKeyEvent(event);
++        return true;
++    }
++
++    @Override
+     protected void onSizeChanged(int w, int h, int oldw, int oldh)
+     {
+         Activity activity = (Activity) getContext();
+--- a/qtbase/src/android/jar/src/org/qtproject/qt/android/QtEditText.java
++++ b/qtbase/src/android/jar/src/org/qtproject/qt/android/QtEditText.java
+@@ -341,6 +341,20 @@
+             m_editPopupMenu.setPosition(editX, editY, editButtons);
+         else
+             m_editPopupMenu.hide();
++    }
++
++    // qt-android-fullport: what the on-screen keyboard was composing is finished before a key of
++    // a physical one is handled, and the keyboard forgets it.
++    void finishComposing()
++    {
++        if (!(m_inputConnection instanceof QtInputConnection)
++                || !((QtInputConnection) m_inputConnection).isComposing())
++            return;
++        m_inputConnection.finishComposingText();
++        android.view.inputmethod.InputMethodManager imm = (android.view.inputmethod.InputMethodManager)
++            getContext().getSystemService(Context.INPUT_METHOD_SERVICE);
++        if (imm != null)
++            imm.restartInput(this);
+     }
+ 
+     private boolean isDisablePredictiveTextWorkaround(int inputHints)
+--- a/qtbase/src/android/jar/src/org/qtproject/qt/android/QtInputConnection.java
++++ b/qtbase/src/android/jar/src/org/qtproject/qt/android/QtInputConnection.java
+@@ -126,6 +126,8 @@
+         m_qtInputConnectionListener = listener;
+     }
+ 
++    boolean isComposing() { return m_isComposing; }
++
+     void restartImmInput()
+     {
+         if (QtNativeInputConnection.fullscreenMode() && !m_duringBatchEdit) {
+@@ -190,6 +192,7 @@
+     public boolean commitText(CharSequence text, int newCursorPosition)
+     {
+         setClosing(false);
++        m_isComposing = false;
+         boolean result = QtNativeInputConnection.commitText(text.toString(), newCursorPosition);
+         updateFullScreenExtractedText();
+         return result;
+--- a/qtbase/src/android/jar/src/org/qtproject/qt/android/QtInputDelegate.java
++++ b/qtbase/src/android/jar/src/org/qtproject/qt/android/QtInputDelegate.java
+@@ -418,8 +418,13 @@
+         if (!visibility) {
+             // Hiding the keyboard clears the immersive mode, so we need to set it again.
+             m_keyboardVisibilityListener.onKeyboardVisibilityChange();
+-            if (m_currentEditText != null)
+-                m_currentEditText.clearFocus();
++            // qt-android-fullport: hand the focus to the window, without a moment in which no
++            // view has it: keys of a physical keyboard typed then would get lost.
++            if (m_currentEditText != null) {
++                android.view.ViewParent window = m_currentEditText.getParent();
++                if (!(window instanceof View) || !((View) window).requestFocus())
++                    m_currentEditText.clearFocus();
++            }
+         }
+     }
+ 

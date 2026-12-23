@@ -341,8 +341,9 @@ turned off (`ADB_LOCAL_TRANSPORT_MAX_PORT=5553`), so only Wireless debugging was
   fails now and then), and this device also when the network hides it: its ports are tried.
 - ✅📱 File → **Open from Git Link** (also on Welcome): any https Git server, `owner/repo`,
   `git@` links (as https; there's no ssh), `/tree/<branch>/<folder>`. Checked with a public
-  qmake repository cloned into Documents, built and run. 🔧 Private repositories (user name and
-  token) not checked.
+  qmake repository cloned into Documents, built and run. Private repositories: checked with a
+  local test server (wrong token, right token, *Stay signed in*); the token isn't written into
+  the project. 🔧 Not checked against GitHub itself. What's opened becomes the active project.
 - ✅📱 Quarry asks for file access once. Projects may live in Documents, Download…; they're built
   in `~/builds`, as shared folders allow neither programs nor symlinks. 🔧 SD cards not checked.
 - ✅ Release builds no longer download Android's lint tool (Qt patch 0017).
@@ -358,3 +359,9 @@ turned off (`ADB_LOCAL_TRANSPORT_MAX_PORT=5553`), so only Wireless debugging was
 - ✅📱 Qt's shader cache ignores entries over 4 MB (patch 0020). The emulator's graphics driver
   returned ones that grew on every start, to 1.8 GB, until Quarry was killed for memory.
 - ⚠️ Not checked: Assistant's folder picker and Ollama (started, set aside for this).
+- ✅📱 Physical keyboard: keys go straight to Qt instead of through the on-screen keyboard's app
+  first (Qt patch 0021), for apps built with Quarry too. Text typed while the focus moved could
+  land in the next field, twice, or nowhere. Checked with fast typing, Tab, Shift+Tab, Space and
+  shortcuts, with the on-screen keyboard showing or not. Input methods that compose characters
+  (Chinese, Japanese, Korean, Vietnamese, Amharic) keep the old route. 🔧 Those not checked.
+- ✅📱 Escape closes dialogs like Devices. It used to go to the editor and leave them open behind.

@@ -145,10 +145,10 @@ index 8b66cb09..6f640e3e 100644
      // Make sure we honor the system's proxy settings
 diff --git a/src/app/qtide_android.cpp b/src/app/qtide_android.cpp
 new file mode 100644
-index 00000000..0e6ccfb1
+index 00000000..348c14c3
 --- /dev/null
 +++ b/src/app/qtide_android.cpp
-@@ -0,0 +1,1449 @@
+@@ -0,0 +1,1461 @@
 +// Copyright (C) 2026 qt-android-fullport contributors
 +// SPDX-License-Identifier: GPL-3.0-only WITH Qt-GPL-exception-1.0
 +
@@ -668,6 +668,17 @@ index 00000000..0e6ccfb1
 +
 +    bool eventFilter(QObject *o, QEvent *e) override
 +    {
++        if (e->type() == QEvent::ShortcutOverride) {
++            // Escape closes the dialog it's pressed in. Qt Creator's "return to the editor"
++            // took it, and left dialogs like Devices open behind the main window.
++            auto key = static_cast<QKeyEvent *>(e);
++            auto dlg = qobject_cast<QDialog *>(o);
++            if (dlg && dlg->isWindow() && key->key() == Qt::Key_Escape && !key->modifiers()) {
++                e->accept();
++                return true;
++            }
++            return false;
++        }
 +        if (e->type() != QEvent::Show && e->type() != QEvent::Resize && e->type() != QEvent::Move)
 +            return false;
 +        auto dlg = qobject_cast<QDialog *>(o);
@@ -1289,6 +1300,7 @@ index 00000000..0e6ccfb1
 +            auto w = static_cast<QWidget *>(watched);
 +            if (w->testAttribute(Qt::WA_InputMethodEnabled)
 +                && (w->inherits("QLineEdit") || w->inherits("QPlainTextEdit")
++                    || w->inherits("Utils::PlainTextEdit") // the code editor
 +                    || w->inherits("QTextEdit") || w->inherits("QAbstractSpinBox"))) {
 +                w->setInputMethodHints(w->inputMethodHints() | Qt::ImhNoAutoUppercase
 +                                       | Qt::ImhNoPredictiveText);
@@ -5037,10 +5049,10 @@ index 00000000..91354bbb
 +}
 diff --git a/src/plugins/android/quarryprojects.cpp b/src/plugins/android/quarryprojects.cpp
 new file mode 100644
-index 00000000..7e54715c
+index 00000000..fb32440e
 --- /dev/null
 +++ b/src/plugins/android/quarryprojects.cpp
-@@ -0,0 +1,819 @@
+@@ -0,0 +1,826 @@
 +// Copyright (C) 2026 qt-android-fullport
 +// SPDX-License-Identifier: LicenseRef-Qt-Commercial OR GPL-3.0-only WITH Qt-GPL-exception-1.0
 +#include "quarryprojects.h"
@@ -5181,7 +5193,9 @@ index 00000000..7e54715c
 +#include <coreplugin/modemanager.h>
 +#include <coreplugin/navigationwidget.h>
 +
++#include <projectexplorer/project.h>
 +#include <projectexplorer/projectexplorer.h>
++#include <projectexplorer/projectmanager.h>
 +
 +#include <utils/environment.h>
 +#include <utils/filepath.h>
@@ -5573,7 +5587,12 @@ index 00000000..7e54715c
 +        if (!m_warning.isEmpty())
 +            qWarning("Open from Git Link: %s", qPrintable(warning));
 +        accept();
-+        ProjectExplorer::ProjectExplorerPlugin::openProjectWelcomePage(FilePath::fromString(project));
++        const FilePath file = FilePath::fromString(project);
++        ProjectExplorer::ProjectExplorerPlugin::openProjectWelcomePage(file);
++        // The one to build and run from now on, also when it was open before.
++        for (ProjectExplorer::Project *p : ProjectExplorer::ProjectManager::projects())
++            if (p->projectFilePath() == file)
++                ProjectExplorer::ProjectManager::setStartupProject(p);
 +    }
 +
 +    // git's words, in ours.
