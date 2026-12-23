@@ -317,4 +317,9 @@ Legend: ✅ verified (emulator; 📱 = also on a Galaxy Tab SM-X840, Android 17)
 - ℹ️ Android 16+ shows debuggable apps a "not 16 KB compatible … Unknown error" warning
   for Quarry's libraries. They are 16 KB aligned (LOAD p_align 0x4000); the checker probably can't
   read them because they're stored compressed (`extractNativeLibs`, which Quarry needs).
-- ⚠️ Phone portrait: the Projects page (Configure Project) is cramped; use landscape.
+- ✅📱 Phone portrait: the Projects page stacks the project selector above the settings
+  and puts the build-system output away (the right sidebar button brings it back); turned
+  sideways or on a wider screen it goes back to side by side. Checked both ways on the
+  phone emulator. The settings panel is still a little wider than a phone and scrolls sideways.
+- ✅📱 Devices and App Settings dialogs stay inside the free screen area (their title bar
+  used to push the Close button under the gesture bar).

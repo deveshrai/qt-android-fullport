@@ -4576,10 +4576,10 @@ index 00000000..91354bbb
 +}
 diff --git a/src/plugins/android/quarrytools.cpp b/src/plugins/android/quarrytools.cpp
 new file mode 100644
-index 00000000..567f02e6
+index 00000000..706f649f
 --- /dev/null
 +++ b/src/plugins/android/quarrytools.cpp
-@@ -0,0 +1,1939 @@
+@@ -0,0 +1,1954 @@
 +// Copyright (C) 2026 qt-android-fullport
 +// SPDX-License-Identifier: LicenseRef-Qt-Commercial OR GPL-3.0-only WITH Qt-GPL-exception-1.0
 +#include "quarrytools.h"
@@ -4969,6 +4969,21 @@ index 00000000..567f02e6
 +    const QScreen *screen = dlg->screen() ? dlg->screen() : QGuiApplication::primaryScreen();
 +    const QRect avail = screen ? screen->availableGeometry() : QRect(0, 0, w, h);
 +    dlg->resize(qMin(w, avail.width()), qMin(h, avail.height()));
++    // The title bar comes on top of that size, which pushed the buttons under the gesture
++    // bar on phones: once shown (frame known), shrink and move it inside the free area.
++    QPointer<QWidget> guard(dlg);
++    QTimer::singleShot(0, dlg, [guard, avail] {
++        if (!guard)
++            return;
++        const QRect frame = guard->frameGeometry();
++        const int extra = frame.height() - guard->height();
++        if (frame.height() > avail.height())
++            guard->resize(guard->width(), avail.height() - extra);
++        QRect f = guard->frameGeometry();
++        f.moveTop(qBound(avail.top(), f.top(), avail.bottom() - f.height() + 1));
++        f.moveLeft(qBound(avail.left(), f.left(), avail.right() - f.width() + 1));
++        guard->move(f.topLeft());
++    });
 +}
 +
 +static QImage qrImage(const QString &text, int scale)
@@ -6673,6 +6688,74 @@ index 1cfc5f41..79988911 100644
      connect(m_view->selectionModel(), &QItemSelectionModel::currentChanged,
              this, &ProjectTreeWidget::handleCurrentItemChange);
      connect(m_view, &QWidget::customContextMenuRequested,
+diff --git a/src/plugins/projectexplorer/projectwindow.cpp b/src/plugins/projectexplorer/projectwindow.cpp
+index eeb074be..fe4875f9 100644
+--- a/src/plugins/projectexplorer/projectwindow.cpp
++++ b/src/plugins/projectexplorer/projectwindow.cpp
+@@ -1813,6 +1813,28 @@ public:
+         }
+     }
+ 
++    // qt-android-fullport: on a narrow window (a phone held upright) the selector, the
++    // settings and the build output side by side leave the settings a sliver. There the
++    // selector goes above the settings and the output dock is put away (the right
++    // sidebar button brings it back). Applied on crossing the width, both ways.
++    void updateNarrowLayout(bool force = false)
++    {
++        const bool narrow = q->width() < q->fontMetrics().averageCharWidth() * 80;
++        if (!force && narrow == m_narrow)
++            return;
++        m_narrow = narrow;
++        if (narrow) {
++            m_selectorSplitter->setOrientation(Qt::Vertical);
++            const int h = qMax(1, m_selectorSplitter->height());
++            m_selectorSplitter->setSizes({h * 2 / 5, h - h * 2 / 5});
++            m_toggleRightSidebarAction.setChecked(false);
++        } else {
++            m_selectorSplitter->setOrientation(Qt::Horizontal);
++            m_selectorSplitter->setSizes({200, 600});
++            m_toggleRightSidebarAction.setChecked(true);
++        }
++    }
++
+     void setPanels(const ProjectPanels &panels)
+     {
+          q->savePersistentSettings();
+@@ -1832,6 +1854,7 @@ public:
+     QAction m_toggleRightSidebarAction;
+     QDockWidget *m_outputDock;
+     QSplitter *m_selectorSplitter = nullptr;
++    bool m_narrow = false;
+     BuildSystemOutputWindow *m_buildSystemOutput;
+     CentralWidget *m_centralWidget;
+ };
+@@ -1880,6 +1903,14 @@ void ProjectWindow::showEvent(QShowEvent *event)
+ {
+     FancyMainWindow::showEvent(event);
+     loadPersistentSettings();
++    // The saved layout may show the output dock again: narrow windows keep it put away.
++    d->updateNarrowLayout(true);
++}
++
++void ProjectWindow::resizeEvent(QResizeEvent *event)
++{
++    FancyMainWindow::resizeEvent(event);
++    d->updateNarrowLayout();
+ }
+ 
+ ProjectWindow::~ProjectWindow() = default;
+diff --git a/src/plugins/projectexplorer/projectwindow.h b/src/plugins/projectexplorer/projectwindow.h
+index 092de276..4fa38b5b 100644
+--- a/src/plugins/projectexplorer/projectwindow.h
++++ b/src/plugins/projectexplorer/projectwindow.h
+@@ -31,6 +31,7 @@ public:
+ private:
+     void hideEvent(QHideEvent *event) override;
+     void showEvent(QShowEvent *event) override;
++    void resizeEvent(QResizeEvent *event) override;
+ 
+     void savePersistentSettings() const;
+     void loadPersistentSettings();
 diff --git a/src/plugins/projectexplorer/runcontrol.h b/src/plugins/projectexplorer/runcontrol.h
 index 37fdbff1..30c2731b 100644
 --- a/src/plugins/projectexplorer/runcontrol.h
