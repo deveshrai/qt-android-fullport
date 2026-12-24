@@ -1,0 +1,800 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>MainWindow</class>
+ <widget class="QMainWindow" name="MainWindow">
+  <property name="geometry">
+   <rect>
+    <x>0</x>
+    <y>0</y>
+    <width>1400</width>
+    <height>880</height>
+   </rect>
+  </property>
+  <property name="windowTitle">
+   <string>Nozzle Designer</string>
+  </property>
+  <widget class="QWidget" name="centralwidget">
+   <layout class="QVBoxLayout" name="column">
+    <item>
+     <widget class="QFrame" name="phoneBar">
+      <layout class="QHBoxLayout" name="phoneRow">
+       <property name="spacing">
+        <number>8</number>
+       </property>
+       <item>
+        <widget class="QLabel" name="phoneIcon">
+         <property name="text">
+          <string/>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <layout class="QVBoxLayout" name="phoneNames">
+         <item>
+          <widget class="ElideLabel" name="phoneName">
+           <property name="text">
+            <string>Nozzle Designer</string>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="ElideLabel" name="phoneSummary">
+           <property name="text">
+            <string>ideal-rocket isentropic flow</string>
+           </property>
+          </widget>
+         </item>
+        </layout>
+       </item>
+      </layout>
+     </widget>
+    </item>
+    <item>
+     <layout class="QHBoxLayout" name="row">
+      <property name="spacing">
+       <number>8</number>
+      </property>
+      <item>
+       <widget class="QFrame" name="sidebar">
+        <layout class="QVBoxLayout" name="sidebarColumn">
+         <item>
+          <widget class="QTabBar" name="tabs">
+          </widget>
+         </item>
+         <item>
+          <widget class="QScrollArea" name="inputs">
+           <property name="widgetResizable">
+            <bool>true</bool>
+           </property>
+           <property name="horizontalScrollBarPolicy">
+            <enum>Qt::ScrollBarPolicy::ScrollBarAlwaysOff</enum>
+           </property>
+           <widget class="QWidget" name="inputsContents">
+            <layout class="QVBoxLayout" name="inputsColumn">
+             <item>
+              <widget class="QWidget" name="brand">
+               <layout class="QHBoxLayout" name="brandRow">
+                <property name="spacing">
+                 <number>8</number>
+                </property>
+                <item>
+                 <widget class="QLabel" name="brandIcon">
+                  <property name="text">
+                   <string/>
+                  </property>
+                 </widget>
+                </item>
+                <item>
+                 <layout class="QVBoxLayout" name="brandNames">
+                  <item>
+                   <widget class="ElideLabel" name="brandName">
+                    <property name="text">
+                     <string>Nozzle Designer</string>
+                    </property>
+                   </widget>
+                  </item>
+                  <item>
+                   <widget class="ElideLabel" name="brandTag">
+                    <property name="text">
+                     <string>ideal-rocket isentropic flow</string>
+                    </property>
+                   </widget>
+                  </item>
+                 </layout>
+                </item>
+               </layout>
+              </widget>
+             </item>
+             <item>
+              <widget class="Card" name="propellantCard">
+               <layout class="QVBoxLayout" name="propellantCardColumn">
+                <item>
+                 <widget class="QLabel" name="propellantCardTitle">
+                  <property name="text">
+                   <string>PROPELLANT</string>
+                  </property>
+                  <property name="section" stdset="0">
+                   <bool>true</bool>
+                  </property>
+                 </widget>
+                </item>
+                <item>
+                 <widget class="QComboBox" name="propellant">
+                 </widget>
+                </item>
+                <item>
+                 <widget class="QLabel" name="propellantInfo">
+                  <property name="text">
+                   <string>γ 1.22 · Tc 3,670 K · M 22.2 g/mol · c* 1,797 m/s</string>
+                  </property>
+                  <property name="wordWrap">
+                   <bool>true</bool>
+                  </property>
+                 </widget>
+                </item>
+               </layout>
+              </widget>
+             </item>
+             <item>
+              <widget class="Card" name="chamberCard">
+               <layout class="QVBoxLayout" name="chamberCardColumn">
+                <item>
+                 <widget class="QLabel" name="chamberCardTitle">
+                  <property name="text">
+                   <string>CHAMBER</string>
+                  </property>
+                  <property name="section" stdset="0">
+                   <bool>true</bool>
+                  </property>
+                 </widget>
+                </item>
+                <item>
+                 <widget class="SettingSlider" name="pressure" native="true">
+                  <property name="label" stdset="0">
+                   <string>Chamber pressure</string>
+                  </property>
+                  <property name="minimum" stdset="0">
+                   <double>5.0</double>
+                  </property>
+                  <property name="maximum" stdset="0">
+                   <double>300.0</double>
+                  </property>
+                  <property name="step" stdset="0">
+                   <double>1.0</double>
+                  </property>
+                  <property name="value" stdset="0">
+                   <double>70.0</double>
+                  </property>
+                  <property name="unit" stdset="0">
+                   <string>bar</string>
+                  </property>
+                 </widget>
+                </item>
+                <item>
+                 <widget class="SettingSlider" name="contraction" native="true">
+                  <property name="label" stdset="0">
+                   <string>Contraction ratio</string>
+                  </property>
+                  <property name="minimum" stdset="0">
+                   <double>1.5</double>
+                  </property>
+                  <property name="maximum" stdset="0">
+                   <double>10.0</double>
+                  </property>
+                  <property name="step" stdset="0">
+                   <double>0.1</double>
+                  </property>
+                  <property name="value" stdset="0">
+                   <double>4.0</double>
+                  </property>
+                  <property name="unit" stdset="0">
+                   <string>Ac/At</string>
+                  </property>
+                 </widget>
+                </item>
+                <item>
+                 <widget class="SettingSlider" name="lstar" native="true">
+                  <property name="label" stdset="0">
+                   <string>Characteristic length L*</string>
+                  </property>
+                  <property name="minimum" stdset="0">
+                   <double>0.3</double>
+                  </property>
+                  <property name="maximum" stdset="0">
+                   <double>3.0</double>
+                  </property>
+                  <property name="step" stdset="0">
+                   <double>0.05</double>
+                  </property>
+                  <property name="value" stdset="0">
+                   <double>1.1</double>
+                  </property>
+                  <property name="unit" stdset="0">
+                   <string>m</string>
+                  </property>
+                 </widget>
+                </item>
+               </layout>
+              </widget>
+             </item>
+             <item>
+              <widget class="Card" name="sizeCard">
+               <layout class="QVBoxLayout" name="sizeCardColumn">
+                <item>
+                 <widget class="QLabel" name="sizeCardTitle">
+                  <property name="text">
+                   <string>SIZE</string>
+                  </property>
+                  <property name="section" stdset="0">
+                   <bool>true</bool>
+                  </property>
+                 </widget>
+                </item>
+                <item>
+                 <widget class="Segmented" name="sizeMode" native="true">
+                 </widget>
+                </item>
+                <item>
+                 <widget class="SettingSlider" name="thrust" native="true">
+                  <property name="label" stdset="0">
+                   <string>Thrust at the design altitude</string>
+                  </property>
+                  <property name="minimum" stdset="0">
+                   <double>0.5</double>
+                  </property>
+                  <property name="maximum" stdset="0">
+                   <double>2500.0</double>
+                  </property>
+                  <property name="step" stdset="0">
+                   <double>0.5</double>
+                  </property>
+                  <property name="value" stdset="0">
+                   <double>50.0</double>
+                  </property>
+                  <property name="unit" stdset="0">
+                   <string>kN</string>
+                  </property>
+                 </widget>
+                </item>
+                <item>
+                 <widget class="SettingSlider" name="throat" native="true">
+                  <property name="label" stdset="0">
+                   <string>Throat diameter</string>
+                  </property>
+                  <property name="minimum" stdset="0">
+                   <double>5.0</double>
+                  </property>
+                  <property name="maximum" stdset="0">
+                   <double>800.0</double>
+                  </property>
+                  <property name="step" stdset="0">
+                   <double>1.0</double>
+                  </property>
+                  <property name="value" stdset="0">
+                   <double>60.0</double>
+                  </property>
+                  <property name="unit" stdset="0">
+                   <string>mm</string>
+                  </property>
+                 </widget>
+                </item>
+               </layout>
+              </widget>
+             </item>
+             <item>
+              <widget class="Card" name="expansionCard">
+               <layout class="QVBoxLayout" name="expansionCardColumn">
+                <item>
+                 <widget class="QLabel" name="expansionCardTitle">
+                  <property name="text">
+                   <string>EXPANSION</string>
+                  </property>
+                  <property name="section" stdset="0">
+                   <bool>true</bool>
+                  </property>
+                 </widget>
+                </item>
+                <item>
+                 <widget class="SettingSlider" name="altitude" native="true">
+                  <property name="label" stdset="0">
+                   <string>Design altitude</string>
+                  </property>
+                  <property name="minimum" stdset="0">
+                   <double>0.0</double>
+                  </property>
+                  <property name="maximum" stdset="0">
+                   <double>80.0</double>
+                  </property>
+                  <property name="step" stdset="0">
+                   <double>0.5</double>
+                  </property>
+                  <property name="value" stdset="0">
+                   <double>0.0</double>
+                  </property>
+                  <property name="unit" stdset="0">
+                   <string>km</string>
+                  </property>
+                 </widget>
+                </item>
+                <item>
+                 <widget class="Segmented" name="expansionMode" native="true">
+                 </widget>
+                </item>
+                <item>
+                 <widget class="SettingSlider" name="expansion" native="true">
+                  <property name="label" stdset="0">
+                   <string>Expansion ratio</string>
+                  </property>
+                  <property name="minimum" stdset="0">
+                   <double>1.5</double>
+                  </property>
+                  <property name="maximum" stdset="0">
+                   <double>300.0</double>
+                  </property>
+                  <property name="step" stdset="0">
+                   <double>0.5</double>
+                  </property>
+                  <property name="value" stdset="0">
+                   <double>12.0</double>
+                  </property>
+                 </widget>
+                </item>
+               </layout>
+              </widget>
+             </item>
+             <item>
+              <widget class="Card" name="contourCard">
+               <layout class="QVBoxLayout" name="contourCardColumn">
+                <item>
+                 <widget class="QLabel" name="contourCardTitle">
+                  <property name="text">
+                   <string>CONTOUR</string>
+                  </property>
+                  <property name="section" stdset="0">
+                   <bool>true</bool>
+                  </property>
+                 </widget>
+                </item>
+                <item>
+                 <widget class="Segmented" name="contour" native="true">
+                 </widget>
+                </item>
+               </layout>
+              </widget>
+             </item>
+             <item>
+              <widget class="Card" name="structureCard">
+               <layout class="QVBoxLayout" name="structureCardColumn">
+                <item>
+                 <widget class="QLabel" name="structureCardTitle">
+                  <property name="text">
+                   <string>STRUCTURE</string>
+                  </property>
+                  <property name="section" stdset="0">
+                   <bool>true</bool>
+                  </property>
+                 </widget>
+                </item>
+                <item>
+                 <widget class="QComboBox" name="material">
+                 </widget>
+                </item>
+                <item>
+                 <widget class="SettingSlider" name="safety" native="true">
+                  <property name="label" stdset="0">
+                   <string>Safety factor</string>
+                  </property>
+                  <property name="minimum" stdset="0">
+                   <double>1.2</double>
+                  </property>
+                  <property name="maximum" stdset="0">
+                   <double>4.0</double>
+                  </property>
+                  <property name="step" stdset="0">
+                   <double>0.1</double>
+                  </property>
+                  <property name="value" stdset="0">
+                   <double>2.0</double>
+                  </property>
+                 </widget>
+                </item>
+               </layout>
+              </widget>
+             </item>
+             <item>
+              <widget class="Card" name="clusterCard">
+               <layout class="QVBoxLayout" name="clusterCardColumn">
+                <item>
+                 <widget class="QLabel" name="clusterCardTitle">
+                  <property name="text">
+                   <string>CLUSTER</string>
+                  </property>
+                  <property name="section" stdset="0">
+                   <bool>true</bool>
+                  </property>
+                 </widget>
+                </item>
+                <item>
+                 <widget class="SettingSlider" name="cluster" native="true">
+                  <property name="label" stdset="0">
+                   <string>Engines</string>
+                  </property>
+                  <property name="minimum" stdset="0">
+                   <double>1.0</double>
+                  </property>
+                  <property name="maximum" stdset="0">
+                   <double>9.0</double>
+                  </property>
+                  <property name="step" stdset="0">
+                   <double>1.0</double>
+                  </property>
+                  <property name="value" stdset="0">
+                   <double>1.0</double>
+                  </property>
+                 </widget>
+                </item>
+                <item>
+                 <widget class="SettingSlider" name="gap" native="true">
+                  <property name="label" stdset="0">
+                   <string>Gap between nozzles</string>
+                  </property>
+                  <property name="minimum" stdset="0">
+                   <double>0.0</double>
+                  </property>
+                  <property name="maximum" stdset="0">
+                   <double>300.0</double>
+                  </property>
+                  <property name="step" stdset="0">
+                   <double>1.0</double>
+                  </property>
+                  <property name="value" stdset="0">
+                   <double>20.0</double>
+                  </property>
+                  <property name="unit" stdset="0">
+                   <string>mm</string>
+                  </property>
+                 </widget>
+                </item>
+               </layout>
+              </widget>
+             </item>
+             <item>
+              <spacer name="spacer1">
+               <property name="orientation">
+                <enum>Qt::Orientation::Vertical</enum>
+               </property>
+               <property name="sizeHint" stdset="0">
+                <size>
+                 <width>20</width>
+                 <height>40</height>
+                </size>
+               </property>
+              </spacer>
+             </item>
+            </layout>
+           </widget>
+          </widget>
+         </item>
+        </layout>
+       </widget>
+      </item>
+      <item>
+       <widget class="QWidget" name="center">
+        <layout class="QVBoxLayout" name="centerColumn">
+         <item>
+          <widget class="QWidget" name="titleBar">
+           <layout class="QHBoxLayout" name="titleRow">
+            <property name="spacing">
+             <number>8</number>
+            </property>
+            <item>
+             <widget class="QLabel" name="title">
+              <property name="text">
+               <string>Nozzle</string>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <spacer name="spacer2">
+              <property name="orientation">
+               <enum>Qt::Orientation::Horizontal</enum>
+              </property>
+              <property name="sizeHint" stdset="0">
+               <size>
+                <width>40</width>
+                <height>20</height>
+               </size>
+              </property>
+             </spacer>
+            </item>
+            <item>
+             <widget class="QTabBar" name="viewTabs">
+             </widget>
+            </item>
+           </layout>
+          </widget>
+         </item>
+         <item>
+          <widget class="QLabel" name="summary">
+           <property name="text">
+            <string>50.0 kN at 0.0 km · Isp 291 s · ε 8.6 · LOX / RP-1</string>
+           </property>
+           <property name="wordWrap">
+            <bool>true</bool>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="Segmented" name="phoneViews" native="true">
+          </widget>
+         </item>
+         <item>
+          <widget class="QFrame" name="viewBox">
+           <layout class="QVBoxLayout" name="viewColumn">
+            <item>
+             <widget class="QStackedWidget" name="views">
+              <widget class="QWidget" name="profilePage">
+               <layout class="QVBoxLayout" name="profileColumn">
+                <item>
+                 <widget class="ProfileView" name="profile" native="true">
+                 </widget>
+                </item>
+               </layout>
+              </widget>
+              <widget class="QFrame" name="modelPage">
+               <layout class="QVBoxLayout" name="modelColumn">
+                <item>
+                 <widget class="SceneWidget" name="view" native="true">
+                 </widget>
+                </item>
+                <item>
+                 <widget class="QLabel" name="modelHint">
+                  <property name="text">
+                   <string>Drag to turn · right-drag or two fingers to slide · scroll or pinch to zoom · double-click to frame</string>
+                  </property>
+                  <property name="wordWrap">
+                   <bool>true</bool>
+                  </property>
+                 </widget>
+                </item>
+               </layout>
+              </widget>
+              <widget class="QWidget" name="flowPage">
+               <layout class="QVBoxLayout" name="flowColumn">
+                <item>
+                 <widget class="FlowView" name="flow" native="true">
+                 </widget>
+                </item>
+                <item>
+                 <widget class="QWidget" name="legend">
+                 </widget>
+                </item>
+               </layout>
+              </widget>
+             </widget>
+            </item>
+           </layout>
+          </widget>
+         </item>
+         <item>
+          <widget class="QWidget" name="exports">
+           <layout class="QGridLayout" name="exportsGrid">
+            <item row="0" column="0">
+             <widget class="QPushButton" name="saveStl">
+              <property name="text">
+               <string>Export STL</string>
+              </property>
+              <property name="primary" stdset="0">
+               <bool>true</bool>
+              </property>
+             </widget>
+            </item>
+            <item row="0" column="1">
+             <widget class="QPushButton" name="saveStep">
+              <property name="text">
+               <string>Export STEP</string>
+              </property>
+             </widget>
+            </item>
+            <item row="0" column="2">
+             <widget class="QPushButton" name="saveCsv">
+              <property name="text">
+               <string>Contour (CSV)</string>
+              </property>
+             </widget>
+            </item>
+            <item row="0" column="3">
+             <widget class="QPushButton" name="resetView">
+              <property name="text">
+               <string>Reset the 3D view</string>
+              </property>
+             </widget>
+            </item>
+           </layout>
+          </widget>
+         </item>
+        </layout>
+       </widget>
+      </item>
+      <item>
+       <widget class="QFrame" name="details">
+        <layout class="QVBoxLayout" name="detailsColumn">
+         <item>
+          <widget class="QScrollArea" name="readouts">
+           <property name="widgetResizable">
+            <bool>true</bool>
+           </property>
+           <property name="horizontalScrollBarPolicy">
+            <enum>Qt::ScrollBarPolicy::ScrollBarAlwaysOff</enum>
+           </property>
+           <widget class="QWidget" name="readoutsContents">
+            <layout class="QVBoxLayout" name="readoutsColumn">
+             <item>
+              <widget class="Card" name="performanceCard">
+               <layout class="QVBoxLayout" name="performanceCardColumn">
+                <item>
+                 <widget class="QLabel" name="performanceCardTitle">
+                  <property name="text">
+                   <string>PERFORMANCE</string>
+                  </property>
+                  <property name="section" stdset="0">
+                   <bool>true</bool>
+                  </property>
+                 </widget>
+                </item>
+                <item>
+                 <widget class="Readouts" name="performance" native="true">
+                 </widget>
+                </item>
+               </layout>
+              </widget>
+             </item>
+             <item>
+              <widget class="Card" name="geometryCard">
+               <layout class="QVBoxLayout" name="geometryCardColumn">
+                <item>
+                 <widget class="QLabel" name="geometryCardTitle">
+                  <property name="text">
+                   <string>GEOMETRY</string>
+                  </property>
+                  <property name="section" stdset="0">
+                   <bool>true</bool>
+                  </property>
+                 </widget>
+                </item>
+                <item>
+                 <widget class="Readouts" name="geometry" native="true">
+                 </widget>
+                </item>
+               </layout>
+              </widget>
+             </item>
+             <item>
+              <widget class="Card" name="massCard">
+               <layout class="QVBoxLayout" name="massCardColumn">
+                <item>
+                 <widget class="QLabel" name="massCardTitle">
+                  <property name="text">
+                   <string>STRUCTURE AND MASS</string>
+                  </property>
+                  <property name="section" stdset="0">
+                   <bool>true</bool>
+                  </property>
+                 </widget>
+                </item>
+                <item>
+                 <widget class="Readouts" name="mass" native="true">
+                 </widget>
+                </item>
+               </layout>
+              </widget>
+             </item>
+             <item>
+              <widget class="Card" name="warningCard">
+               <layout class="QVBoxLayout" name="warningColumn">
+                <item>
+                 <widget class="QLabel" name="warning">
+                  <property name="text">
+                   <string/>
+                  </property>
+                  <property name="wordWrap">
+                   <bool>true</bool>
+                  </property>
+                 </widget>
+                </item>
+               </layout>
+              </widget>
+             </item>
+             <item>
+              <widget class="QWidget" name="exportNote">
+               <layout class="QVBoxLayout" name="exportNoteColumn">
+                <item>
+                 <widget class="QLabel" name="exportText">
+                  <property name="text">
+                   <string>STL (binary, watertight) and STEP (AP214, faceted) are in millimeters; a cluster exports as one model. The CSV has the contour with Mach, p/pc and T/Tc along it.</string>
+                  </property>
+                  <property name="wordWrap">
+                   <bool>true</bool>
+                  </property>
+                 </widget>
+                </item>
+               </layout>
+              </widget>
+             </item>
+             <item>
+              <spacer name="spacer3">
+               <property name="orientation">
+                <enum>Qt::Orientation::Vertical</enum>
+               </property>
+               <property name="sizeHint" stdset="0">
+                <size>
+                 <width>20</width>
+                 <height>40</height>
+                </size>
+               </property>
+              </spacer>
+             </item>
+            </layout>
+           </widget>
+          </widget>
+         </item>
+        </layout>
+       </widget>
+      </item>
+     </layout>
+    </item>
+   </layout>
+  </widget>
+ </widget>
+ <customwidgets>
+  <customwidget>
+   <class>Card</class>
+   <extends>QFrame</extends>
+   <header>kit.h</header>
+   <container>1</container>
+  </customwidget>
+  <customwidget>
+   <class>ElideLabel</class>
+   <extends>QLabel</extends>
+   <header>kit.h</header>
+  </customwidget>
+  <customwidget>
+   <class>FlowView</class>
+   <extends>QWidget</extends>
+   <header>plots.h</header>
+   <container>1</container>
+  </customwidget>
+  <customwidget>
+   <class>ProfileView</class>
+   <extends>QWidget</extends>
+   <header>plots.h</header>
+   <container>1</container>
+  </customwidget>
+  <customwidget>
+   <class>Readouts</class>
+   <extends>QWidget</extends>
+   <header>readouts.h</header>
+   <container>1</container>
+  </customwidget>
+  <customwidget>
+   <class>SceneWidget</class>
+   <extends>QWidget</extends>
+   <header>scenewidget.h</header>
+   <container>1</container>
+  </customwidget>
+  <customwidget>
+   <class>Segmented</class>
+   <extends>QWidget</extends>
+   <header>kit.h</header>
+   <container>1</container>
+  </customwidget>
+  <customwidget>
+   <class>SettingSlider</class>
+   <extends>QWidget</extends>
+   <header>settingslider.h</header>
+   <container>1</container>
+  </customwidget>
+ </customwidgets>
+ <resources/>
+ <connections/>
+</ui>
