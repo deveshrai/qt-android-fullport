@@ -179,8 +179,9 @@ safe with the GPL version 2 programs.
 ## Left for you to decide
 
 1. **`android.jar`:** keep shipping it, as now, or download it on first launch.
-2. **The pre-releases (0.1.a0 to 0.1.ay)** are still up. They have none of these notices. I would
-   delete their APKs now that 0.2 replaces them, but haven't, because that can't be undone.
-3. **The copyright line** says "Quarry contributors". A name or a company is easier to enforce.
-4. **The signing key** is only on one Mac (`dist/keys/qtide.keystore`, not in Git). Without it no
+2. **The copyright line** says "Quarry contributors". A name or a company is easier to enforce.
+3. **The signing key** is only on one Mac (`dist/keys/qtide.keystore`, not in Git). Without it no
    update can be installed over an existing Quarry. Keep a copy somewhere safe.
+
+Decided: the APKs of the pre-releases 0.1.a0 to 0.1.ay, which had none of these notices, were deleted
+on 2026-12-24. Their notes and tags are still there.
