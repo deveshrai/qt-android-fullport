@@ -6,6 +6,7 @@
 #include <QIcon>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QStyle>
 #include <QTextLayout>
 
 using kit::em;
@@ -130,7 +131,8 @@ TileView::TileView(QWidget *parent)
 
 void TileView::fitColumns()
 {
-    const int width = viewport()->width() - em(0.4), columns = qMax(2, width / m_wish), side = width / columns;
+    // The view keeps room for its scroll bar, whether it shows or not.
+    const int width = maximumViewportSize().width() - style()->pixelMetric(QStyle::PM_ScrollBarExtent, nullptr, this) - 2, columns = qMax(2, width / m_wish), side = width / columns;
     setGridSize({side, side + em(3.4)});
 }
 

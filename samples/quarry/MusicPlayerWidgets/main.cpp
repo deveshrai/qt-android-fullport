@@ -42,7 +42,7 @@ QListView { background: transparent; border: none; }
 int main(int argc, char *argv[])
 {
     QApplication a(argc, argv);
-    QApplication::setApplicationName(QStringLiteral("Music Player"));
+    QApplication::setApplicationName(QStringLiteral("Music Player Widgets"));
     QApplication::setOrganizationName(QStringLiteral("Quarry"));
     QApplication::setWindowIcon(QIcon(QStringLiteral(":/icons/app-icon.svg")));
     setLook();

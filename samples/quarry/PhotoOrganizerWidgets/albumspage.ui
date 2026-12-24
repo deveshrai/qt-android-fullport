@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>AlbumsPage</class>
+ <widget class="QWidget" name="AlbumsPage">
+  <property name="geometry">
+   <rect>
+    <x>0</x>
+    <y>0</y>
+    <width>960</width>
+    <height>720</height>
+   </rect>
+  </property>
+  <layout class="QVBoxLayout" name="column">
+   <item>
+    <layout class="QHBoxLayout" name="head">
+     <property name="spacing">
+      <number>8</number>
+     </property>
+     <item>
+      <layout class="QVBoxLayout" name="titles">
+       <item>
+        <widget class="ElideLabel" name="title">
+         <property name="text">
+          <string>Albums</string>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="ElideLabel" name="note">
+         <property name="text">
+          <string>2 albums, and your favorites</string>
+         </property>
+        </widget>
+       </item>
+      </layout>
+     </item>
+    </layout>
+   </item>
+   <item>
+    <widget class="AlbumView" name="tiles">
+    </widget>
+   </item>
+   <item>
+    <widget class="QLabel" name="hint">
+     <property name="text">
+      <string>To make an album, pick photos in the library (Select) and add them, or add one from the viewer.</string>
+     </property>
+     <property name="wordWrap">
+      <bool>true</bool>
+     </property>
+    </widget>
+   </item>
+  </layout>
+ </widget>
+ <customwidgets>
+  <customwidget>
+   <class>AlbumView</class>
+   <extends>QListView</extends>
+   <header>photoviews.h</header>
+  </customwidget>
+  <customwidget>
+   <class>ElideLabel</class>
+   <extends>QLabel</extends>
+   <header>kit.h</header>
+  </customwidget>
+ </customwidgets>
+ <resources/>
+ <connections/>
+</ui>

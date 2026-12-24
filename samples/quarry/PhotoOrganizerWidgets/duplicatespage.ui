@@ -1,0 +1,126 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>DuplicatesPage</class>
+ <widget class="QWidget" name="DuplicatesPage">
+  <property name="geometry">
+   <rect>
+    <x>0</x>
+    <y>0</y>
+    <width>960</width>
+    <height>720</height>
+   </rect>
+  </property>
+  <layout class="QVBoxLayout" name="column">
+   <item>
+    <layout class="QHBoxLayout" name="head">
+     <property name="spacing">
+      <number>8</number>
+     </property>
+     <item>
+      <layout class="QVBoxLayout" name="titles">
+       <item>
+        <widget class="ElideLabel" name="title">
+         <property name="text">
+          <string>Duplicates</string>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="ElideLabel" name="note">
+         <property name="text">
+          <string>Look for files that are the same photo.</string>
+         </property>
+        </widget>
+       </item>
+      </layout>
+     </item>
+     <item>
+      <widget class="QPushButton" name="look">
+       <property name="text">
+        <string>Look for copies</string>
+       </property>
+       <property name="icon">
+        <iconset resource="resources.qrc">
+<normaloff>:/icons/search-check.svg</normaloff>:/icons/search-check.svg</iconset>
+       </property>
+      </widget>
+     </item>
+    </layout>
+   </item>
+   <item>
+    <widget class="Card" name="card">
+     <layout class="QVBoxLayout" name="cardColumn">
+      <item>
+       <widget class="QLabel" name="empty">
+        <property name="text">
+         <string>Nothing to show yet.</string>
+        </property>
+        <property name="alignment">
+         <set>Qt::AlignmentFlag::AlignCenter</set>
+        </property>
+        <property name="wordWrap">
+         <bool>true</bool>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <widget class="QListView" name="copies">
+       </widget>
+      </item>
+     </layout>
+    </widget>
+   </item>
+   <item>
+    <layout class="QHBoxLayout" name="footRow">
+     <property name="spacing">
+      <number>8</number>
+     </property>
+     <item>
+      <spacer name="spacer6">
+       <property name="orientation">
+        <enum>Qt::Orientation::Horizontal</enum>
+       </property>
+       <property name="sizeHint" stdset="0">
+        <size>
+         <width>40</width>
+         <height>20</height>
+        </size>
+       </property>
+      </spacer>
+     </item>
+     <item>
+      <widget class="QPushButton" name="remove">
+       <property name="text">
+        <string>Move the unticked to the trash</string>
+       </property>
+       <property name="icon">
+        <iconset resource="resources.qrc">
+<normaloff>:/icons/trash-2-white.svg</normaloff>:/icons/trash-2-white.svg</iconset>
+       </property>
+       <property name="danger" stdset="0">
+        <bool>true</bool>
+       </property>
+      </widget>
+     </item>
+    </layout>
+   </item>
+  </layout>
+ </widget>
+ <customwidgets>
+  <customwidget>
+   <class>Card</class>
+   <extends>QFrame</extends>
+   <header>kit.h</header>
+   <container>1</container>
+  </customwidget>
+  <customwidget>
+   <class>ElideLabel</class>
+   <extends>QLabel</extends>
+   <header>kit.h</header>
+  </customwidget>
+ </customwidgets>
+ <resources>
+  <include location="resources.qrc"/>
+ </resources>
+ <connections/>
+</ui>

@@ -1,0 +1,178 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>SettingsPage</class>
+ <widget class="QScrollArea" name="SettingsPage">
+  <property name="geometry">
+   <rect>
+    <x>0</x>
+    <y>0</y>
+    <width>700</width>
+    <height>720</height>
+   </rect>
+  </property>
+  <property name="widgetResizable">
+   <bool>true</bool>
+  </property>
+  <property name="horizontalScrollBarPolicy">
+   <enum>Qt::ScrollBarPolicy::ScrollBarAlwaysOff</enum>
+  </property>
+  <widget class="QWidget" name="contents">
+   <layout class="QVBoxLayout" name="column">
+    <item>
+     <layout class="QVBoxLayout" name="titles">
+      <item>
+       <widget class="ElideLabel" name="title">
+        <property name="text">
+         <string>Settings</string>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <widget class="ElideLabel" name="note">
+        <property name="text">
+         <string>128 photos</string>
+        </property>
+       </widget>
+      </item>
+     </layout>
+    </item>
+    <item>
+     <widget class="Card" name="foldersCard">
+      <layout class="QVBoxLayout" name="foldersColumn">
+       <item>
+        <widget class="QLabel" name="foldersTitle">
+         <property name="text">
+          <string>Your photo folders</string>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="QLabel" name="foldersNote">
+         <property name="text">
+          <string>The library shows every photo in these folders and the folders inside them: JPEG, PNG, WebP, GIF, TIFF, BMP. Nothing is moved or changed; albums and favorites are kept by the app.</string>
+         </property>
+         <property name="wordWrap">
+          <bool>true</bool>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="QWidget" name="folders">
+        </widget>
+       </item>
+       <item>
+        <widget class="QWidget" name="folderButtons">
+         <widget class="QPushButton" name="addFolder">
+          <property name="text">
+           <string>Add a folder</string>
+          </property>
+          <property name="icon">
+           <iconset resource="resources.qrc">
+<normaloff>:/icons/folder-plus-white.svg</normaloff>:/icons/folder-plus-white.svg</iconset>
+          </property>
+          <property name="primary" stdset="0">
+           <bool>true</bool>
+          </property>
+         </widget>
+         <widget class="QPushButton" name="rescan">
+          <property name="text">
+           <string>Look again</string>
+          </property>
+          <property name="icon">
+           <iconset resource="resources.qrc">
+<normaloff>:/icons/refresh-cw.svg</normaloff>:/icons/refresh-cw.svg</iconset>
+          </property>
+         </widget>
+         <widget class="QPushButton" name="import_">
+          <property name="text">
+           <string>Import from a card or folder</string>
+          </property>
+          <property name="icon">
+           <iconset resource="resources.qrc">
+<normaloff>:/icons/download.svg</normaloff>:/icons/download.svg</iconset>
+          </property>
+         </widget>
+        </widget>
+       </item>
+      </layout>
+     </widget>
+    </item>
+    <item>
+     <widget class="Card" name="thumbsCard">
+      <layout class="QVBoxLayout" name="thumbsColumn">
+       <item>
+        <widget class="QLabel" name="thumbsTitle">
+         <property name="text">
+          <string>Thumbnails</string>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="QLabel" name="thumbsNote">
+         <property name="text">
+          <string>24 thumbnails, 1.2 MB</string>
+         </property>
+         <property name="wordWrap">
+          <bool>true</bool>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="QWidget" name="thumbsButtons">
+         <widget class="QPushButton" name="clearThumbs">
+          <property name="text">
+           <string>Clear them</string>
+          </property>
+          <property name="icon">
+           <iconset resource="resources.qrc">
+<normaloff>:/icons/trash-2.svg</normaloff>:/icons/trash-2.svg</iconset>
+          </property>
+         </widget>
+         <widget class="QPushButton" name="samples">
+          <property name="text">
+           <string>Add sample photos</string>
+          </property>
+          <property name="icon">
+           <iconset resource="resources.qrc">
+<normaloff>:/icons/sparkles.svg</normaloff>:/icons/sparkles.svg</iconset>
+          </property>
+         </widget>
+        </widget>
+       </item>
+      </layout>
+     </widget>
+    </item>
+    <item>
+     <spacer name="spacer7">
+      <property name="orientation">
+       <enum>Qt::Orientation::Vertical</enum>
+      </property>
+      <property name="sizeHint" stdset="0">
+       <size>
+        <width>20</width>
+        <height>40</height>
+       </size>
+      </property>
+     </spacer>
+    </item>
+   </layout>
+  </widget>
+ </widget>
+ <customwidgets>
+  <customwidget>
+   <class>Card</class>
+   <extends>QFrame</extends>
+   <header>kit.h</header>
+   <container>1</container>
+  </customwidget>
+  <customwidget>
+   <class>ElideLabel</class>
+   <extends>QLabel</extends>
+   <header>kit.h</header>
+  </customwidget>
+ </customwidgets>
+ <resources>
+  <include location="resources.qrc"/>
+ </resources>
+ <connections/>
+</ui>

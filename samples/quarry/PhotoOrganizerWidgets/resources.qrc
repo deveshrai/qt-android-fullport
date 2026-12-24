@@ -1,0 +1,42 @@
+<RCC>
+    <qresource prefix="/">
+        <file>icons/app-icon.svg</file>
+        <file>icons/arrow-left.svg</file>
+        <file>icons/book-image.svg</file>
+        <file>icons/check-white.svg</file>
+        <file>icons/check.svg</file>
+        <file>icons/chevron-left-white.svg</file>
+        <file>icons/chevron-left.svg</file>
+        <file>icons/chevron-right-white.svg</file>
+        <file>icons/chevron-right.svg</file>
+        <file>icons/copy.svg</file>
+        <file>icons/download-white.svg</file>
+        <file>icons/download.svg</file>
+        <file>icons/external-link-white.svg</file>
+        <file>icons/external-link.svg</file>
+        <file>icons/folder-open-white.svg</file>
+        <file>icons/folder-open.svg</file>
+        <file>icons/folder-plus-white.svg</file>
+        <file>icons/folder-plus.svg</file>
+        <file>icons/heart-full.svg</file>
+        <file>icons/heart-rose.svg</file>
+        <file>icons/heart-white.svg</file>
+        <file>icons/heart.svg</file>
+        <file>icons/images.svg</file>
+        <file>icons/info-white.svg</file>
+        <file>icons/info.svg</file>
+        <file>icons/plus-white.svg</file>
+        <file>icons/plus.svg</file>
+        <file>icons/refresh-cw.svg</file>
+        <file>icons/rotate-cw-white.svg</file>
+        <file>icons/rotate-cw.svg</file>
+        <file>icons/search-check.svg</file>
+        <file>icons/settings.svg</file>
+        <file>icons/sparkles.svg</file>
+        <file>icons/square-check.svg</file>
+        <file>icons/trash-2-white.svg</file>
+        <file>icons/trash-2.svg</file>
+        <file>icons/x-white.svg</file>
+        <file>icons/x.svg</file>
+    </qresource>
+</RCC>

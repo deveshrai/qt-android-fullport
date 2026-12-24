@@ -1,0 +1,252 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>LibraryPage</class>
+ <widget class="QWidget" name="LibraryPage">
+  <property name="geometry">
+   <rect>
+    <x>0</x>
+    <y>0</y>
+    <width>960</width>
+    <height>720</height>
+   </rect>
+  </property>
+  <layout class="QVBoxLayout" name="column">
+   <item>
+    <layout class="QHBoxLayout" name="head">
+     <property name="spacing">
+      <number>8</number>
+     </property>
+     <item>
+      <widget class="QPushButton" name="back">
+       <property name="text">
+        <string/>
+       </property>
+       <property name="icon">
+        <iconset resource="resources.qrc">
+<normaloff>:/icons/arrow-left.svg</normaloff>:/icons/arrow-left.svg</iconset>
+       </property>
+       <property name="toolTip">
+        <string>Back to the library</string>
+       </property>
+       <property name="accessibleName">
+        <string>Back to the library</string>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <layout class="QVBoxLayout" name="titles">
+       <item>
+        <widget class="ElideLabel" name="title">
+         <property name="text">
+          <string>Library</string>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="ElideLabel" name="note">
+         <property name="text">
+          <string>128 photos</string>
+         </property>
+        </widget>
+       </item>
+      </layout>
+     </item>
+     <item>
+      <widget class="QPushButton" name="select">
+       <property name="text">
+        <string>Select</string>
+       </property>
+       <property name="icon">
+        <iconset resource="resources.qrc">
+<normaloff>:/icons/square-check.svg</normaloff>:/icons/square-check.svg</iconset>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <widget class="QPushButton" name="import_">
+       <property name="text">
+        <string>Import</string>
+       </property>
+       <property name="icon">
+        <iconset resource="resources.qrc">
+<normaloff>:/icons/download-white.svg</normaloff>:/icons/download-white.svg</iconset>
+       </property>
+       <property name="primary" stdset="0">
+        <bool>true</bool>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <widget class="QPushButton" name="add">
+       <property name="text">
+        <string>Add to album</string>
+       </property>
+       <property name="icon">
+        <iconset resource="resources.qrc">
+<normaloff>:/icons/plus.svg</normaloff>:/icons/plus.svg</iconset>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <widget class="QPushButton" name="takeOut">
+       <property name="text">
+        <string>Take out</string>
+       </property>
+       <property name="icon">
+        <iconset resource="resources.qrc">
+<normaloff>:/icons/x.svg</normaloff>:/icons/x.svg</iconset>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <widget class="QPushButton" name="remove">
+       <property name="text">
+        <string>Delete</string>
+       </property>
+       <property name="icon">
+        <iconset resource="resources.qrc">
+<normaloff>:/icons/trash-2-white.svg</normaloff>:/icons/trash-2-white.svg</iconset>
+       </property>
+       <property name="danger" stdset="0">
+        <bool>true</bool>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <widget class="QPushButton" name="done">
+       <property name="text">
+        <string>Done</string>
+       </property>
+       <property name="primary" stdset="0">
+        <bool>true</bool>
+       </property>
+      </widget>
+     </item>
+    </layout>
+   </item>
+   <item>
+    <widget class="PhotoGrid" name="grid">
+    </widget>
+   </item>
+   <item>
+    <widget class="QWidget" name="empty">
+     <layout class="QVBoxLayout" name="emptyColumn">
+      <item>
+       <spacer name="spacer2">
+        <property name="orientation">
+         <enum>Qt::Orientation::Vertical</enum>
+        </property>
+        <property name="sizeHint" stdset="0">
+         <size>
+          <width>20</width>
+          <height>40</height>
+         </size>
+        </property>
+       </spacer>
+      </item>
+      <item>
+       <widget class="QLabel" name="emptyText">
+        <property name="text">
+         <string>No photos yet. Add a folder of photos, or try the sample photos.</string>
+        </property>
+        <property name="wordWrap">
+         <bool>true</bool>
+        </property>
+        <property name="alignment">
+         <set>Qt::AlignmentFlag::AlignCenter</set>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <layout class="QHBoxLayout" name="emptyButtons">
+        <property name="spacing">
+         <number>8</number>
+        </property>
+        <item>
+         <spacer name="spacer3">
+          <property name="orientation">
+           <enum>Qt::Orientation::Horizontal</enum>
+          </property>
+          <property name="sizeHint" stdset="0">
+           <size>
+            <width>40</width>
+            <height>20</height>
+           </size>
+          </property>
+         </spacer>
+        </item>
+        <item>
+         <widget class="QPushButton" name="addFolder">
+          <property name="text">
+           <string>Add a folder</string>
+          </property>
+          <property name="icon">
+           <iconset resource="resources.qrc">
+<normaloff>:/icons/folder-plus-white.svg</normaloff>:/icons/folder-plus-white.svg</iconset>
+          </property>
+          <property name="primary" stdset="0">
+           <bool>true</bool>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QPushButton" name="samples">
+          <property name="text">
+           <string>Sample photos</string>
+          </property>
+          <property name="icon">
+           <iconset resource="resources.qrc">
+<normaloff>:/icons/sparkles.svg</normaloff>:/icons/sparkles.svg</iconset>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <spacer name="spacer4">
+          <property name="orientation">
+           <enum>Qt::Orientation::Horizontal</enum>
+          </property>
+          <property name="sizeHint" stdset="0">
+           <size>
+            <width>40</width>
+            <height>20</height>
+           </size>
+          </property>
+         </spacer>
+        </item>
+       </layout>
+      </item>
+      <item>
+       <spacer name="spacer5">
+        <property name="orientation">
+         <enum>Qt::Orientation::Vertical</enum>
+        </property>
+        <property name="sizeHint" stdset="0">
+         <size>
+          <width>20</width>
+          <height>40</height>
+         </size>
+        </property>
+       </spacer>
+      </item>
+     </layout>
+    </widget>
+   </item>
+  </layout>
+ </widget>
+ <customwidgets>
+  <customwidget>
+   <class>ElideLabel</class>
+   <extends>QLabel</extends>
+   <header>kit.h</header>
+  </customwidget>
+  <customwidget>
+   <class>PhotoGrid</class>
+   <extends>QListView</extends>
+   <header>photoviews.h</header>
+  </customwidget>
+ </customwidgets>
+ <resources>
+  <include location="resources.qrc"/>
+ </resources>
+ <connections/>
+</ui>
