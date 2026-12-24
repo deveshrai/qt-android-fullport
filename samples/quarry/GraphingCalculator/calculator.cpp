@@ -86,7 +86,7 @@ void Calculator::keyPressed(const QString &label)
         m_fresh = false;
         return;
     }
-    if (label == u"←" || label == u"⌫") { // backspace
+    if (label == u"DEL") { // backspace
         text.chop(1);
         m_fresh = false;
     } else if (label == u"=") {

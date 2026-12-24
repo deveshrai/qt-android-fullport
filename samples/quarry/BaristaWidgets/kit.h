@@ -13,6 +13,8 @@
 #include <QScrollArea>
 #include <QWidget>
 
+#include <functional>
+
 class QAbstractScrollArea;
 class QBoxLayout;
 class QGridLayout;
@@ -30,7 +32,8 @@ struct Colors
     bool dark = false;
 };
 
-void setup(const Colors &colors);  // the style, palette, font and style sheet; before any widget
+// The style, palette, font and style sheet (and the app's own after it); before any widget.
+void setup(const Colors &colors, const QString &styleSheet = {});
 const Colors &colors();
 int em();                          // the app font's line height: every size follows it
 inline int em(qreal factor) { return qRound(em() * factor); }
@@ -70,6 +73,7 @@ class Dot : public QWidget
 {
     Q_OBJECT
 public:
+    explicit Dot(QWidget *parent = nullptr) : Dot(0.6, parent) {}
     explicit Dot(qreal sizeEm, QWidget *parent = nullptr);
     void setColor(const QColor &color);
 
@@ -107,6 +111,7 @@ public:
     void setItems(const QStringList &items);
     int current() const { return m_current; }
     void setCurrent(int index); // doesn't emit
+    void setAccented(bool accented) { m_accented = accented; update(); } // the picked one in the accent color
     QSize sizeHint() const override;
     QSize minimumSizeHint() const override;
 
@@ -122,6 +127,7 @@ private:
     void choose(int index);
     QStringList m_items;
     int m_current = 0;
+    bool m_accented = false;
 };
 
 // A small rounded label; checkable, it's a filter or a choice.
@@ -129,7 +135,9 @@ class Chip : public QAbstractButton
 {
     Q_OBJECT
 public:
+    explicit Chip(QWidget *parent = nullptr) : Chip({}, {}, true, parent) {}
     Chip(const QString &text, const QColor &tint, bool checkable, QWidget *parent = nullptr);
+    void setTint(const QColor &tint) { m_tint = tint; update(); }
     QSize sizeHint() const override;
     static void paint(QPainter *painter, const QRectF &rect, const QString &text, const QColor &tint, bool on, bool outlined);
     static QSize sizeFor(const QString &text);
@@ -146,8 +154,9 @@ class Card : public QFrame
 {
     Q_OBJECT
 public:
-    explicit Card(const QString &title = {}, QWidget *parent = nullptr);
-    QVBoxLayout *body() const { return m_body; }
+    explicit Card(QWidget *parent = nullptr); // in a form: a QFrame promoted to Card
+    explicit Card(const QString &title, QWidget *parent = nullptr);
+    QVBoxLayout *body();
     void setFill(const QColor &fill, const QColor &border, int width = 1);
     QLabel *heading() const { return m_heading; }
 
@@ -160,7 +169,6 @@ protected:
     void mouseReleaseEvent(QMouseEvent *event) override;
 
 private:
-    QVBoxLayout *m_body;
     QLabel *m_heading = nullptr;
     QColor m_fill, m_border;
     int m_width = 1;
@@ -288,7 +296,9 @@ class Shell : public QWidget
 {
     Q_OBJECT
 public:
-    explicit Shell(qreal wideFromEm = 40, QWidget *parent = nullptr);
+    explicit Shell(QWidget *parent = nullptr); // in a form: a QWidget promoted to Shell
+    void setWideFrom(qreal em) { m_wideFromEm = em; } // 40 unless told otherwise
+    void setBackHandler(const std::function<bool()> &handler) { m_back = handler; } // true: it went back
     NavPane *nav() const { return m_nav; }
     void addPage(const QString &icon, const QString &label, QWidget *page);
     void setHeader(QWidget *header);   // always in view, over the pages
@@ -305,7 +315,6 @@ protected:
     void resizeEvent(QResizeEvent *event) override;
     void keyPressEvent(QKeyEvent *event) override;
     void paintEvent(QPaintEvent *event) override;
-    virtual bool goBack(); // Android's Back: false leaves the app
 
 private:
     NavPane *m_nav;
@@ -313,6 +322,7 @@ private:
     QGridLayout *m_grid;
     QWidget *m_header = nullptr;
     Toast *m_toast;
-    qreal m_wideFromEm;
+    qreal m_wideFromEm = 40;
+    std::function<bool()> m_back;
     bool m_wide = true;
 };

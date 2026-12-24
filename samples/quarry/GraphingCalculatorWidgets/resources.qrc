@@ -1,0 +1,7 @@
+<RCC>
+    <qresource prefix="/">
+        <file>icons/app-icon.svg</file>
+        <file>shaders/surface.vert.qsb</file>
+        <file>shaders/surface.frag.qsb</file>
+    </qresource>
+</RCC>

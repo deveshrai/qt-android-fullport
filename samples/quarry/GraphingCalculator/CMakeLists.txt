@@ -28,8 +28,12 @@ qt_add_qml_module(appGraphingCalculator
     SOURCES
         expr.h expr.cpp
         calculator.h calculator.cpp
+        graph.h graph.cpp
         plotitem.h plotitem.cpp
+        surface.h surface.cpp
         surfaceview.h surfaceview.cpp
+    RESOURCES
+        icons/app-icon.svg
 )
 
 # The 3D surface's shaders, compiled for every graphics API (qsb, from Qt Shader Tools).

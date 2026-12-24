@@ -15,7 +15,8 @@ ApplicationWindow {
 
     // Side by side on a tablet or desktop. On a phone, one at a time: the calculator or
     // the graph, picked at the top (as the original's phone layout).
-    readonly property bool wide: width >= 900
+    readonly property bool wide: width >= 720
+    property int mode: 0 // 0 the 2D graph, 1 the 3D surface
     property int pane: 0 // on a phone: 0 the calculator, 1 the graph
 
     // The keypad: rows of [label, role]. Change the keypad by editing this list.
@@ -25,20 +26,32 @@ ApplicationWindow {
         [["x²", "fn"], ["√", "fn"], ["^", "fn"], ["(", "fn"], [")", "fn"]],
         [["x", "fn"], ["y", "fn"], ["n!", "fn"], ["%", "fn"], ["Plot", "op"]],
         [["7", "digit"], ["8", "digit"], ["9", "digit"], ["÷", "op"], ["AC", "clear"]],
-        [["4", "digit"], ["5", "digit"], ["6", "digit"], ["×", "op"], ["←", "clear"]],
+        [["4", "digit"], ["5", "digit"], ["6", "digit"], ["×", "op"], ["DEL", "clear"]],
         [["1", "digit"], ["2", "digit"], ["3", "digit"], ["−", "op"], ["Ans", "op"]],
         [["0", "digit"], [".", "digit"], ["EXP", "fn"], ["+", "op"], ["=", "accent"]]
     ]
+
+    // The command line: --calc EXPRESSION and --3d [z = f(x, y)] (see main.cpp).
+    property var startCalculations: []
+    property string startSurface: ""
+    property bool startWithSurface: false
+    Component.onCompleted: {
+        for (const e of startCalculations) {
+            calc.expression = e
+            calc.evaluate()
+        }
+        if (startWithSurface) mode = 1
+    }
 
     Calculator {
         id: calc
         onPlotRequested: (text, surface) => {
             if (surface) {
-                plot.fnZ = text
-                plot.mode = 1
+                surface.expression = text
+                window.mode = 1
             } else {
                 plot.fn1 = text
-                plot.mode = 0
+                window.mode = 0
             }
             window.pane = 1
         }
@@ -215,8 +228,8 @@ ApplicationWindow {
                 spacing: 12
                 Segmented {
                     items: [qsTr("2D graph"), qsTr("3D surface")]
-                    current: plot.mode
-                    onPicked: (index) => plot.mode = index
+                    current: window.mode
+                    onPicked: (index) => window.mode = index
                 }
                 Item { Layout.fillWidth: true; visible: !hint.visible }
                 Text {
@@ -224,13 +237,13 @@ ApplicationWindow {
                     visible: window.wide
                     Layout.fillWidth: true
                     horizontalAlignment: Text.AlignRight
-                    text: plot.mode === 0 ? qsTr("Drag to pan · scroll or pinch to zoom · double-click to reset")
+                    text: window.mode === 0 ? qsTr("Drag to pan · scroll or pinch to zoom · double-click to reset")
                                           : qsTr("Drag to turn · two fingers or right-drag to slide · scroll or pinch to zoom")
                     color: "#6f7b90"
                     font.pixelSize: 13
                     elide: Text.ElideRight
                 }
-                Button { text: window.wide ? qsTr("Reset view") : qsTr("Reset"); onClicked: plot.mode === 0 ? plot.resetView() : surface.resetView() }
+                Button { text: window.wide ? qsTr("Reset view") : qsTr("Reset"); onClicked: window.mode === 0 ? plot.resetView() : surface.resetView() }
                 Button { text: qsTr("About"); visible: window.wide; onClicked: about.open() }
             }
 
@@ -239,19 +252,19 @@ ApplicationWindow {
                 columns: window.wide ? 3 : 1
                 columnSpacing: 10
                 rowSpacing: 8
-                visible: plot.mode === 0
+                visible: window.mode === 0
                 FnField { Layout.fillWidth: true; dot: "#4c8dff"; error: plot.errors[0]; text: plot.fn1; onTextChanged: plot.fn1 = text }
                 FnField { Layout.fillWidth: true; dot: "#ff9f43"; error: plot.errors[1]; text: plot.fn2; onTextChanged: plot.fn2 = text }
                 FnField { Layout.fillWidth: true; dot: "#2ed47a"; error: plot.errors[2]; text: plot.fn3; onTextChanged: plot.fn3 = text }
             }
             FnField {
                 Layout.fillWidth: true
-                visible: plot.mode === 1
+                visible: window.mode === 1
                 dot: "#b07cff"
                 label: "z ="
-                error: plot.errors[3]
-                text: plot.fnZ
-                onTextChanged: plot.fnZ = text
+                error: surface.info === "" && text.trim() !== ""
+                text: surface.expression
+                onTextChanged: surface.expression = text
             }
 
             Rectangle {
@@ -267,21 +280,22 @@ ApplicationWindow {
                     id: plot
                     objectName: "plot"
                     anchors.fill: parent
-                    visible: mode === 0
+                    visible: window.mode === 0
                 }
                 // The 3D surface, drawn by the GPU.
                 SurfaceView {
                     id: surface
                     anchors.fill: parent
-                    visible: plot.mode === 1
-                    expression: plot.fnZ
+                    visible: window.mode === 1
+                    expression: window.startSurface !== "" ? window.startSurface : "sin(sqrt(x^2 + y^2))"
                     Repeater {
-                        model: [["x", surface.xLabel], ["y", surface.yLabel], ["z", surface.zLabel]]
+                        model: ["x", "y", "z"]
                         Text {
-                            required property var modelData
-                            x: modelData[1].x - 4
-                            y: modelData[1].y - 8
-                            text: modelData[0]
+                            required property string modelData
+                            required property int index
+                            x: surface.axisNames[index].x - 4
+                            y: surface.axisNames[index].y - 8
+                            text: modelData
                             color: "#7f8aa0"
                             font.pixelSize: 13
                         }
@@ -297,9 +311,9 @@ ApplicationWindow {
                 }
                 PinchHandler {
                     target: null
-                    onScaleChanged: (delta) => plot.mode === 0 ? plot.zoomAt(delta, centroid.position.x, centroid.position.y)
+                    onScaleChanged: (delta) => window.mode === 0 ? plot.zoomAt(delta, centroid.position.x, centroid.position.y)
                                                                : surface.zoomBy(delta)
-                    onTranslationChanged: (delta) => { if (plot.mode === 1) surface.slideBy(delta.x, delta.y) }
+                    onTranslationChanged: (delta) => { if (window.mode === 1) surface.slideBy(delta.x, delta.y) }
                 }
             }
         }

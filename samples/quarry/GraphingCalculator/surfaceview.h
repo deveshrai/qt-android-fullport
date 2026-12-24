@@ -1,61 +1,37 @@
-// The 3D surface z = f(x, y), drawn by the GPU (QQuickRhiItem: Metal, Vulkan, Direct3D or
-// OpenGL ES, whichever the window uses), coloured by height inside a box, as PeroxIDE's
-// 3D View draws it. Drag to turn, right-drag or Shift-drag to slide, scroll or pinch to
-// zoom, double-click to reset. The surface is rebuilt only when the function changes;
-// turning it only changes the camera, so it stays smooth on a phone.
+// The 3D surface z = f(x, y) in a Qt Quick scene. Drag to turn, right-drag or Shift-drag to
+// slide, scroll or pinch to zoom, double-click to reset. surface.cpp makes and draws it; the
+// surface is rebuilt only when the function changes, and turning it only moves the camera.
 #pragma once
 
-#include "expr.h"
+#include "surface.h"
 
 #include <QQuickRhiItem>
-#include <QPointF>
-#include <QVector3D>
 
-#include <optional>
+class QTimer;
 
 class SurfaceView : public QQuickRhiItem
 {
     Q_OBJECT
     QML_ELEMENT
     Q_PROPERTY(QString expression READ expression WRITE setExpression NOTIFY functionChanged)
-    Q_PROPERTY(double range READ range WRITE setRange NOTIFY functionChanged)
-    // "x, y: −6 … 6    z: −1 … 1"
-    Q_PROPERTY(QString info READ info NOTIFY functionChanged)
-    // Where to put the axis names, in the item's coordinates.
-    Q_PROPERTY(QPointF xLabel READ xLabel NOTIFY cameraChanged)
-    Q_PROPERTY(QPointF yLabel READ yLabel NOTIFY cameraChanged)
-    Q_PROPERTY(QPointF zLabel READ zLabel NOTIFY cameraChanged)
+    Q_PROPERTY(QString info READ info NOTIFY functionChanged) // "x, y: −6 … 6    z: −1 … 1"
+    // Where to put the names of the axes, x, y and z, in the item's coordinates.
+    Q_PROPERTY(QList<QPointF> axisNames READ axisNames NOTIFY cameraChanged)
 
 public:
     explicit SurfaceView(QQuickItem *parent = nullptr);
 
     QString expression() const { return m_function; }
     void setExpression(const QString &text);
-    double range() const { return m_range; }
-    void setRange(double range);
-    QString info() const { return m_info; }
-    QPointF xLabel() const { return m_labels[0]; }
-    QPointF yLabel() const { return m_labels[1]; }
-    QPointF zLabel() const { return m_labels[2]; }
+    QString info() const { return m_geometry.info; }
+    QList<QPointF> axisNames() const { return m_camera.axisNames(size()); }
 
     Q_INVOKABLE void resetView();
     Q_INVOKABLE void zoomBy(qreal factor);
-    Q_INVOKABLE void turnBy(qreal dx, qreal dy); // in pixels, as a drag
     Q_INVOKABLE void slideBy(qreal dx, qreal dy);
 
-    // For the renderer. Vertices are x y z, nx ny nz, r g b.
-    struct Geometry
-    {
-        QList<float> vertices;
-        QList<quint32> triangles; // the surface
-        QList<quint32> lines;     // the box and the floor grid
-        int revision = 0;
-    };
-    const Geometry &geometry() const { return m_geometry; }
-    QMatrix4x4 viewProjection(const QSize &pixels) const;
-
-    static constexpr int N = 96;          // grid cells per side
-    static constexpr float HEIGHT = 0.75f; // half the box's height (its width is 2)
+    const SurfaceGeometry &geometry() const { return m_geometry; }
+    const SurfaceCamera &camera() const { return m_camera; }
 
 signals:
     void functionChanged();
@@ -70,16 +46,12 @@ protected:
     void geometryChange(const QRectF &newGeometry, const QRectF &oldGeometry) override;
 
 private:
-    void rebuild();
     void cameraMoved();
 
     QString m_function;
-    double m_range = 6;
-    QString m_info;
-    Geometry m_geometry;
-    float m_yaw = -0.75f, m_pitch = 0.55f, m_zoom = 1.0f;
-    QPointF m_pan; // in the view's units
+    SurfaceGeometry m_geometry;
+    SurfaceCamera m_camera;
     QPointF m_last;
     bool m_sliding = false;
-    QPointF m_labels[3];
+    QTimer *m_still; // fires when the camera has stopped
 };
