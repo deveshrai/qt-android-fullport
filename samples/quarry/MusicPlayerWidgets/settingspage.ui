@@ -1,0 +1,201 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>SettingsPage</class>
+ <widget class="QScrollArea" name="SettingsPage">
+  <property name="geometry">
+   <rect>
+    <x>0</x>
+    <y>0</y>
+    <width>700</width>
+    <height>720</height>
+   </rect>
+  </property>
+  <property name="widgetResizable">
+   <bool>true</bool>
+  </property>
+  <property name="horizontalScrollBarPolicy">
+   <enum>Qt::ScrollBarPolicy::ScrollBarAlwaysOff</enum>
+  </property>
+  <widget class="QWidget" name="contents">
+   <layout class="QVBoxLayout" name="column">
+    <item>
+     <widget class="QLabel" name="title">
+      <property name="text">
+       <string>Settings</string>
+      </property>
+     </widget>
+    </item>
+    <item>
+     <widget class="Card" name="musicCard">
+      <layout class="QVBoxLayout" name="musicColumn">
+       <item>
+        <widget class="QLabel" name="musicTitle">
+         <property name="text">
+          <string>Music</string>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="ElideLabel" name="folder">
+         <property name="text">
+          <string>The sample music, in the app's folder</string>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="QLabel" name="libraryNote">
+         <property name="text">
+          <string>12 songs in 3 albums</string>
+         </property>
+         <property name="wordWrap">
+          <bool>true</bool>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="QWidget" name="musicButtons">
+         <widget class="QPushButton" name="choose">
+          <property name="text">
+           <string>Choose a folder</string>
+          </property>
+          <property name="icon">
+           <iconset resource="resources.qrc">
+<normaloff>:/icons/folder-open.svg</normaloff>:/icons/folder-open.svg</iconset>
+          </property>
+         </widget>
+         <widget class="QPushButton" name="rescan">
+          <property name="text">
+           <string>Look again</string>
+          </property>
+          <property name="icon">
+           <iconset resource="resources.qrc">
+<normaloff>:/icons/refresh-cw.svg</normaloff>:/icons/refresh-cw.svg</iconset>
+          </property>
+         </widget>
+         <widget class="QPushButton" name="samples">
+          <property name="text">
+           <string>Use the samples</string>
+          </property>
+          <property name="icon">
+           <iconset resource="resources.qrc">
+<normaloff>:/icons/sparkles.svg</normaloff>:/icons/sparkles.svg</iconset>
+          </property>
+         </widget>
+        </widget>
+       </item>
+      </layout>
+     </widget>
+    </item>
+    <item>
+     <widget class="Card" name="podcastCard">
+      <layout class="QVBoxLayout" name="podcastColumn">
+       <item>
+        <widget class="QLabel" name="podcastTitle">
+         <property name="text">
+          <string>Podcasts</string>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="QLabel" name="downloadsNote">
+         <property name="text">
+          <string>No episodes downloaded</string>
+         </property>
+         <property name="wordWrap">
+          <bool>true</bool>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <layout class="QHBoxLayout" name="podcastButtons">
+         <property name="spacing">
+          <number>8</number>
+         </property>
+         <item>
+          <widget class="QPushButton" name="deleteDownloads">
+           <property name="text">
+            <string>Delete downloads</string>
+           </property>
+           <property name="icon">
+            <iconset resource="resources.qrc">
+<normaloff>:/icons/trash-2.svg</normaloff>:/icons/trash-2.svg</iconset>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <spacer name="spacer11">
+           <property name="orientation">
+            <enum>Qt::Orientation::Horizontal</enum>
+           </property>
+           <property name="sizeHint" stdset="0">
+            <size>
+             <width>40</width>
+             <height>20</height>
+            </size>
+           </property>
+          </spacer>
+         </item>
+        </layout>
+       </item>
+      </layout>
+     </widget>
+    </item>
+    <item>
+     <widget class="Card" name="aboutCard">
+      <layout class="QVBoxLayout" name="aboutColumn">
+       <item>
+        <widget class="QLabel" name="aboutTitle">
+         <property name="text">
+          <string>About</string>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="QLabel" name="about">
+         <property name="text">
+          <string>A music and podcast player made with Qt Widgets and Qt Multimedia: the twin of the Qt Quick sample, a port of PeroxIDE's music-player sample. The sample albums and podcast are made by the app itself.
+
+Free to use in your own apps: MIT or Apache-2.0 license (LICENSE.txt). Icons: Lucide, ISC and MIT licenses. Made with Qt, under the LGPL version 3.</string>
+         </property>
+         <property name="wordWrap">
+          <bool>true</bool>
+         </property>
+        </widget>
+       </item>
+      </layout>
+     </widget>
+    </item>
+    <item>
+     <spacer name="spacer12">
+      <property name="orientation">
+       <enum>Qt::Orientation::Vertical</enum>
+      </property>
+      <property name="sizeHint" stdset="0">
+       <size>
+        <width>20</width>
+        <height>40</height>
+       </size>
+      </property>
+     </spacer>
+    </item>
+   </layout>
+  </widget>
+ </widget>
+ <customwidgets>
+  <customwidget>
+   <class>Card</class>
+   <extends>QFrame</extends>
+   <header>kit.h</header>
+   <container>1</container>
+  </customwidget>
+  <customwidget>
+   <class>ElideLabel</class>
+   <extends>QLabel</extends>
+   <header>kit.h</header>
+  </customwidget>
+ </customwidgets>
+ <resources>
+  <include location="resources.qrc"/>
+ </resources>
+ <connections/>
+</ui>

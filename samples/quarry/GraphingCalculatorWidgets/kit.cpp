@@ -286,6 +286,9 @@ public:
 void setup(const Colors &c, const QString &styleSheet)
 {
     theColors = c;
+    // With a style sheet, a widget loses the font and colors it was given when its page is put
+    // into another one, unless this is set.
+    QCoreApplication::setAttribute(Qt::AA_UseStyleSheetPropagationInWidgetStyles);
     QApplication::setStyle(new FlatStyle);
     // The app's own colors whatever the system's mode; this also picks the status bar's icons.
     QGuiApplication::styleHints()->setColorScheme(c.dark ? Qt::ColorScheme::Dark : Qt::ColorScheme::Light);

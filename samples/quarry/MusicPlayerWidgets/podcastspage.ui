@@ -1,0 +1,258 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>PodcastsPage</class>
+ <widget class="QStackedWidget" name="PodcastsPage">
+  <property name="geometry">
+   <rect>
+    <x>0</x>
+    <y>0</y>
+    <width>960</width>
+    <height>720</height>
+   </rect>
+  </property>
+  <widget class="QWidget" name="all">
+   <layout class="QVBoxLayout" name="allColumn">
+    <item>
+     <layout class="QHBoxLayout" name="head">
+      <property name="spacing">
+       <number>8</number>
+      </property>
+      <item>
+       <widget class="QLabel" name="title">
+        <property name="text">
+         <string>Podcasts</string>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <spacer name="spacer8">
+        <property name="orientation">
+         <enum>Qt::Orientation::Horizontal</enum>
+        </property>
+        <property name="sizeHint" stdset="0">
+         <size>
+          <width>40</width>
+          <height>20</height>
+         </size>
+        </property>
+       </spacer>
+      </item>
+      <item>
+       <widget class="QPushButton" name="refresh">
+        <property name="text">
+         <string>Refresh</string>
+        </property>
+        <property name="icon">
+         <iconset resource="resources.qrc">
+<normaloff>:/icons/refresh-cw.svg</normaloff>:/icons/refresh-cw.svg</iconset>
+        </property>
+       </widget>
+      </item>
+     </layout>
+    </item>
+    <item>
+     <layout class="QHBoxLayout" name="followRow">
+      <property name="spacing">
+       <number>8</number>
+      </property>
+      <item>
+       <widget class="QLineEdit" name="feed">
+        <property name="placeholderText">
+         <string>Paste a podcast's feed address</string>
+        </property>
+        <property name="inputMethodHints">
+         <set>Qt::InputMethodHint::ImhUrlCharactersOnly|Qt::InputMethodHint::ImhNoAutoUppercase</set>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <widget class="QPushButton" name="follow">
+        <property name="text">
+         <string>Follow</string>
+        </property>
+        <property name="icon">
+         <iconset resource="resources.qrc">
+<normaloff>:/icons/plus.svg</normaloff>:/icons/plus.svg</iconset>
+        </property>
+        <property name="primary" stdset="0">
+         <bool>true</bool>
+        </property>
+       </widget>
+      </item>
+     </layout>
+    </item>
+    <item>
+     <widget class="QLabel" name="note">
+      <property name="text">
+       <string>Reading the feed…</string>
+      </property>
+      <property name="wordWrap">
+       <bool>true</bool>
+      </property>
+     </widget>
+    </item>
+    <item>
+     <widget class="TileView" name="tiles">
+     </widget>
+    </item>
+   </layout>
+  </widget>
+  <widget class="QScrollArea" name="show">
+   <property name="widgetResizable">
+    <bool>true</bool>
+   </property>
+   <property name="horizontalScrollBarPolicy">
+    <enum>Qt::ScrollBarPolicy::ScrollBarAlwaysOff</enum>
+   </property>
+   <widget class="QWidget" name="showContents">
+    <layout class="QVBoxLayout" name="showColumn">
+     <item>
+      <layout class="QHBoxLayout" name="backRow">
+       <property name="spacing">
+        <number>8</number>
+       </property>
+       <item>
+        <widget class="QPushButton" name="back">
+         <property name="text">
+          <string>Podcasts</string>
+         </property>
+         <property name="icon">
+          <iconset resource="resources.qrc">
+<normaloff>:/icons/arrow-left.svg</normaloff>:/icons/arrow-left.svg</iconset>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <spacer name="spacer9">
+         <property name="orientation">
+          <enum>Qt::Orientation::Horizontal</enum>
+         </property>
+         <property name="sizeHint" stdset="0">
+          <size>
+           <width>40</width>
+           <height>20</height>
+          </size>
+         </property>
+        </spacer>
+       </item>
+       <item>
+        <widget class="QPushButton" name="unfollow">
+         <property name="text">
+          <string>Unfollow</string>
+         </property>
+        </widget>
+       </item>
+      </layout>
+     </item>
+     <item>
+      <widget class="QWidget" name="showHead">
+       <layout class="QGridLayout" name="showGrid">
+        <item row="0" column="0">
+         <widget class="CoverView" name="cover" native="true">
+         </widget>
+        </item>
+        <item row="0" column="1">
+         <widget class="QWidget" name="showInfo">
+          <layout class="QVBoxLayout" name="showNames">
+           <item>
+            <spacer name="spacer7">
+             <property name="orientation">
+              <enum>Qt::Orientation::Vertical</enum>
+             </property>
+             <property name="sizeHint" stdset="0">
+              <size>
+               <width>20</width>
+               <height>1</height>
+              </size>
+             </property>
+            </spacer>
+           </item>
+           <item>
+            <widget class="QLabel" name="showKind">
+             <property name="text">
+              <string>PODCAST</string>
+             </property>
+            </widget>
+           </item>
+           <item>
+            <widget class="QLabel" name="showTitle">
+             <property name="text">
+              <string>Low Tide</string>
+             </property>
+             <property name="wordWrap">
+              <bool>true</bool>
+             </property>
+            </widget>
+           </item>
+           <item>
+            <widget class="ElideLabel" name="showBy">
+             <property name="text">
+              <string>The Night Ferries</string>
+             </property>
+            </widget>
+           </item>
+           <item>
+            <widget class="QLabel" name="description">
+             <property name="text">
+              <string>Short pieces about small sounds.</string>
+             </property>
+             <property name="wordWrap">
+              <bool>true</bool>
+             </property>
+            </widget>
+           </item>
+          </layout>
+         </widget>
+        </item>
+       </layout>
+      </widget>
+     </item>
+     <item>
+      <widget class="LongList" name="episodes">
+      </widget>
+     </item>
+     <item>
+      <spacer name="spacer10">
+       <property name="orientation">
+        <enum>Qt::Orientation::Vertical</enum>
+       </property>
+       <property name="sizeHint" stdset="0">
+        <size>
+         <width>20</width>
+         <height>1</height>
+        </size>
+       </property>
+      </spacer>
+     </item>
+    </layout>
+   </widget>
+  </widget>
+ </widget>
+ <customwidgets>
+  <customwidget>
+   <class>CoverView</class>
+   <extends>QWidget</extends>
+   <header>covers.h</header>
+   <container>1</container>
+  </customwidget>
+  <customwidget>
+   <class>ElideLabel</class>
+   <extends>QLabel</extends>
+   <header>kit.h</header>
+  </customwidget>
+  <customwidget>
+   <class>LongList</class>
+   <extends>QListView</extends>
+   <header>itemviews.h</header>
+  </customwidget>
+  <customwidget>
+   <class>TileView</class>
+   <extends>QListView</extends>
+   <header>itemviews.h</header>
+  </customwidget>
+ </customwidgets>
+ <resources>
+  <include location="resources.qrc"/>
+ </resources>
+ <connections/>
+</ui>

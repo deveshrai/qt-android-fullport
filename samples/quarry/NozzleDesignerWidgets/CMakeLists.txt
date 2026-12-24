@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.19)
 project(NozzleDesignerWidgets LANGUAGES CXX)
 
 set(QT_NO_PRIVATE_MODULE_WARNING ON) # QRhi is in Qt's private Gui module
-find_package(Qt6 6.5 REQUIRED COMPONENTS Core Widgets GuiPrivate)
+find_package(Qt6 6.5 REQUIRED COMPONENTS Core Widgets Svg GuiPrivate)
 
 qt_standard_project_setup()
 set(CMAKE_AUTORCC ON)
@@ -40,6 +40,7 @@ target_link_libraries(NozzleDesignerWidgets
     PRIVATE
         Qt::Core
         Qt::Widgets
+        Qt::Svg
         Qt::GuiPrivate
 )
 

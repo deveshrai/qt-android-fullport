@@ -1,0 +1,337 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>NowPlaying</class>
+ <widget class="QWidget" name="NowPlaying">
+  <property name="geometry">
+   <rect>
+    <x>0</x>
+    <y>0</y>
+    <width>1100</width>
+    <height>760</height>
+   </rect>
+  </property>
+  <layout class="QVBoxLayout" name="column">
+   <item>
+    <layout class="QHBoxLayout" name="top">
+     <property name="spacing">
+      <number>8</number>
+     </property>
+     <item>
+      <widget class="RoundButton" name="close">
+       <property name="icon">
+        <iconset resource="resources.qrc">
+<normaloff>:/icons/chevron-down.svg</normaloff>:/icons/chevron-down.svg</iconset>
+       </property>
+       <property name="toolTip">
+        <string>Back to the pages</string>
+       </property>
+       <property name="accessibleName">
+        <string>Back to the pages</string>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <widget class="QLabel" name="heading">
+       <property name="text">
+        <string>NOW PLAYING</string>
+       </property>
+       <property name="alignment">
+        <set>Qt::AlignmentFlag::AlignCenter</set>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <widget class="QLabel" name="sleepNote">
+       <property name="text">
+        <string/>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <widget class="RoundButton" name="sleep">
+       <property name="icon">
+        <iconset resource="resources.qrc">
+<normaloff>:/icons/moon.svg</normaloff>:/icons/moon.svg</iconset>
+       </property>
+       <property name="toolTip">
+        <string>Sleep timer</string>
+       </property>
+       <property name="accessibleName">
+        <string>Sleep timer</string>
+       </property>
+      </widget>
+     </item>
+    </layout>
+   </item>
+   <item>
+    <layout class="QHBoxLayout" name="halves">
+     <property name="spacing">
+      <number>8</number>
+     </property>
+     <item>
+      <layout class="QVBoxLayout" name="left">
+       <item>
+        <widget class="CoverView" name="cover" native="true">
+        </widget>
+       </item>
+       <item>
+        <widget class="ElideLabel" name="title">
+         <property name="text">
+          <string>Low Tide</string>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="ElideLabel" name="subtitle">
+         <property name="text">
+          <string>The Night Ferries</string>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="SeekBar" name="seek" native="true">
+        </widget>
+       </item>
+       <item>
+        <layout class="QHBoxLayout" name="times">
+         <property name="spacing">
+          <number>8</number>
+         </property>
+         <item>
+          <widget class="QLabel" name="position">
+           <property name="text">
+            <string>0:00</string>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <spacer name="spacer15">
+           <property name="orientation">
+            <enum>Qt::Orientation::Horizontal</enum>
+           </property>
+           <property name="sizeHint" stdset="0">
+            <size>
+             <width>40</width>
+             <height>20</height>
+            </size>
+           </property>
+          </spacer>
+         </item>
+         <item>
+          <widget class="QLabel" name="duration">
+           <property name="text">
+            <string>0:00</string>
+           </property>
+          </widget>
+         </item>
+        </layout>
+       </item>
+       <item>
+        <layout class="QHBoxLayout" name="controls">
+         <property name="spacing">
+          <number>8</number>
+         </property>
+         <item>
+          <spacer name="spacer16">
+           <property name="orientation">
+            <enum>Qt::Orientation::Horizontal</enum>
+           </property>
+           <property name="sizeHint" stdset="0">
+            <size>
+             <width>40</width>
+             <height>20</height>
+            </size>
+           </property>
+          </spacer>
+         </item>
+         <item>
+          <widget class="RoundButton" name="shuffle">
+           <property name="icon">
+            <iconset resource="resources.qrc">
+<normaloff>:/icons/shuffle.svg</normaloff>:/icons/shuffle.svg</iconset>
+           </property>
+           <property name="toolTip">
+            <string>Shuffle</string>
+           </property>
+           <property name="accessibleName">
+            <string>Shuffle</string>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="RoundButton" name="previous">
+           <property name="icon">
+            <iconset resource="resources.qrc">
+<normaloff>:/icons/skip-back.svg</normaloff>:/icons/skip-back.svg</iconset>
+           </property>
+           <property name="toolTip">
+            <string>Previous</string>
+           </property>
+           <property name="accessibleName">
+            <string>Previous</string>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="RoundButton" name="play">
+           <property name="icon">
+            <iconset resource="resources.qrc">
+<normaloff>:/icons/play-dark.svg</normaloff>:/icons/play-dark.svg</iconset>
+           </property>
+           <property name="toolTip">
+            <string>Play</string>
+           </property>
+           <property name="accessibleName">
+            <string>Play</string>
+           </property>
+           <property name="filled" stdset="0">
+            <bool>true</bool>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="RoundButton" name="next">
+           <property name="icon">
+            <iconset resource="resources.qrc">
+<normaloff>:/icons/skip-forward.svg</normaloff>:/icons/skip-forward.svg</iconset>
+           </property>
+           <property name="toolTip">
+            <string>Next</string>
+           </property>
+           <property name="accessibleName">
+            <string>Next</string>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="RoundButton" name="repeat">
+           <property name="icon">
+            <iconset resource="resources.qrc">
+<normaloff>:/icons/repeat.svg</normaloff>:/icons/repeat.svg</iconset>
+           </property>
+           <property name="toolTip">
+            <string>Repeat</string>
+           </property>
+           <property name="accessibleName">
+            <string>Repeat</string>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <spacer name="spacer17">
+           <property name="orientation">
+            <enum>Qt::Orientation::Horizontal</enum>
+           </property>
+           <property name="sizeHint" stdset="0">
+            <size>
+             <width>40</width>
+             <height>20</height>
+            </size>
+           </property>
+          </spacer>
+         </item>
+        </layout>
+       </item>
+       <item>
+        <layout class="QHBoxLayout" name="volumeRow">
+         <property name="spacing">
+          <number>8</number>
+         </property>
+         <item>
+          <spacer name="spacer18">
+           <property name="orientation">
+            <enum>Qt::Orientation::Horizontal</enum>
+           </property>
+           <property name="sizeHint" stdset="0">
+            <size>
+             <width>40</width>
+             <height>20</height>
+            </size>
+           </property>
+          </spacer>
+         </item>
+         <item>
+          <widget class="QLabel" name="volumeIcon">
+           <property name="text">
+            <string/>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="SeekBar" name="volume" native="true">
+          </widget>
+         </item>
+         <item>
+          <spacer name="spacer19">
+           <property name="orientation">
+            <enum>Qt::Orientation::Horizontal</enum>
+           </property>
+           <property name="sizeHint" stdset="0">
+            <size>
+             <width>40</width>
+             <height>20</height>
+            </size>
+           </property>
+          </spacer>
+         </item>
+        </layout>
+       </item>
+      </layout>
+     </item>
+     <item>
+      <widget class="QWidget" name="upNext">
+       <layout class="QVBoxLayout" name="upNextColumn">
+        <item>
+         <widget class="QLabel" name="upNextTitle">
+          <property name="text">
+           <string>UP NEXT</string>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QLabel" name="upNextEmpty">
+          <property name="text">
+           <string>Nothing after this one.</string>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QListView" name="queue">
+         </widget>
+        </item>
+       </layout>
+      </widget>
+     </item>
+    </layout>
+   </item>
+  </layout>
+ </widget>
+ <customwidgets>
+  <customwidget>
+   <class>CoverView</class>
+   <extends>QWidget</extends>
+   <header>covers.h</header>
+   <container>1</container>
+  </customwidget>
+  <customwidget>
+   <class>ElideLabel</class>
+   <extends>QLabel</extends>
+   <header>kit.h</header>
+  </customwidget>
+  <customwidget>
+   <class>RoundButton</class>
+   <extends>QPushButton</extends>
+   <header>controls.h</header>
+  </customwidget>
+  <customwidget>
+   <class>SeekBar</class>
+   <extends>QWidget</extends>
+   <header>controls.h</header>
+   <container>1</container>
+  </customwidget>
+ </customwidgets>
+ <resources>
+  <include location="resources.qrc"/>
+ </resources>
+ <connections/>
+</ui>

@@ -225,7 +225,7 @@ void Designer::save(const QString &kind, const QUrl &file)
 bool Designer::exportTo(const QString &folder)
 {
     QDir().mkpath(folder);
-    for (const QString ext : {QStringLiteral("stl"), QStringLiteral("step"), QStringLiteral("csv")})
+    for (const QString &ext : {QStringLiteral("stl"), QStringLiteral("step"), QStringLiteral("csv")})
         save(ext, QUrl::fromLocalFile(QDir(folder).filePath(suggestedName(ext))));
     return true;
 }

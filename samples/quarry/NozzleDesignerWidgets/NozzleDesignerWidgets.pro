@@ -1,4 +1,4 @@
-QT += widgets gui-private
+QT += widgets svg gui-private
 
 CONFIG += c++17
 

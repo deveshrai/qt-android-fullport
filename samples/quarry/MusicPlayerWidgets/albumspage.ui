@@ -1,0 +1,258 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>AlbumsPage</class>
+ <widget class="QStackedWidget" name="AlbumsPage">
+  <property name="geometry">
+   <rect>
+    <x>0</x>
+    <y>0</y>
+    <width>960</width>
+    <height>720</height>
+   </rect>
+  </property>
+  <widget class="QWidget" name="all">
+   <layout class="QVBoxLayout" name="allColumn">
+    <item>
+     <layout class="QHBoxLayout" name="head">
+      <property name="spacing">
+       <number>8</number>
+      </property>
+      <item>
+       <widget class="QLabel" name="title">
+        <property name="text">
+         <string>Albums</string>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <spacer name="spacer4">
+        <property name="orientation">
+         <enum>Qt::Orientation::Horizontal</enum>
+        </property>
+        <property name="sizeHint" stdset="0">
+         <size>
+          <width>40</width>
+          <height>20</height>
+         </size>
+        </property>
+       </spacer>
+      </item>
+      <item>
+       <widget class="QLabel" name="note">
+        <property name="text">
+         <string/>
+        </property>
+       </widget>
+      </item>
+     </layout>
+    </item>
+    <item>
+     <widget class="TileView" name="tiles">
+     </widget>
+    </item>
+    <item>
+     <widget class="QLabel" name="empty">
+      <property name="text">
+       <string>No music here yet. Choose your music folder in Settings, or load the samples.</string>
+      </property>
+      <property name="wordWrap">
+       <bool>true</bool>
+      </property>
+     </widget>
+    </item>
+   </layout>
+  </widget>
+  <widget class="QScrollArea" name="album">
+   <property name="widgetResizable">
+    <bool>true</bool>
+   </property>
+   <property name="horizontalScrollBarPolicy">
+    <enum>Qt::ScrollBarPolicy::ScrollBarAlwaysOff</enum>
+   </property>
+   <widget class="QWidget" name="albumContents">
+    <layout class="QVBoxLayout" name="albumColumn">
+     <item>
+      <layout class="QHBoxLayout" name="backRow">
+       <property name="spacing">
+        <number>8</number>
+       </property>
+       <item>
+        <widget class="QPushButton" name="back">
+         <property name="text">
+          <string>Albums</string>
+         </property>
+         <property name="icon">
+          <iconset resource="resources.qrc">
+<normaloff>:/icons/arrow-left.svg</normaloff>:/icons/arrow-left.svg</iconset>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <spacer name="spacer5">
+         <property name="orientation">
+          <enum>Qt::Orientation::Horizontal</enum>
+         </property>
+         <property name="sizeHint" stdset="0">
+          <size>
+           <width>40</width>
+           <height>20</height>
+          </size>
+         </property>
+        </spacer>
+       </item>
+      </layout>
+     </item>
+     <item>
+      <widget class="QWidget" name="albumHead">
+       <layout class="QGridLayout" name="albumGrid">
+        <item row="0" column="0">
+         <widget class="CoverView" name="cover" native="true">
+         </widget>
+        </item>
+        <item row="0" column="1">
+         <widget class="QWidget" name="albumInfo">
+          <layout class="QVBoxLayout" name="albumNames">
+           <item>
+            <spacer name="spacer2">
+             <property name="orientation">
+              <enum>Qt::Orientation::Vertical</enum>
+             </property>
+             <property name="sizeHint" stdset="0">
+              <size>
+               <width>20</width>
+               <height>1</height>
+              </size>
+             </property>
+            </spacer>
+           </item>
+           <item>
+            <widget class="QLabel" name="albumKind">
+             <property name="text">
+              <string>ALBUM</string>
+             </property>
+            </widget>
+           </item>
+           <item>
+            <widget class="QLabel" name="albumTitle">
+             <property name="text">
+              <string>Low Tide</string>
+             </property>
+             <property name="wordWrap">
+              <bool>true</bool>
+             </property>
+            </widget>
+           </item>
+           <item>
+            <widget class="ElideLabel" name="albumBy">
+             <property name="text">
+              <string>The Night Ferries</string>
+             </property>
+            </widget>
+           </item>
+           <item>
+            <widget class="QLabel" name="albumMeta">
+             <property name="text">
+              <string>2024 · 4 songs · 2 min</string>
+             </property>
+            </widget>
+           </item>
+           <item>
+            <layout class="QHBoxLayout" name="playRow">
+             <property name="spacing">
+              <number>8</number>
+             </property>
+             <item>
+              <widget class="QPushButton" name="play">
+               <property name="text">
+                <string>Play</string>
+               </property>
+               <property name="icon">
+                <iconset resource="resources.qrc">
+<normaloff>:/icons/play.svg</normaloff>:/icons/play.svg</iconset>
+               </property>
+               <property name="primary" stdset="0">
+                <bool>true</bool>
+               </property>
+              </widget>
+             </item>
+             <item>
+              <widget class="QPushButton" name="shuffle">
+               <property name="text">
+                <string>Shuffle</string>
+               </property>
+               <property name="icon">
+                <iconset resource="resources.qrc">
+<normaloff>:/icons/shuffle.svg</normaloff>:/icons/shuffle.svg</iconset>
+               </property>
+              </widget>
+             </item>
+             <item>
+              <spacer name="spacer3">
+               <property name="orientation">
+                <enum>Qt::Orientation::Horizontal</enum>
+               </property>
+               <property name="sizeHint" stdset="0">
+                <size>
+                 <width>40</width>
+                 <height>20</height>
+                </size>
+               </property>
+              </spacer>
+             </item>
+            </layout>
+           </item>
+          </layout>
+         </widget>
+        </item>
+       </layout>
+      </widget>
+     </item>
+     <item>
+      <widget class="LongList" name="tracks">
+      </widget>
+     </item>
+     <item>
+      <spacer name="spacer6">
+       <property name="orientation">
+        <enum>Qt::Orientation::Vertical</enum>
+       </property>
+       <property name="sizeHint" stdset="0">
+        <size>
+         <width>20</width>
+         <height>1</height>
+        </size>
+       </property>
+      </spacer>
+     </item>
+    </layout>
+   </widget>
+  </widget>
+ </widget>
+ <customwidgets>
+  <customwidget>
+   <class>CoverView</class>
+   <extends>QWidget</extends>
+   <header>covers.h</header>
+   <container>1</container>
+  </customwidget>
+  <customwidget>
+   <class>ElideLabel</class>
+   <extends>QLabel</extends>
+   <header>kit.h</header>
+  </customwidget>
+  <customwidget>
+   <class>LongList</class>
+   <extends>QListView</extends>
+   <header>itemviews.h</header>
+  </customwidget>
+  <customwidget>
+   <class>TileView</class>
+   <extends>QListView</extends>
+   <header>itemviews.h</header>
+  </customwidget>
+ </customwidgets>
+ <resources>
+  <include location="resources.qrc"/>
+ </resources>
+ <connections/>
+</ui>

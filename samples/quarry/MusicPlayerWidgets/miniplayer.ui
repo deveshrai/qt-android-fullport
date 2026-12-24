@@ -1,0 +1,238 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>MiniPlayer</class>
+ <widget class="QWidget" name="MiniPlayer">
+  <property name="geometry">
+   <rect>
+    <x>0</x>
+    <y>0</y>
+    <width>1000</width>
+    <height>86</height>
+   </rect>
+  </property>
+  <layout class="QHBoxLayout" name="row">
+   <property name="spacing">
+    <number>8</number>
+   </property>
+   <item>
+    <widget class="QWidget" name="what">
+     <layout class="QHBoxLayout" name="whatRow">
+      <property name="spacing">
+       <number>8</number>
+      </property>
+      <item>
+       <widget class="CoverView" name="cover" native="true">
+       </widget>
+      </item>
+      <item>
+       <layout class="QVBoxLayout" name="names">
+        <item>
+         <widget class="ElideLabel" name="title">
+          <property name="text">
+           <string>Nothing playing</string>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <widget class="ElideLabel" name="subtitle">
+          <property name="text">
+           <string>Choose an album, a song or an episode</string>
+          </property>
+         </widget>
+        </item>
+       </layout>
+      </item>
+     </layout>
+    </widget>
+   </item>
+   <item>
+    <spacer name="spacer13">
+     <property name="orientation">
+      <enum>Qt::Orientation::Horizontal</enum>
+     </property>
+     <property name="sizeHint" stdset="0">
+      <size>
+       <width>40</width>
+       <height>20</height>
+      </size>
+     </property>
+    </spacer>
+   </item>
+   <item>
+    <widget class="RoundButton" name="shuffle">
+     <property name="icon">
+      <iconset resource="resources.qrc">
+<normaloff>:/icons/shuffle.svg</normaloff>:/icons/shuffle.svg</iconset>
+     </property>
+     <property name="toolTip">
+      <string>Shuffle</string>
+     </property>
+     <property name="accessibleName">
+      <string>Shuffle</string>
+     </property>
+    </widget>
+   </item>
+   <item>
+    <widget class="RoundButton" name="previous">
+     <property name="icon">
+      <iconset resource="resources.qrc">
+<normaloff>:/icons/skip-back.svg</normaloff>:/icons/skip-back.svg</iconset>
+     </property>
+     <property name="toolTip">
+      <string>Previous</string>
+     </property>
+     <property name="accessibleName">
+      <string>Previous</string>
+     </property>
+    </widget>
+   </item>
+   <item>
+    <widget class="RoundButton" name="play">
+     <property name="icon">
+      <iconset resource="resources.qrc">
+<normaloff>:/icons/play-dark.svg</normaloff>:/icons/play-dark.svg</iconset>
+     </property>
+     <property name="toolTip">
+      <string>Play</string>
+     </property>
+     <property name="accessibleName">
+      <string>Play</string>
+     </property>
+     <property name="filled" stdset="0">
+      <bool>true</bool>
+     </property>
+    </widget>
+   </item>
+   <item>
+    <widget class="RoundButton" name="next">
+     <property name="icon">
+      <iconset resource="resources.qrc">
+<normaloff>:/icons/skip-forward.svg</normaloff>:/icons/skip-forward.svg</iconset>
+     </property>
+     <property name="toolTip">
+      <string>Next</string>
+     </property>
+     <property name="accessibleName">
+      <string>Next</string>
+     </property>
+    </widget>
+   </item>
+   <item>
+    <widget class="RoundButton" name="repeat">
+     <property name="icon">
+      <iconset resource="resources.qrc">
+<normaloff>:/icons/repeat.svg</normaloff>:/icons/repeat.svg</iconset>
+     </property>
+     <property name="toolTip">
+      <string>Repeat</string>
+     </property>
+     <property name="accessibleName">
+      <string>Repeat</string>
+     </property>
+    </widget>
+   </item>
+   <item>
+    <widget class="QWidget" name="timeBar">
+     <layout class="QHBoxLayout" name="timeRow">
+      <property name="spacing">
+       <number>8</number>
+      </property>
+      <item>
+       <widget class="QLabel" name="position">
+        <property name="text">
+         <string>0:00</string>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <widget class="SeekBar" name="seek" native="true">
+       </widget>
+      </item>
+      <item>
+       <widget class="QLabel" name="duration">
+        <property name="text">
+         <string>0:00</string>
+        </property>
+       </widget>
+      </item>
+     </layout>
+    </widget>
+   </item>
+   <item>
+    <spacer name="spacer14">
+     <property name="orientation">
+      <enum>Qt::Orientation::Horizontal</enum>
+     </property>
+     <property name="sizeHint" stdset="0">
+      <size>
+       <width>40</width>
+       <height>20</height>
+      </size>
+     </property>
+    </spacer>
+   </item>
+   <item>
+    <widget class="QWidget" name="volumeBar">
+     <layout class="QHBoxLayout" name="volumeRow">
+      <property name="spacing">
+       <number>8</number>
+      </property>
+      <item>
+       <widget class="QLabel" name="volumeIcon">
+        <property name="text">
+         <string/>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <widget class="SeekBar" name="volume" native="true">
+       </widget>
+      </item>
+     </layout>
+    </widget>
+   </item>
+   <item>
+    <widget class="RoundButton" name="open">
+     <property name="icon">
+      <iconset resource="resources.qrc">
+<normaloff>:/icons/list-music.svg</normaloff>:/icons/list-music.svg</iconset>
+     </property>
+     <property name="toolTip">
+      <string>Now playing</string>
+     </property>
+     <property name="accessibleName">
+      <string>Now playing</string>
+     </property>
+    </widget>
+   </item>
+  </layout>
+ </widget>
+ <customwidgets>
+  <customwidget>
+   <class>CoverView</class>
+   <extends>QWidget</extends>
+   <header>covers.h</header>
+   <container>1</container>
+  </customwidget>
+  <customwidget>
+   <class>ElideLabel</class>
+   <extends>QLabel</extends>
+   <header>kit.h</header>
+  </customwidget>
+  <customwidget>
+   <class>RoundButton</class>
+   <extends>QPushButton</extends>
+   <header>controls.h</header>
+  </customwidget>
+  <customwidget>
+   <class>SeekBar</class>
+   <extends>QWidget</extends>
+   <header>controls.h</header>
+   <container>1</container>
+  </customwidget>
+ </customwidgets>
+ <resources>
+  <include location="resources.qrc"/>
+ </resources>
+ <connections/>
+</ui>
