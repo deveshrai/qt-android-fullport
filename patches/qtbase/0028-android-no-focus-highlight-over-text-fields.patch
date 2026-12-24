@@ -1,0 +1,12 @@
+--- a/qtbase/src/android/jar/src/org/qtproject/qt/android/QtEditText.java
++++ b/qtbase/src/android/jar/src/org/qtproject/qt/android/QtEditText.java
+@@ -79,6 +79,9 @@
+         super(context);
+         setFocusable(true);
+         setFocusableInTouchMode(true);
++        // As for QtWindow: this view lies over the text field, and Android's highlight for
++        // a view focused by keyboard would cover it in gray.
++        setDefaultFocusHighlightEnabled(false);
+         m_qtInputConnectionListener = listener;
+         m_editPopupMenu = new EditPopupMenu(this);
+     }

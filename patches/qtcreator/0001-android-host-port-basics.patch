@@ -9932,6 +9932,24 @@ index 1ee6d1bb..de84a474 100644
      if (Utils::HostOsInfo::isMacHost())
          return 12;
      if (Utils::HostOsInfo::isAnyUnixHost())
+diff --git a/src/plugins/texteditor/codeassist/genericproposalwidget.cpp b/src/plugins/texteditor/codeassist/genericproposalwidget.cpp
+index 850687be..2ca9213b 100644
+--- a/src/plugins/texteditor/codeassist/genericproposalwidget.cpp
++++ b/src/plugins/texteditor/codeassist/genericproposalwidget.cpp
+@@ -210,7 +210,12 @@ QSize GenericProposalListView::calculateSize() const
+ 
+     // Determine size by calculating the space of the visible items
+     const int visibleItems = qMin(model()->rowCount(), maxVisibleItems);
+-    const int firstVisibleRow = verticalScrollBar()->value();
++    // The scroll bar counts rows only when scrolling by item. Quarry's lists scroll by pixel, to
++    // follow a finger: taken for a row, the value was past the end of a short list, which then
++    // had no size.
++    const int firstVisibleRow = verticalScrollMode() == ScrollPerPixel
++                                    ? qMax(0, indexAt(QPoint(0, 0)).row())
++                                    : verticalScrollBar()->value();
+ 
+     QSize shint;
+     for (int i = 0; i < visibleItems; ++i) {
 diff --git a/src/plugins/texteditor/fontsettings.cpp b/src/plugins/texteditor/fontsettings.cpp
 index 35fe4eca..ac418b59 100644
 --- a/src/plugins/texteditor/fontsettings.cpp

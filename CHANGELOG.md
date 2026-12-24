@@ -1,5 +1,12 @@
 # Quarry's changes
 
+## 0.2.a1
+
+- The code completion list stays open while you move through it with the arrow keys. A short list
+  shrank to a thin line once it scrolled.
+- The code editor should no longer turn gray while you work with the keyboard. Android's highlight for
+  a focused field could cover it; it is switched off now, in apps you build too.
+
 ## 0.2.a0
 
 **Dark mode**
