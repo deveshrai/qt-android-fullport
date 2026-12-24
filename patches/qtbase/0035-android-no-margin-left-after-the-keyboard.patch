@@ -1,0 +1,15 @@
+--- a/qtbase/src/android/jar/src/org/qtproject/qt/android/QtWindow.java
++++ b/qtbase/src/android/jar/src/org/qtproject/qt/android/QtWindow.java
+@@ -217,7 +217,11 @@
+         // qt-android-fullport: the action bar (a native menu bar's ⋮) is drawn over the window
+         // without being part of the system insets, so the window's top went under it. While it
+         // shows, the safe area starts below it.
+-        top = Math.max(top, actionBarBottom() - windowY);
++        // Only while it shows: a keyboard may have pushed the window up, and "0 - windowY" was then
++        // a margin as high as the keyboard, which stayed when that had gone.
++        int actionBarBottom = actionBarBottom();
++        if (actionBarBottom > 0)
++            top = Math.max(top, actionBarBottom - windowY);
+ 
+         safeAreaMarginsChanged(Insets.of(left, top, right, bottom), id);
+     }

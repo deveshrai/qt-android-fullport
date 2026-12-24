@@ -27,6 +27,7 @@ protected:
 private:
     Studio *m_studio = nullptr;
     QPixmap m_picture; // as last drawn; none: draw it again
+    int m_view = -1;   // and in which view
 };
 
 // The stencils in a row that scrolls sideways, each on its sheet with the paint to spray.

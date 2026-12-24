@@ -24,6 +24,7 @@ void PictureView::setStudio(Studio *studio)
         m_picture = {};
         update();
     });
+    connect(studio, &Studio::settingsChanged, this, qOverload<>(&QWidget::update)); // another view, perhaps
 }
 
 void PictureView::resizeEvent(QResizeEvent *) { m_picture = {}; }
@@ -36,7 +37,8 @@ void PictureView::paintEvent(QPaintEvent *)
     const int margin = em(1.2);
     const QRect room = rect().adjusted(margin, margin, -margin, -margin);
     const qreal ratio = devicePixelRatioF();
-    if (m_picture.isNull()) {
+    if (m_picture.isNull() || m_view != m_studio->view()) {
+        m_view = m_studio->view();
         const QImage image = m_studio->render(QLatin1String(kinds[m_studio->view()]), (QSizeF(room.size()) * ratio).toSize());
         if (image.isNull())
             return;

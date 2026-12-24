@@ -41,6 +41,7 @@ ChatPage::ChatPage(QWidget *parent)
     ui->composeRow->setAlignment(ui->send, Qt::AlignBottom);
     ui->send->setIconSize({em(1.2), em(1.2)});
     ui->body->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Expanding);
+    ui->body->setMinimumHeight(1); // it gives way to a screen keyboard, not the composer
     kit::fingerScroll(ui->messages);
 #ifndef Q_OS_ANDROID // there the keyboard would cover half the page
     setFocusProxy(ui->input);

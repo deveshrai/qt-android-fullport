@@ -295,7 +295,7 @@ public:
     int pixelMetric(PixelMetric metric, const QStyleOption *option, const QWidget *widget) const override
     {
         if (metric == PM_SliderLength || metric == PM_SliderThickness || metric == PM_SliderControlThickness
-            || metric == PM_IndicatorWidth || metric == PM_IndicatorHeight)
+            || metric == PM_IndicatorWidth || metric == PM_IndicatorHeight || metric == PM_ButtonIconSize)
             return em(1.1);
         return QProxyStyle::pixelMetric(metric, option, widget);
     }

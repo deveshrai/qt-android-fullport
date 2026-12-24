@@ -1,0 +1,19 @@
+--- a/qtbase/mkspecs/features/android/android_deployment_settings.prf
++++ b/qtbase/mkspecs/features/android/android_deployment_settings.prf
+@@ -80,6 +80,16 @@
+     !isEmpty(ANDROID_TARGET_SDK_VERSION): \
+         FILE_CONTENT += "   \"android-target-sdk-version\": $$emitString($$ANDROID_TARGET_SDK_VERSION),"
+ 
++    # qt-android-fullport: HTTPS needs OpenSSL in the app's package. As CMake does for an app that
++    # uses Qt Network (by itself or through QML), take it from OPENSSL_ROOT_DIR: Quarry sets it.
++    qt_modules_used = $$resolve_depends(QT, "QT.")
++    contains(qt_modules_used, network) {
++        openssl_dir = $$(OPENSSL_ROOT_DIR)
++        !isEmpty(openssl_dir):!contains(ANDROID_EXTRA_LIBS, ".*libssl.*"):exists($$openssl_dir/libssl_3.so): \
++            ANDROID_EXTRA_LIBS += $$openssl_dir/libcrypto_3.so $$openssl_dir/libssl_3.so
++        unset(openssl_dir)
++    }
++
+     !isEmpty(ANDROID_EXTRA_LIBS): \
+         FILE_CONTENT += "   \"android-extra-libs\": $$emitString($$join(ANDROID_EXTRA_LIBS, ",")),"
+ 
