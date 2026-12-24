@@ -177,10 +177,10 @@ index 8b66cb09..673c615d 100644
      // Make sure we honor the system's proxy settings
 diff --git a/src/app/qtide_android.cpp b/src/app/qtide_android.cpp
 new file mode 100644
-index 00000000..c6e8fe36
+index 00000000..1fd45e03
 --- /dev/null
 +++ b/src/app/qtide_android.cpp
-@@ -0,0 +1,1622 @@
+@@ -0,0 +1,1623 @@
 +// Copyright (C) 2026 Quarry contributors
 +// SPDX-License-Identifier: GPL-3.0-only WITH Qt-GPL-exception-1.0
 +
@@ -383,6 +383,7 @@ index 00000000..c6e8fe36
 +    set("ANDROID_NDK_ROOT", files("opt/ndk/27.3.13750724"));
 +    set("QT_ANDROID", qt);
 +    set("OPENSSL_ROOT_DIR", qt + "/openssl"); // Qt's CMake bundles it into apps (patch 0004)
++    set("QUARRY_SAMPLES", files("opt/quarry-samples")); // File > Fresh Copy of a Sample
 +    set("SSL_CERT_FILE", usr + "/etc/tls/cert.pem");
 +    set("GIT_SSL_CAINFO", usr + "/etc/tls/cert.pem");
 +    set("CURL_CA_BUNDLE", usr + "/etc/tls/cert.pem");
@@ -3990,7 +3991,7 @@ index acede56b..61500d3f 100644
  
      QStringList allPackages(commonEssentials());
 diff --git a/src/plugins/android/androiddeployqtstep.cpp b/src/plugins/android/androiddeployqtstep.cpp
-index 50d69273..ac8a4525 100644
+index 50d69273..3cad58f3 100644
 --- a/src/plugins/android/androiddeployqtstep.cpp
 +++ b/src/plugins/android/androiddeployqtstep.cpp
 @@ -10,6 +10,7 @@
@@ -4019,7 +4020,23 @@ index 50d69273..ac8a4525 100644
          return false;
      }
  
-@@ -204,6 +209,9 @@ bool AndroidDeployQtStep::init()
+@@ -192,6 +197,15 @@ bool AndroidDeployQtStep::init()
+         return false;
+     }
+ 
++#ifdef Q_OS_ANDROID // qt-android-fullport: connected, but it won't say anything until it's allowed
++    if (dev->supportedAbis().isEmpty()) {
++        reportWarningOrError(Tr::tr("The device \"%1\" hasn't allowed debugging from Quarry yet. "
++                                    "Pair it in Build > Devices.").arg(dev->displayName()), Task::Error);
++        QTimer::singleShot(0, [] { showQuarryDevices(); });
++        return false;
++    }
++#endif
++
+     if (!dev->canSupportAbis(selectedAbis)) {
+         const QString error = Tr::tr("The deployment device \"%1\" does not support the "
+                                      "architectures used by the kit.\n"
+@@ -204,6 +218,9 @@ bool AndroidDeployQtStep::init()
      if (!dev->canHandleDeployments()) {
          reportWarningOrError(Tr::tr("The deployment device \"%1\" is disconnected.")
                               .arg(dev->displayName()), Task::Error);
@@ -4029,7 +4046,7 @@ index 50d69273..ac8a4525 100644
          return false;
      }
  
-@@ -268,7 +276,8 @@ bool AndroidDeployQtStep::init()
+@@ -268,7 +285,8 @@ bool AndroidDeployQtStep::init()
  
          const auto androidBuildApkStep =
              buildConfiguration()->buildSteps()->firstOfType<AndroidBuildApkStep>();
@@ -5810,10 +5827,10 @@ index 00000000..91354bbb
 +}
 diff --git a/src/plugins/android/quarryprojects.cpp b/src/plugins/android/quarryprojects.cpp
 new file mode 100644
-index 00000000..aa0f4213
+index 00000000..941a48cc
 --- /dev/null
 +++ b/src/plugins/android/quarryprojects.cpp
-@@ -0,0 +1,859 @@
+@@ -0,0 +1,1001 @@
 +// Copyright (C) 2026 Quarry contributors
 +// SPDX-License-Identifier: GPL-3.0-only WITH Qt-GPL-exception-1.0
 +#include "quarryprojects.h"
@@ -5968,7 +5985,9 @@ index 00000000..aa0f4213
 +
 +#include <QAction>
 +#include <QCheckBox>
++#include <QComboBox>
 +#include <QDialog>
++#include <QDialogButtonBox>
 +#include <QDir>
 +#include <QDirIterator>
 +#include <QFileDialog>
@@ -5979,6 +5998,8 @@ index 00000000..aa0f4213
 +#include <QJniObject>
 +#include <QLabel>
 +#include <QLineEdit>
++#include <QListWidget>
++#include <QMessageBox>
 +#include <QPointer>
 +#include <QProcess>
 +#include <QProgressBar>
@@ -6626,6 +6647,139 @@ index 00000000..aa0f4213
 +    bool m_known = false, m_narrow = false;
 +};
 +
++// --- A fresh copy of a sample ----------------------------------------------------------------
++
++// Quarry copies its samples to the projects folder once, and leaves those someone changed, moved
++// or deleted alone. This makes another copy of any of them, as it came with this Quarry.
++class SampleCopyDialog : public QDialog
++{
++public:
++    explicit SampleCopyDialog(QWidget *parent)
++        : QDialog(parent)
++        , m_source(qEnvironmentVariable("QUARRY_SAMPLES"))
++        , m_list(new QListWidget)
++        , m_filter(new QLineEdit)
++        , m_name(new QLineEdit)
++        , m_system(new QComboBox)
++        , m_note(new QLabel)
++        , m_buttons(new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel))
++    {
++        setWindowTitle(Tr::tr("Fresh Copy of a Sample"));
++        const int em = fontMetrics().height();
++        m_filter->setPlaceholderText(Tr::tr("Filter"));
++        m_filter->setClearButtonEnabled(true);
++        m_list->setIconSize({em * 2, em * 2});
++        m_list->setUniformItemSizes(true);
++        m_list->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
++        for (const QString &name : m_source.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
++            const QPixmap icon(m_source.filePath(name + "/android/res/drawable/quarry_app_icon.png"));
++            auto item = new QListWidgetItem(QIcon(icon), name, m_list);
++            item->setSizeHint({em * 10, em * 5 / 2});
++        }
++        m_note->setWordWrap(true);
++        m_buttons->button(QDialogButtonBox::Ok)->setText(Tr::tr("Copy and Open"));
++        auto form = new QFormLayout;
++        form->addRow(Tr::tr("Folder:"), m_name);
++        form->addRow(Tr::tr("Build system:"), m_system);
++        auto column = new QVBoxLayout(this);
++        column->addWidget(m_filter);
++        column->addWidget(m_list, 1);
++        column->addLayout(form);
++        column->addWidget(m_note);
++        column->addWidget(m_buttons);
++
++        connect(m_filter, &QLineEdit::textChanged, this, [this](const QString &text) {
++            for (int i = 0; i < m_list->count(); ++i)
++                m_list->item(i)->setHidden(!m_list->item(i)->text().contains(text, Qt::CaseInsensitive));
++        });
++        connect(m_list, &QListWidget::currentItemChanged, this, [this] { sampleChanged(); });
++        connect(m_list, &QListWidget::itemDoubleClicked, this, [this] { copy(); });
++        connect(m_name, &QLineEdit::textChanged, this, [this] { check(); });
++        connect(m_buttons, &QDialogButtonBox::accepted, this, [this] { copy(); });
++        connect(m_buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
++        m_list->setCurrentRow(0);
++        m_list->setFocus(); // no keyboard over the list
++    }
++
++private:
++    QString sample() const { return m_list->currentItem() ? m_list->currentItem()->text() : QString(); }
++    QString folder() const { return Core::DocumentManager::projectsDirectory().path() + '/' + m_name->text(); }
++
++    void sampleChanged()
++    {
++        const QString name = sample();
++        if (name.isEmpty())
++            return;
++        // Its own name, or the first one that's free.
++        const QDir projects(Core::DocumentManager::projectsDirectory().path());
++        QString free = name;
++        for (int n = 2; projects.exists(free); ++n)
++            free = name + QString::number(n);
++        m_name->setText(free);
++        m_system->clear();
++        for (const QString &file : QStringList{"CMakeLists.txt", name + ".pro"})
++            if (QFileInfo::exists(m_source.filePath(name + '/' + file)))
++                m_system->addItem(file == "CMakeLists.txt" ? Tr::tr("CMake") : Tr::tr("qmake"), file);
++        m_system->setEnabled(m_system->count() > 1);
++        check();
++    }
++
++    void check()
++    {
++        static const QRegularExpression good("^[A-Za-z0-9_][A-Za-z0-9_.-]*$");
++        const bool named = good.match(m_name->text()).hasMatch(), taken = named && QFileInfo::exists(folder());
++        const QString shown = FilePath::fromString(folder()).withTildeHomePath();
++        m_note->setText(!named  ? Tr::tr("Use letters, digits, dots, dashes and underscores.")
++                        : taken ? Tr::tr("%1 is there already.").arg(shown)
++                                : Tr::tr("Goes to %1. Your other copies stay as they are.").arg(shown));
++        m_buttons->button(QDialogButtonBox::Ok)->setEnabled(named && !taken && !sample().isEmpty());
++    }
++
++    void copy()
++    {
++        if (!m_buttons->button(QDialogButtonBox::Ok)->isEnabled())
++            return;
++        const QString from = m_source.filePath(sample()), to = folder();
++        QDirIterator it(from, QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden, QDirIterator::Subdirectories);
++        bool ok = QDir().mkpath(to);
++        while (ok && it.hasNext()) {
++            const QFileInfo file = it.nextFileInfo();
++            const QString target = to + '/' + file.filePath().mid(from.size() + 1);
++            if (file.isDir()) {
++                ok = QDir().mkpath(target);
++            } else if (file.fileName() != ".quarry-version") {
++                ok = QFile::copy(file.filePath(), target);
++                QFile::setPermissions(target, QFile::ReadOwner | QFile::WriteOwner | QFile::ReadUser | QFile::WriteUser);
++            }
++        }
++        if (!ok) {
++            QMessageBox::warning(this, windowTitle(), Tr::tr("Couldn't copy it to %1.").arg(to));
++            return;
++        }
++        const FilePath project = FilePath::fromString(to + '/' + m_system->currentData().toString());
++        accept();
++        QTimer::singleShot(0, Core::ICore::instance(), [project] {
++            const auto result = ProjectExplorer::ProjectExplorerPlugin::openProject(project);
++            if (!result)
++                ProjectExplorer::ProjectExplorerPlugin::showOpenProjectError(result);
++        });
++    }
++
++    const QDir m_source;
++    QListWidget *m_list;
++    QLineEdit *m_filter, *m_name;
++    QComboBox *m_system;
++    QLabel *m_note;
++    QDialogButtonBox *m_buttons;
++};
++
++static void showSampleCopy()
++{
++    SampleCopyDialog dialog(Core::ICore::dialogParent());
++    fitToScreen(&dialog, 640, 900);
++    dialog.exec();
++}
++
 +void setupQuarryProjects()
 +{
 +    QObject::connect(Core::ICore::instance(), &Core::ICore::coreOpened, Core::ICore::instance(),
@@ -6636,6 +6790,11 @@ index 00000000..aa0f4213
 +    auto git = new QAction(Tr::tr("Open from Git Link..."), Core::ICore::instance());
 +    Core::Command *cmd = Core::ActionManager::registerAction(git, "Android.Quarry.OpenGitLink");
 +    QObject::connect(git, &QAction::triggered, [] { showGitLink(); });
++    file->addAction(cmd, Core::Constants::G_FILE_OPEN);
++
++    auto sample = new QAction(Tr::tr("Fresh Copy of a Sample..."), Core::ICore::instance());
++    cmd = Core::ActionManager::registerAction(sample, "Android.Quarry.SampleCopy");
++    QObject::connect(sample, &QAction::triggered, [] { showSampleCopy(); });
 +    file->addAction(cmd, Core::Constants::G_FILE_OPEN);
 +
 +    // Gone once it's allowed.

@@ -268,7 +268,7 @@ void SurfacePainter::initialize(QRhi *rhi, QRhiRenderTarget *target)
     made.lines = make(QRhiGraphicsPipeline::Lines);
 }
 
-void SurfacePainter::paint(QRhiCommandBuffer *cb, QRhiRenderTarget *target, const SurfaceGeometry &geometry, const SurfaceCamera &camera)
+void SurfacePainter::paint(QRhiCommandBuffer *cb, QRhiRenderTarget *target, const SurfaceGeometry &geometry, const SurfaceCamera &camera, const QColor &background)
 {
     QRhiResourceUpdateBatch *u = m_rhi->nextResourceUpdateBatch();
     if (m_uploaded != geometry.revision) { // only when the function changed: turning sends the camera alone
@@ -293,7 +293,7 @@ void SurfacePainter::paint(QRhiCommandBuffer *cb, QRhiRenderTarget *target, cons
     u->updateDynamicBuffer(m_uniforms.get(), 0, 64, mvp.constData());
     u->updateDynamicBuffer(m_uniforms.get(), 64, 64, view.constData());
 
-    cb->beginPass(target, QColor(0, 0, 0, 0), {1.0f, 0}, u); // transparent: what's behind it shows
+    cb->beginPass(target, background, {1.0f, 0}, u);
     const Pipelines &pipelines = m_pipelines.at(target->sampleCount());
     auto draw = [&](QRhiGraphicsPipeline *pipeline, QRhiBuffer *indexes, int count) {
         if (!m_vertices || !count)

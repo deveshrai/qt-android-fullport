@@ -18,7 +18,7 @@ public:
         m_scene = view->scene();
         m_camera = view->camera();
     }
-    void render(QRhiCommandBuffer *cb) override { m_painter.paint(cb, renderTarget(), m_scene.get(), m_camera); }
+    void render(QRhiCommandBuffer *cb) override { m_painter.paint(cb, renderTarget(), m_scene.get(), m_camera, Qt::transparent); }
 
 private:
     ScenePainter m_painter;

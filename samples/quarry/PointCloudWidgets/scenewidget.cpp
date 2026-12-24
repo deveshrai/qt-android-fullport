@@ -37,7 +37,7 @@ void SceneWidget::initialize(QRhiCommandBuffer *)
     m_painter->initialize(rhi(), renderTarget());
 }
 
-void SceneWidget::render(QRhiCommandBuffer *cb) { m_painter->paint(cb, renderTarget(), m_scene.get(), m_camera); }
+void SceneWidget::render(QRhiCommandBuffer *cb) { m_painter->paint(cb, renderTarget(), m_scene.get(), m_camera, m_background); }
 
 void SceneWidget::releaseResources() { m_painter.reset(); }
 

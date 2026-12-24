@@ -147,7 +147,7 @@ void ScenePainter::initialize(QRhi *rhi, QRhiRenderTarget *target)
     made.lines = make(QStringLiteral("mesh"), mesh, QRhiGraphicsPipeline::Lines);
 }
 
-void ScenePainter::paint(QRhiCommandBuffer *cb, QRhiRenderTarget *target, const Scene *scene, const SceneCamera &camera)
+void ScenePainter::paint(QRhiCommandBuffer *cb, QRhiRenderTarget *target, const Scene *scene, const SceneCamera &camera, const QColor &background)
 {
     QRhiResourceUpdateBatch *u = m_rhi->nextResourceUpdateBatch();
     if (!m_cornersSent) { // of a ball's square, as two triangles
@@ -180,7 +180,7 @@ void ScenePainter::paint(QRhiCommandBuffer *cb, QRhiRenderTarget *target, const 
         u->updateDynamicBuffer(m_uniforms.get(), 128, 16, params);
     }
 
-    cb->beginPass(target, QColor(0, 0, 0, 0), {1.0f, 0}, u); // transparent: what's behind it shows
+    cb->beginPass(target, background, {1.0f, 0}, u);
     const Pipelines &pipelines = m_pipelines.at(target->sampleCount());
     auto use = [&](QRhiGraphicsPipeline *pipeline) {
         cb->setGraphicsPipeline(pipeline);

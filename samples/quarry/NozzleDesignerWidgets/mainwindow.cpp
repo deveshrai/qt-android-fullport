@@ -119,6 +119,7 @@ MainWindow::MainWindow(QWidget *parent)
     kit::fingerScroll(ui->readouts);
     kit::letShrink(this);
 
+    ui->view->setBackground(QColor(0x0c, 0x14, 0x23));
     m_designer->setView(ui->view);
     m_designer->resetView();
     setInputs(m_designer->inputs());

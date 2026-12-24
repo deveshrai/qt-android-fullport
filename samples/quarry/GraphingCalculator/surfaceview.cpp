@@ -18,7 +18,7 @@ public:
         m_geometry = view->geometry(); // implicitly shared: no copy unless it changed
         m_camera = view->camera();
     }
-    void render(QRhiCommandBuffer *cb) override { m_painter.paint(cb, renderTarget(), m_geometry, m_camera); }
+    void render(QRhiCommandBuffer *cb) override { m_painter.paint(cb, renderTarget(), m_geometry, m_camera, Qt::transparent); }
 
 private:
     SurfacePainter m_painter;

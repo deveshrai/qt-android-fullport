@@ -24,7 +24,7 @@ TerrainPage::TerrainPage(QWidget *parent)
     ui->exaggeration->setMinimumHeight(em(1.8));
     kit::setInk(ui->ground, kit::colors().muted);
     ui->skyColumn->setContentsMargins(0, 0, 0, 0);
-    ui->sky->setStyleSheet(QStringLiteral("QFrame#sky { background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #0b1220, stop:1 #1e293b); }"));
+    ui->view->setBackground(QColor(0x13, 0x1c, 0x2f)); // the sky
     ui->view->lookFrom(-35, 35);
     connect(m_terrain, &Terrain::changed, this, [this] {
         ui->view->setScene(m_terrain->scene());

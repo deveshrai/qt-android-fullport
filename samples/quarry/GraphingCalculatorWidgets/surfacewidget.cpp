@@ -45,7 +45,7 @@ void SurfaceWidget::initialize(QRhiCommandBuffer *)
     m_painter->initialize(rhi(), renderTarget());
 }
 
-void SurfaceWidget::render(QRhiCommandBuffer *cb) { m_painter->paint(cb, renderTarget(), m_geometry, m_camera); }
+void SurfaceWidget::render(QRhiCommandBuffer *cb) { m_painter->paint(cb, renderTarget(), m_geometry, m_camera, QColor(0x0a, 0x0d, 0x12)); }
 
 void SurfaceWidget::releaseResources() { m_painter.reset(); }
 

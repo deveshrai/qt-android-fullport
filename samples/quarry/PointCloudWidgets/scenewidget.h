@@ -16,6 +16,7 @@ class SceneWidget : public QRhiWidget
 public:
     explicit SceneWidget(QWidget *parent = nullptr);
     void setScene(std::shared_ptr<const Scene> scene); // fits it when it has another size
+    void setBackground(const QColor &color) { m_background = color; update(); }
     void fit();
     void lookFrom(double yawDegrees, double pitchDegrees); // and fit
     void turnBy(double dx, double dy);                     // in pixels, as a drag
@@ -39,6 +40,7 @@ private:
     std::shared_ptr<const Scene> m_scene;
     SceneCamera m_camera;
     std::unique_ptr<ScenePainter> m_painter;
+    QColor m_background = Qt::black;
     QPointF m_last;
     bool m_sliding = false, m_pinching = false, m_fitted = true; // until it's moved by hand, it's fitted again as the widget gets its size
     QTimer *m_still; // fires when the camera has stopped

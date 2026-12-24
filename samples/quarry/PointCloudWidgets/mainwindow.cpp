@@ -119,6 +119,7 @@ MainWindow::MainWindow(QWidget *parent)
     connect(m_scan, &Scan::toast, this, [this](const QString &text) { m_toast->show(text); });
 
     connect(ui->tabs, &QTabBar::currentChanged, this, &MainWindow::showTab);
+    ui->view->setBackground(QColor(0x0c, 0x14, 0x24));
     m_scan->setView(ui->view);
     showSettings();
     showBusy();
@@ -181,6 +182,8 @@ void MainWindow::showStats()
 void MainWindow::showBusy()
 {
     const bool busy = m_scan->busy(), cloud = m_scan->hasCloud(), mesh = m_scan->hasMesh();
+    if (busy)
+        ui->view->setFocus(); // or it goes on to a field, and the keyboard comes up
     ui->busy->setVisible(busy);
     ui->busyText->setText(m_scan->busyText() + QStringLiteral("…"));
     ui->progress->setValue(int(m_scan->progress() * 1000));

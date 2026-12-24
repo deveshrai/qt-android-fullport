@@ -28,7 +28,7 @@ static void setLook()
 QFrame#sidebar, QFrame#details, QFrame#phoneBar { background: #0f1726; }
 QFrame#viewBox { background: #0b1322; border: 1px solid #1f2b3f; border-radius: %1px; }
 QFrame#viewBox[phone="true"] { border: none; border-radius: 0; }
-QFrame#modelPage { background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #101b2e, stop:1 #080d18); border-radius: %1px; }
+QFrame#modelPage { background: #0c1423; border-radius: %1px; }
 QLabel[section="true"] { color: #38bdf8; font-weight: bold; font-size: %2px; }
 )").arg(kit::em(0.7)).arg(kit::em(0.8)));
 }

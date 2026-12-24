@@ -1,0 +1,38 @@
+--- a/qtbase/src/widgets/kernel/qwidgetrepaintmanager.cpp
++++ b/qtbase/src/widgets/kernel/qwidgetrepaintmanager.cpp
+@@ -576,6 +576,19 @@
+     }
+ }
+ 
++// qt-android-fullport: the list is made before the widgets paint. One that's shown for the first
++// time makes its texture while it paints, and one whose size or number of samples changed makes
++// another: composing with the list as it was left the former out (black until the next time) and
++// used the latter's old texture.
++static void refreshWidgetTextures(QWidget *tlw)
++{
++    auto &widgetTextures = QWidgetPrivate::get(tlw)->topData()->widgetTextures;
++    if (widgetTextures.empty())
++        return;
++    widgetTextures.clear();
++    findAllTextureWidgetsRecursively(tlw, tlw);
++}
++
+ static QPlatformTextureList *widgetTexturesFor(QWidget *tlw, QWidget *widget)
+ {
+     for (const auto &tl : QWidgetPrivate::get(tlw)->topData()->widgetTextures) {
+@@ -843,6 +856,7 @@
+         // We might have newly exposed areas on the screen if this function was
+         // called from sync(QWidget *, QRegion)), so we have to make sure those
+         // are flushed. We also need to composite the renderToTexture widgets.
++        refreshWidgetTextures(tlw);
+         flush();
+ 
+         return;
+@@ -915,6 +929,7 @@
+ 
+     store->endPaint();
+ 
++    refreshWidgetTextures(tlw);
+     flush();
+ }
+ 

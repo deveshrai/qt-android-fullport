@@ -4,6 +4,7 @@
 // the chip once; turning the scene only moves the camera.
 #pragma once
 
+#include <QColor>
 #include <QMatrix4x4>
 #include <QSizeF>
 #include <QVector3D>
@@ -61,7 +62,8 @@ public:
     ScenePainter();
     ~ScenePainter();
     void initialize(QRhi *rhi, QRhiRenderTarget *target);
-    void paint(QRhiCommandBuffer *cb, QRhiRenderTarget *target, const Scene *scene, const SceneCamera &camera);
+    // A transparent background shows what's behind it in Qt Quick; a widget needs an opaque one.
+    void paint(QRhiCommandBuffer *cb, QRhiRenderTarget *target, const Scene *scene, const SceneCamera &camera, const QColor &background);
 
 private:
     struct Pipelines

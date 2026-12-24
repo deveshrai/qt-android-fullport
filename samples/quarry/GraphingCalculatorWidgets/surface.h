@@ -6,6 +6,7 @@
 
 #include "expr.h"
 
+#include <QColor>
 #include <QList>
 #include <QMatrix4x4>
 #include <QPointF>
@@ -58,7 +59,8 @@ public:
     SurfacePainter();
     ~SurfacePainter();
     void initialize(QRhi *rhi, QRhiRenderTarget *target);
-    void paint(QRhiCommandBuffer *cb, QRhiRenderTarget *target, const SurfaceGeometry &geometry, const SurfaceCamera &camera);
+    // A transparent background shows what's behind it in Qt Quick; a widget needs an opaque one.
+    void paint(QRhiCommandBuffer *cb, QRhiRenderTarget *target, const SurfaceGeometry &geometry, const SurfaceCamera &camera, const QColor &background);
 
 private:
     struct Pipelines

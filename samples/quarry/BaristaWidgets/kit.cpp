@@ -9,7 +9,10 @@
 #include <QPainterPath>
 #include <QProxyStyle>
 #include <QPushButton>
+#include <QScrollBar>
+#include <QScrollPrepareEvent>
 #include <QScroller>
+#include <QSlider>
 #include <QStackedWidget>
 #include <QStyleHints>
 #include <QStyleOption>
@@ -153,11 +156,28 @@ protected:
                     apply(it.key());
             }
         }
-        return false;
+        return event->type() == QEvent::ScrollPrepare && startsOnSlider(watched, static_cast<QScrollPrepareEvent *>(event));
     }
 
 private:
     FingerScroll() : QObject(qApp) { qApp->installEventFilter(this); }
+
+    // Qt never scrolls from a slider. But on a page that scrolls up and down, a finger that goes
+    // up or down from one that lies sideways means the page; sideways, it still means the slider.
+    bool startsOnSlider(QObject *viewport, QScrollPrepareEvent *event) const
+    {
+        const auto area = qobject_cast<QAbstractScrollArea *>(viewport->parent());
+        if (!area || !m_areas.contains(area) || area->horizontalScrollBar()->maximum() > 0)
+            return false;
+        const auto slider = qobject_cast<QSlider *>(area->viewport()->childAt(event->startPos().toPoint()));
+        if (!slider || slider->orientation() != Qt::Horizontal)
+            return false;
+        event->setViewportSize(area->viewport()->size());
+        event->setContentPosRange(QRectF(0, 0, 0, area->verticalScrollBar()->maximum()));
+        event->setContentPos(QPointF(0, area->verticalScrollBar()->value()));
+        event->accept();
+        return true;
+    }
 
     void apply(QAbstractScrollArea *area) const
     {
@@ -203,6 +223,12 @@ void place(QGridLayout *grid, const QList<QWidget *> &widgets, int columns)
 class FlatStyle : public QProxyStyle
 {
 public:
+    int styleHint(StyleHint hint, const QStyleOption *option, const QWidget *widget, QStyleHintReturn *data) const override
+    {
+        if (hint == SH_Slider_AbsoluteSetButtons) // the handle comes to where it's pressed, and follows
+            return Qt::LeftButton;
+        return QProxyStyle::styleHint(hint, option, widget, data);
+    }
     FlatStyle() : QProxyStyle(QStringLiteral("Fusion")) {}
 
     void drawComplexControl(ComplexControl control, const QStyleOptionComplex *option, QPainter *p, const QWidget *widget) const override
