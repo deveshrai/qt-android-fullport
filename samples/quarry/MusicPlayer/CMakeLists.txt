@@ -25,4 +25,7 @@ qt_add_qml_module(appMusicPlayer
 target_link_libraries(appMusicPlayer PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::Multimedia Qt6::Network)
 set_target_properties(appMusicPlayer PROPERTIES MACOSX_BUNDLE ON WIN32_EXECUTABLE ON
     QT_ANDROID_PACKAGE_NAME org.quarry.musicplayer
-    QT_ANDROID_APP_NAME "Music Player")
+    QT_ANDROID_APP_NAME "Music Player"
+    QT_ANDROID_APP_ICON "@drawable/quarry_app_icon"
+    QT_ANDROID_PACKAGE_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/android"
+)

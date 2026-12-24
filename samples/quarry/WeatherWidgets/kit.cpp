@@ -283,9 +283,12 @@ public:
     }
 };
 
-void setup(const Colors &c)
+void setup(const Colors &c, const QString &styleSheet)
 {
     theColors = c;
+    // With a style sheet, a widget loses the font and colors it was given when its page is put
+    // into another one, unless this is set.
+    QCoreApplication::setAttribute(Qt::AA_UseStyleSheetPropagationInWidgetStyles);
     QApplication::setStyle(new FlatStyle);
     // The app's own colors whatever the system's mode; this also picks the status bar's icons.
     QGuiApplication::styleHints()->setColorScheme(c.dark ? Qt::ColorScheme::Dark : Qt::ColorScheme::Light);
@@ -346,7 +349,7 @@ QScrollBar::add-page, QScrollBar::sub-page { background: transparent; }
                             .arg(c.button.name(), c.ink.name(), c.line.name(), c.accent.name(), c.onAccent.name())
                             .arg(e * 2 / 5).arg(e * 3 / 10).arg(e * 9 / 10)
                             .arg((c.dark ? c.button.lighter(125) : c.button.darker(106)).name(), c.muted.name(), c.accent.darker(120).name(), c.base.name())
-                            .arg(qMax(6, e * 2 / 5)).arg(qMax(6, e * 2 / 5) / 2));
+                            .arg(qMax(6, e * 2 / 5)).arg(qMax(6, e * 2 / 5) / 2) + styleSheet);
 }
 
 } // namespace kit
@@ -404,16 +407,28 @@ Switch::Switch(QWidget *parent)
     setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
     m_slide->setDuration(140);
     connect(m_slide, &QVariantAnimation::valueChanged, this, [this](const QVariant &v) { m_at = v.toReal(); update(); });
-    connect(this, &QCheckBox::toggled, this, [this](bool on) {
-        m_slide->stop();
-        if (isVisible()) {
-            m_slide->setStartValue(m_at);
-            m_slide->setEndValue(on ? 1.0 : 0.0);
-            m_slide->start();
-        } else {
-            m_at = on;
-        }
-    });
+    connect(this, &QCheckBox::toggled, this, &Switch::slide);
+}
+
+// Also when the app sets it with its signals blocked.
+void Switch::checkStateSet()
+{
+    QCheckBox::checkStateSet();
+    slide();
+}
+
+void Switch::slide()
+{
+    const qreal to = isChecked() ? 1 : 0;
+    m_slide->stop();
+    if (isVisible() && m_at != to) {
+        m_slide->setStartValue(m_at);
+        m_slide->setEndValue(to);
+        m_slide->start();
+    } else {
+        m_at = to;
+        update();
+    }
 }
 
 QSize Switch::sizeHint() const { return {em(2.9), em(1.6)}; }
@@ -510,8 +525,8 @@ void Segmented::paintEvent(QPaintEvent *)
         const QRectF r(gap + i * w, gap, w - gap, height() - 2 * gap);
         const bool on = i == m_current;
         if (on) {
-            p.setPen(c.line);
-            p.setBrush(c.base);
+            p.setPen(m_accented ? c.accent : c.line);
+            p.setBrush(m_accented ? c.accent : c.base);
             p.drawRoundedRect(r.adjusted(0.5, 0.5, -0.5, -0.5), em(0.4), em(0.4));
         }
         QFont f = kit::font(1, on ? QFont::DemiBold : QFont::Normal);
@@ -520,7 +535,7 @@ void Segmented::paintEvent(QPaintEvent *)
         if (need > r.width() - em(0.2))
             f = kit::font(qMax(0.7, (r.width() - em(0.2)) / need), f.weight());
         p.setFont(f);
-        p.setPen(on ? c.ink : c.muted);
+        p.setPen(on ? (m_accented ? c.onAccent : c.ink) : c.muted);
         p.drawText(r, Qt::AlignCenter, QFontMetricsF(f).elidedText(m_items.at(i), Qt::ElideRight, r.width()));
     }
 }
@@ -572,15 +587,29 @@ void Chip::paintEvent(QPaintEvent *)
 
 // --- Card ---
 
-Card::Card(const QString &title, QWidget *parent)
-    : QFrame(parent), m_body(new QVBoxLayout(this)), m_fill(kit::colors().base), m_border(kit::colors().line)
+Card::Card(QWidget *parent)
+    : QFrame(parent), m_fill(kit::colors().base), m_border(kit::colors().line)
 {
-    m_body->setContentsMargins(em(), em(0.9), em(), em(0.9));
-    m_body->setSpacing(em(0.4));
-    if (!title.isEmpty()) {
-        m_heading = new ElideLabel(title, kit::colors().ink, 1.05, QFont::Bold);
-        m_body->addWidget(m_heading);
+}
+
+Card::Card(const QString &title, QWidget *parent)
+    : Card(parent)
+{
+    if (title.isEmpty())
+        return;
+    m_heading = new ElideLabel(title, kit::colors().ink, 1.05, QFont::Bold);
+    body()->addWidget(m_heading);
+}
+
+// A form brings its own layout; a card made in code gets one the first time it's asked for.
+QVBoxLayout *Card::body()
+{
+    if (!layout()) {
+        auto column = new QVBoxLayout(this);
+        column->setContentsMargins(em(), em(0.9), em(), em(0.9));
+        column->setSpacing(em(0.4));
     }
+    return static_cast<QVBoxLayout *>(layout());
 }
 
 void Card::setFill(const QColor &fill, const QColor &border, int width)
@@ -898,8 +927,8 @@ bool Toast::eventFilter(QObject *watched, QEvent *event)
 
 // --- Shell ---
 
-Shell::Shell(qreal wideFromEm, QWidget *parent)
-    : QWidget(parent), m_nav(new NavPane), m_pages(new QStackedWidget), m_grid(new QGridLayout(this)), m_toast(new Toast(this)), m_wideFromEm(wideFromEm)
+Shell::Shell(QWidget *parent)
+    : QWidget(parent), m_nav(new NavPane), m_pages(new QStackedWidget), m_grid(new QGridLayout(this)), m_toast(new Toast(this))
 {
     m_grid->setContentsMargins(0, 0, 0, 0);
     m_grid->setSpacing(0);
@@ -958,6 +987,8 @@ void Shell::resizeEvent(QResizeEvent *event)
 
 bool Shell::goBack()
 {
+    if (m_back && m_back())
+        return true;
     if (page() == 0)
         return false;
     showPage(0);
@@ -966,7 +997,6 @@ bool Shell::goBack()
 
 void Shell::keyPressEvent(QKeyEvent *event)
 {
-    if (event->key() == Qt::Key_Back && goBack())
-        return;
-    QWidget::keyPressEvent(event); // ignores it, and Android puts the app away
+    if (event->key() != Qt::Key_Back || !goBack())
+        QWidget::keyPressEvent(event); // ignores it, and Android puts the app away
 }

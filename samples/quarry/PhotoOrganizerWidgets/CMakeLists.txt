@@ -55,6 +55,14 @@ target_link_libraries(PhotoOrganizerWidgets
         Qt::Svg
 )
 
+# The app on Android: its name, package and icon.
+set_target_properties(PhotoOrganizerWidgets PROPERTIES
+    QT_ANDROID_APP_NAME "Photo Organizer Widgets"
+    QT_ANDROID_PACKAGE_NAME org.quarry.photoorganizerwidgets
+    QT_ANDROID_APP_ICON "@drawable/quarry_app_icon"
+    QT_ANDROID_PACKAGE_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/android"
+)
+
 install(TARGETS PhotoOrganizerWidgets
     BUNDLE  DESTINATION .
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}

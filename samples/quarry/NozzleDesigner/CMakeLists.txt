@@ -31,4 +31,7 @@ qt_add_shaders(appNozzleDesigner "shaders"
 target_link_libraries(appNozzleDesigner PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::Svg Qt6::GuiPrivate)
 set_target_properties(appNozzleDesigner PROPERTIES MACOSX_BUNDLE ON WIN32_EXECUTABLE ON
     QT_ANDROID_PACKAGE_NAME org.quarry.nozzledesigner
-    QT_ANDROID_APP_NAME "Nozzle Designer")
+    QT_ANDROID_APP_NAME "Nozzle Designer"
+    QT_ANDROID_APP_ICON "@drawable/quarry_app_icon"
+    QT_ANDROID_PACKAGE_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/android"
+)

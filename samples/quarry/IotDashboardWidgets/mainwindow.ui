@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>MainWindow</class>
+ <widget class="QMainWindow" name="MainWindow">
+  <property name="geometry">
+   <rect>
+    <x>0</x>
+    <y>0</y>
+    <width>1280</width>
+    <height>820</height>
+   </rect>
+  </property>
+  <property name="windowTitle">
+   <string>IoT Dashboard</string>
+  </property>
+  <widget class="Shell" name="centralwidget" native="true">
+  </widget>
+ </widget>
+ <customwidgets>
+  <customwidget>
+   <class>Shell</class>
+   <extends>QWidget</extends>
+   <header>kit.h</header>
+   <container>1</container>
+  </customwidget>
+ </customwidgets>
+ <resources/>
+ <connections/>
+</ui>

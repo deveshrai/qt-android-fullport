@@ -44,6 +44,14 @@ target_link_libraries(NozzleDesignerWidgets
         Qt::GuiPrivate
 )
 
+# The app on Android: its name, package and icon.
+set_target_properties(NozzleDesignerWidgets PROPERTIES
+    QT_ANDROID_APP_NAME "Nozzle Designer Widgets"
+    QT_ANDROID_PACKAGE_NAME org.quarry.nozzledesignerwidgets
+    QT_ANDROID_APP_ICON "@drawable/quarry_app_icon"
+    QT_ANDROID_PACKAGE_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/android"
+)
+
 install(TARGETS NozzleDesignerWidgets
     BUNDLE  DESTINATION .
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}

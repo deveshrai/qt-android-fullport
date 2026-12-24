@@ -26,4 +26,8 @@ qt_add_qml_module(appBarista
 )
 
 target_link_libraries(appBarista PRIVATE Qt6::Quick Qt6::QuickControls2)
-set_target_properties(appBarista PROPERTIES MACOSX_BUNDLE ON WIN32_EXECUTABLE ON)
+set_target_properties(appBarista PROPERTIES MACOSX_BUNDLE ON WIN32_EXECUTABLE ON
+    QT_ANDROID_APP_NAME "Barista"
+    QT_ANDROID_APP_ICON "@drawable/quarry_app_icon"
+    QT_ANDROID_PACKAGE_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/android"
+)

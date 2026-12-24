@@ -35,6 +35,12 @@ FORMS += \
 RESOURCES += \
     resources.qrc
 
+# The app on Android: its name, package and icon.
+ANDROID_APP_NAME = Graphing Calculator Widgets
+ANDROID_PACKAGE_NAME = org.quarry.graphingcalculatorwidgets
+ANDROID_APP_ICON = @drawable/quarry_app_icon
+ANDROID_PACKAGE_SOURCE_DIR = $$PWD/android
+
 # Default rules for deployment.
 qnx: target.path = /tmp/$${TARGET}/bin
 else: unix:!android: target.path = /opt/$${TARGET}/bin

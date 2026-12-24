@@ -30,7 +30,11 @@ qt_add_qml_module(appWeather
 )
 
 target_link_libraries(appWeather PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::Network)
-set_target_properties(appWeather PROPERTIES MACOSX_BUNDLE ON WIN32_EXECUTABLE ON)
+set_target_properties(appWeather PROPERTIES MACOSX_BUNDLE ON WIN32_EXECUTABLE ON
+    QT_ANDROID_APP_NAME "Weather"
+    QT_ANDROID_APP_ICON "@drawable/quarry_app_icon"
+    QT_ANDROID_PACKAGE_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/android"
+)
 
 # Android: HTTPS needs OpenSSL in the package. Qt Creator's Android settings can download
 # the prebuilt libraries (android_openssl); they are picked up from there when present.

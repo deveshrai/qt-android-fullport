@@ -45,6 +45,14 @@ target_link_libraries(PointCloudWidgets
         Qt::GuiPrivate
 )
 
+# The app on Android: its name, package and icon.
+set_target_properties(PointCloudWidgets PROPERTIES
+    QT_ANDROID_APP_NAME "Point Cloud Studio Widgets"
+    QT_ANDROID_PACKAGE_NAME org.quarry.pointcloudwidgets
+    QT_ANDROID_APP_ICON "@drawable/quarry_app_icon"
+    QT_ANDROID_PACKAGE_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/android"
+)
+
 install(TARGETS PointCloudWidgets
     BUNDLE  DESTINATION .
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}

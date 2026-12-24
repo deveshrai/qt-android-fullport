@@ -25,4 +25,7 @@ qt_add_qml_module(appPhotoOrganizer
 target_link_libraries(appPhotoOrganizer PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::Svg)
 set_target_properties(appPhotoOrganizer PROPERTIES MACOSX_BUNDLE ON WIN32_EXECUTABLE ON
     QT_ANDROID_PACKAGE_NAME org.quarry.photoorganizer
-    QT_ANDROID_APP_NAME "Photo Organizer")
+    QT_ANDROID_APP_NAME "Photo Organizer"
+    QT_ANDROID_APP_ICON "@drawable/quarry_app_icon"
+    QT_ANDROID_PACKAGE_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/android"
+)

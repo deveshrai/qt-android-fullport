@@ -1,26 +1,17 @@
 // Team Kanban: boards of columns and cards for a team, kept as files in a folder you can
 // share; no server. The Qt Widgets twin of the Qt Quick sample of the same name.
 //   TeamKanbanWidgets [--page work|settings] [--board "Website relaunch"] [--card "Checkout API"]
+#include "mainwindow.h"
+
 #include "kit.h"
 #include "store.h"
-#include "window.h"
 
 #include <QApplication>
 #include <QCommandLineParser>
+#include <QIcon>
 
-int main(int argc, char *argv[])
+static void setLook()
 {
-    QApplication app(argc, argv);
-    QApplication::setApplicationName(QStringLiteral("Team Kanban Widgets"));
-    QApplication::setOrganizationName(QStringLiteral("Quarry"));
-
-    QCommandLineParser args;
-    args.addHelpOption();
-    args.addOption({QStringLiteral("page"), QStringLiteral("Open on a page: work, settings."), QStringLiteral("page")});
-    args.addOption({QStringLiteral("board"), QStringLiteral("Open a board by its name."), QStringLiteral("name")});
-    args.addOption({QStringLiteral("card"), QStringLiteral("Open a card of that board by its title."), QStringLiteral("title")});
-    args.process(app);
-
     kit::Colors c;
     c.window = QColor(0xf4, 0xf5, 0xf7);
     c.ink = QColor(0x1f, 0x23, 0x28);
@@ -32,22 +23,38 @@ int main(int argc, char *argv[])
     c.muted = QColor(0x6b, 0x72, 0x80);
     c.line = QColor(0xd5, 0xd9, 0xde);
     kit::setup(c);
+}
+
+int main(int argc, char *argv[])
+{
+    QApplication a(argc, argv);
+    QApplication::setApplicationName(QStringLiteral("Team Kanban Widgets"));
+    QApplication::setOrganizationName(QStringLiteral("Quarry"));
+    QApplication::setWindowIcon(QIcon(QStringLiteral(":/icons/app-icon.svg")));
+    setLook();
+
+    QCommandLineParser args;
+    args.addHelpOption();
+    args.addOption({QStringLiteral("page"), QStringLiteral("Open on a page: work, settings."), QStringLiteral("page")});
+    args.addOption({QStringLiteral("board"), QStringLiteral("Open a board by its name."), QStringLiteral("name")});
+    args.addOption({QStringLiteral("card"), QStringLiteral("Open a card of that board by its title."), QStringLiteral("title")});
+    args.process(a);
 
     Store store;
-    Window window(&store);
+    MainWindow w(&store);
     const QString page = args.value(QStringLiteral("page")), wanted = args.value(QStringLiteral("board")), title = args.value(QStringLiteral("card"));
     if (page == u"work" || page == u"settings")
-        window.showPage(page == u"work" ? 1 : 2);
+        w.showPage(page == u"work" ? 1 : 2);
     for (const QVariant &b : store.boards()) {
         const QString id = b.toMap().value(QStringLiteral("id")).toString();
         if (wanted.isEmpty() || b.toMap().value(QStringLiteral("name")).toString() != wanted)
             continue;
-        window.openBoard(id);
+        w.openBoard(id);
         for (const QVariant &column : store.board(id).value(QStringLiteral("columns")).toList())
             for (const QVariant &card : column.toMap().value(QStringLiteral("cards")).toList())
                 if (!title.isEmpty() && card.toMap().value(QStringLiteral("title")).toString() == title)
-                    window.openCard(id, card.toMap().value(QStringLiteral("id")).toString());
+                    w.openCard(id, card.toMap().value(QStringLiteral("id")).toString());
     }
-    window.show();
-    return app.exec();
+    w.show();
+    return QApplication::exec();
 }

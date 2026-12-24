@@ -22,4 +22,8 @@ qt_add_shaders(appTrackExplorer "shaders"
     FILES shaders/points.vert shaders/points.frag shaders/mesh.vert shaders/mesh.frag
 )
 target_link_libraries(appTrackExplorer PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::Network Qt6::GuiPrivate)
-set_target_properties(appTrackExplorer PROPERTIES MACOSX_BUNDLE ON WIN32_EXECUTABLE ON)
+set_target_properties(appTrackExplorer PROPERTIES MACOSX_BUNDLE ON WIN32_EXECUTABLE ON
+    QT_ANDROID_APP_NAME "Track Explorer"
+    QT_ANDROID_APP_ICON "@drawable/quarry_app_icon"
+    QT_ANDROID_PACKAGE_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/android"
+)

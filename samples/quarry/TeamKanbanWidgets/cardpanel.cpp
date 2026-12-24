@@ -198,7 +198,7 @@ void CardPanel::place()
 
 bool CardPanel::eventFilter(QObject *watched, QEvent *event)
 {
-    if (event->type() == QEvent::Resize && isVisible())
+    if (event->type() == QEvent::Resize && !isHidden()) // also before the window is shown
         place();
     return QWidget::eventFilter(watched, event);
 }

@@ -15,4 +15,8 @@ qt_add_qml_module(appIotDashboard
     QML_FILES Main.qml TileView.qml TileSheet.qml DashboardPage.qml ExplorerPage.qml AlertsPage.qml SettingsPage.qml NavBar.qml
 )
 target_link_libraries(appIotDashboard PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::Network)
-set_target_properties(appIotDashboard PROPERTIES MACOSX_BUNDLE ON WIN32_EXECUTABLE ON)
+set_target_properties(appIotDashboard PROPERTIES MACOSX_BUNDLE ON WIN32_EXECUTABLE ON
+    QT_ANDROID_APP_NAME "IoT Dashboard"
+    QT_ANDROID_APP_ICON "@drawable/quarry_app_icon"
+    QT_ANDROID_PACKAGE_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/android"
+)

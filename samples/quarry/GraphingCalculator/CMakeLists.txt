@@ -47,6 +47,8 @@ qt_add_shaders(appGraphingCalculator "shaders"
 set_target_properties(appGraphingCalculator PROPERTIES
     QT_ANDROID_PACKAGE_NAME org.quarry.graphingcalculator
     QT_ANDROID_APP_NAME "Graphing Calculator"
+    QT_ANDROID_APP_ICON "@drawable/quarry_app_icon"
+    QT_ANDROID_PACKAGE_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/android"
 )
 
 target_link_libraries(appGraphingCalculator

@@ -1,0 +1,9 @@
+<RCC>
+    <qresource prefix="/">
+        <file>data/hello.txt</file>
+    </qresource>
+    <!-- The samples' own source goes into the app, so each page shows the code that runs. -->
+    <qresource prefix="/src">
+        <file>samples.cpp</file>
+    </qresource>
+</RCC>

@@ -2,26 +2,17 @@
 // every topic, alerts, and a demo home to try it without a broker. The Qt Widgets twin of
 // the Qt Quick sample of the same name.
 //   IotDashboardWidgets [--page dashboard|explorer|alerts|settings] [--warm SECONDS] [--broker HOST --topics FILTERS]
+#include "mainwindow.h"
+
 #include "hub.h"
 #include "kit.h"
-#include "window.h"
 
 #include <QApplication>
 #include <QCommandLineParser>
+#include <QIcon>
 
-int main(int argc, char *argv[])
+static void setLook()
 {
-    QApplication app(argc, argv);
-    QApplication::setApplicationName(QStringLiteral("IoT Dashboard Widgets"));
-    QApplication::setOrganizationName(QStringLiteral("Quarry"));
-    QCommandLineParser args;
-    args.addHelpOption();
-    args.addOption({QStringLiteral("page"), QStringLiteral("Open on a page."), QStringLiteral("page")});
-    args.addOption({QStringLiteral("warm"), QStringLiteral("Run the demo home this many seconds ahead first."), QStringLiteral("seconds")});
-    args.addOption({QStringLiteral("broker"), QStringLiteral("Connect to a broker (host, host:port, mqtts://host)."), QStringLiteral("url")});
-    args.addOption({QStringLiteral("topics"), QStringLiteral("The topics to follow with --broker."), QStringLiteral("filters")});
-    args.process(app);
-
     kit::Colors c;
     c.dark = true;
     c.window = QColor(0x0f, 0x14, 0x1c);
@@ -34,16 +25,33 @@ int main(int argc, char *argv[])
     c.muted = QColor(0x7b, 0x8a, 0xa1);
     c.line = QColor(0x33, 0x41, 0x55);
     kit::setup(c);
+}
+
+int main(int argc, char *argv[])
+{
+    QApplication a(argc, argv);
+    QApplication::setApplicationName(QStringLiteral("IoT Dashboard Widgets"));
+    QApplication::setOrganizationName(QStringLiteral("Quarry"));
+    QApplication::setWindowIcon(QIcon(QStringLiteral(":/icons/app-icon.svg")));
+    setLook();
+
+    QCommandLineParser args;
+    args.addHelpOption();
+    args.addOption({QStringLiteral("page"), QStringLiteral("Open on a page."), QStringLiteral("page")});
+    args.addOption({QStringLiteral("warm"), QStringLiteral("Run the demo home this many seconds ahead first."), QStringLiteral("seconds")});
+    args.addOption({QStringLiteral("broker"), QStringLiteral("Connect to a broker (host, host:port, mqtts://host)."), QStringLiteral("url")});
+    args.addOption({QStringLiteral("topics"), QStringLiteral("The topics to follow with --broker."), QStringLiteral("filters")});
+    args.process(a);
 
     Hub hub;
-    Window window(&hub);
+    MainWindow w(&hub);
     const QStringList pages{QStringLiteral("dashboard"), QStringLiteral("explorer"), QStringLiteral("alerts"), QStringLiteral("settings")};
-    window.showPage(qMax(0, int(pages.indexOf(args.value(QStringLiteral("page")).toLower()))));
+    w.showPage(qMax(0, int(pages.indexOf(args.value(QStringLiteral("page")).toLower()))));
     if (args.isSet(QStringLiteral("broker")))
         hub.setBroker({{QStringLiteral("demo"), false}, {QStringLiteral("host"), args.value(QStringLiteral("broker"))},
                        {QStringLiteral("topics"), args.value(QStringLiteral("topics"))}});
     if (args.isSet(QStringLiteral("warm")))
         hub.warm(args.value(QStringLiteral("warm")).toInt());
-    window.show();
-    return app.exec();
+    w.show();
+    return QApplication::exec();
 }

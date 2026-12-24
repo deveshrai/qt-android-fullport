@@ -301,6 +301,7 @@ public:
     explicit Shell(QWidget *parent = nullptr); // in a form: a QWidget promoted to Shell
     void setWideFrom(qreal em) { m_wideFromEm = em; } // 40 unless told otherwise
     void setBackHandler(const std::function<bool()> &handler) { m_back = handler; } // true: it went back
+    bool goBack(); // Android's Back: what the app wants, then the first page; false: neither
     NavPane *nav() const { return m_nav; }
     void addPage(const QString &icon, const QString &label, QWidget *page);
     void setHeader(QWidget *header);   // always in view, over the pages

@@ -38,6 +38,14 @@ target_link_libraries(GraphingCalculatorWidgets
         Qt::GuiPrivate
 )
 
+# The app on Android: its name, package and icon.
+set_target_properties(GraphingCalculatorWidgets PROPERTIES
+    QT_ANDROID_APP_NAME "Graphing Calculator Widgets"
+    QT_ANDROID_PACKAGE_NAME org.quarry.graphingcalculatorwidgets
+    QT_ANDROID_APP_ICON "@drawable/quarry_app_icon"
+    QT_ANDROID_PACKAGE_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/android"
+)
+
 install(TARGETS GraphingCalculatorWidgets
     BUNDLE  DESTINATION .
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}

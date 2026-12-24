@@ -1,7 +1,7 @@
 // Stock Viewer: a ticker's quote, chart, price history and company details, from Yahoo
 // Finance and SEC EDGAR (no API key). A Qt Widgets port of the PeroxIDE sample.
 //   StockViewer [TICKER]
-#include "window.h"
+#include "mainwindow.h"
 
 #include <QApplication>
 #include <QPalette>
@@ -41,7 +41,7 @@ int main(int argc, char *argv[])
                           .arg(size(1.4), size(2.2), size(1.2)));
 
     const QStringList args = QApplication::arguments();
-    Window window(args.size() > 1 ? args.at(1) : QStringLiteral("AAPL"));
+    MainWindow window(args.size() > 1 ? args.at(1) : QStringLiteral("AAPL"));
     window.show();
     return app.exec();
 }

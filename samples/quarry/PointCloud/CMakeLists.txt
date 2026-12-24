@@ -33,4 +33,7 @@ target_compile_options(appPointCloud PRIVATE $<$<CONFIG:Debug>:-O2>)
 target_link_libraries(appPointCloud PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::Svg Qt6::GuiPrivate)
 set_target_properties(appPointCloud PROPERTIES MACOSX_BUNDLE ON WIN32_EXECUTABLE ON
     QT_ANDROID_PACKAGE_NAME org.quarry.pointcloud
-    QT_ANDROID_APP_NAME "Point Cloud Studio")
+    QT_ANDROID_APP_NAME "Point Cloud Studio"
+    QT_ANDROID_APP_ICON "@drawable/quarry_app_icon"
+    QT_ANDROID_PACKAGE_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/android"
+)

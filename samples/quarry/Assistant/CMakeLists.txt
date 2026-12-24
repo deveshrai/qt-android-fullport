@@ -28,4 +28,7 @@ qt_add_qml_module(appAssistant
 target_link_libraries(appAssistant PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::Network Qt6::Sql llama)
 set_target_properties(appAssistant PROPERTIES MACOSX_BUNDLE ON WIN32_EXECUTABLE ON
     QT_ANDROID_PACKAGE_NAME org.quarry.assistant
-    QT_ANDROID_APP_NAME "Assistant")
+    QT_ANDROID_APP_NAME "Assistant"
+    QT_ANDROID_APP_ICON "@drawable/quarry_app_icon"
+    QT_ANDROID_PACKAGE_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/android"
+)

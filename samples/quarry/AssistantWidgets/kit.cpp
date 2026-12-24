@@ -985,15 +985,18 @@ void Shell::resizeEvent(QResizeEvent *event)
     QWidget::resizeEvent(event);
 }
 
+bool Shell::goBack()
+{
+    if (m_back && m_back())
+        return true;
+    if (page() == 0)
+        return false;
+    showPage(0);
+    return true;
+}
+
 void Shell::keyPressEvent(QKeyEvent *event)
 {
-    if (event->key() == Qt::Key_Back) { // Android's: what the app wants, then the first page
-        if (m_back && m_back())
-            return;
-        if (page() > 0) {
-            showPage(0);
-            return;
-        }
-    }
-    QWidget::keyPressEvent(event); // ignores it, and Android puts the app away
+    if (event->key() != Qt::Key_Back || !goBack())
+        QWidget::keyPressEvent(event); // ignores it, and Android puts the app away
 }

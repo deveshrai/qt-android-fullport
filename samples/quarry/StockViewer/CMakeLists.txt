@@ -1,13 +1,51 @@
-cmake_minimum_required(VERSION 3.21)
-project(StockViewer VERSION 1.0 LANGUAGES CXX)
+cmake_minimum_required(VERSION 3.19)
+project(StockViewer LANGUAGES CXX)
 
-set(CMAKE_CXX_STANDARD 17)
-set(CMAKE_CXX_STANDARD_REQUIRED ON)
-set(CMAKE_AUTOMOC ON)
+find_package(Qt6 6.5 REQUIRED COMPONENTS Core Widgets Network)
 
-find_package(Qt6 REQUIRED COMPONENTS Widgets Network)
 qt_standard_project_setup()
 
-qt_add_executable(StockViewer main.cpp stockdata.h stockdata.cpp pricechart.h pricechart.cpp window.h window.cpp)
-target_link_libraries(StockViewer PRIVATE Qt6::Widgets Qt6::Network)
-set_target_properties(StockViewer PROPERTIES MACOSX_BUNDLE ON WIN32_EXECUTABLE ON)
+qt_add_executable(StockViewer
+    WIN32 MACOSX_BUNDLE
+    main.cpp
+    mainwindow.cpp
+    mainwindow.h
+    pricechart.cpp
+    pricechart.h
+    stockdata.cpp
+    stockdata.h
+)
+
+target_link_libraries(StockViewer
+    PRIVATE
+        Qt::Core
+        Qt::Widgets
+        Qt::Network
+)
+
+# The app on Android: its name and icon.
+set_target_properties(StockViewer PROPERTIES
+    QT_ANDROID_APP_NAME "Stock Viewer"
+    QT_ANDROID_APP_ICON "@drawable/quarry_app_icon"
+    QT_ANDROID_PACKAGE_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/android"
+)
+
+# HTTPS on Android needs OpenSSL in the app's package. Quarry adds its own; elsewhere Qt Creator
+# downloads it (Preferences > Devices > Android).
+if(ANDROID AND EXISTS "${ANDROID_SDK_ROOT}/android_openssl/android_openssl.cmake")
+    include("${ANDROID_SDK_ROOT}/android_openssl/android_openssl.cmake")
+    add_android_openssl_libraries(StockViewer)
+endif()
+
+install(TARGETS StockViewer
+    BUNDLE  DESTINATION .
+    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+    LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
+)
+
+qt_generate_deploy_app_script(
+    TARGET StockViewer
+    OUTPUT_SCRIPT deploy_script
+    NO_UNSUPPORTED_PLATFORM_ERROR
+)
+install(SCRIPT ${deploy_script})

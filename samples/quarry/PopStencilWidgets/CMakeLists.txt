@@ -35,6 +35,14 @@ target_link_libraries(PopStencilWidgets
         Qt::Network
 )
 
+# The app on Android: its name, package and icon.
+set_target_properties(PopStencilWidgets PROPERTIES
+    QT_ANDROID_APP_NAME "Pop Stencil Widgets"
+    QT_ANDROID_PACKAGE_NAME org.quarry.popstencilwidgets
+    QT_ANDROID_APP_ICON "@drawable/quarry_app_icon"
+    QT_ANDROID_PACKAGE_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/android"
+)
+
 # ggml, the tensor library of llama.cpp (3rdparty/ggml, MIT): runs the subject finder on the
 # CPU. Only its CPU backend is built, without OpenMP, so it builds the same everywhere.
 enable_language(C)
@@ -52,6 +60,13 @@ foreach(t ggml ggml-base ggml-cpu)
     target_compile_options(${t} PRIVATE $<$<CONFIG:Debug>:-O3>)
 endforeach()
 target_link_libraries(PopStencilWidgets PRIVATE ggml)
+
+# HTTPS on Android needs OpenSSL in the app's package. Quarry adds its own; elsewhere Qt Creator
+# downloads it (Preferences > Devices > Android).
+if(ANDROID AND EXISTS "${ANDROID_SDK_ROOT}/android_openssl/android_openssl.cmake")
+    include("${ANDROID_SDK_ROOT}/android_openssl/android_openssl.cmake")
+    add_android_openssl_libraries(PopStencilWidgets)
+endif()
 
 install(TARGETS PopStencilWidgets
     BUNDLE  DESTINATION .

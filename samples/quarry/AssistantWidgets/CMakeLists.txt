@@ -66,10 +66,25 @@ target_link_libraries(AssistantWidgets
         Qt::Svg
 )
 
+# The app on Android: its name, package and icon.
+set_target_properties(AssistantWidgets PROPERTIES
+    QT_ANDROID_APP_NAME "Assistant Widgets"
+    QT_ANDROID_PACKAGE_NAME org.quarry.assistantwidgets
+    QT_ANDROID_APP_ICON "@drawable/quarry_app_icon"
+    QT_ANDROID_PACKAGE_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/android"
+)
+
 # llama.cpp (3rdparty/llama.cpp, MIT): runs the models in the app, on the CPU.
 enable_language(C)
 add_subdirectory(3rdparty/llama.cpp EXCLUDE_FROM_ALL)
 target_link_libraries(AssistantWidgets PRIVATE llama)
+
+# HTTPS on Android needs OpenSSL in the app's package. Quarry adds its own; elsewhere Qt Creator
+# downloads it (Preferences > Devices > Android).
+if(ANDROID AND EXISTS "${ANDROID_SDK_ROOT}/android_openssl/android_openssl.cmake")
+    include("${ANDROID_SDK_ROOT}/android_openssl/android_openssl.cmake")
+    add_android_openssl_libraries(AssistantWidgets)
+endif()
 
 install(TARGETS AssistantWidgets
     BUNDLE  DESTINATION .

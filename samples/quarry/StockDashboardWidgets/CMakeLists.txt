@@ -31,6 +31,21 @@ target_link_libraries(StockDashboardWidgets
         Qt::Network
 )
 
+# The app on Android: its name, package and icon.
+set_target_properties(StockDashboardWidgets PROPERTIES
+    QT_ANDROID_APP_NAME "Stock Dashboard Widgets"
+    QT_ANDROID_PACKAGE_NAME org.quarry.stockdashboardwidgets
+    QT_ANDROID_APP_ICON "@drawable/quarry_app_icon"
+    QT_ANDROID_PACKAGE_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/android"
+)
+
+# HTTPS on Android needs OpenSSL in the app's package. Quarry adds its own; elsewhere Qt Creator
+# downloads it (Preferences > Devices > Android).
+if(ANDROID AND EXISTS "${ANDROID_SDK_ROOT}/android_openssl/android_openssl.cmake")
+    include("${ANDROID_SDK_ROOT}/android_openssl/android_openssl.cmake")
+    add_android_openssl_libraries(StockDashboardWidgets)
+endif()
+
 install(TARGETS StockDashboardWidgets
     BUNDLE  DESTINATION .
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
