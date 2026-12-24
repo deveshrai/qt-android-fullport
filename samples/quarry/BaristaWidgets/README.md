@@ -13,16 +13,22 @@ with widgets, layouts and `QPainter`. [How they compare](https://github.com/deve
 
 Wide: the machine beside the menu and options. Narrow: everything in one column that scrolls. Sizes follow the font, not pixels.
 
+## Opening it
+
+Open `CMakeLists.txt` or `BaristaWidgets.pro`: the same files, whichever you prefer. Made with Qt Creator's
+*Qt Widgets Application* template: `main.cpp`, and `mainwindow.h`, `.cpp` and `.ui` for the window.
+Open the `.ui` files in Qt Designer to change a layout.
+
 ## How it's made
 
 | File | What's in it |
 |---|---|
+| `mainwindow.ui` | the panel in Qt Designer; *Machine*, *Segmented*, *Switch* and *Card* are promoted widgets |
 | `coffee.cpp` | the menu, recipes, colors, prices (`Coffee.qml` in the Qt Quick twin) |
 | `cup.cpp` | paints a cup and its layers with `QPainter`; the menu and the machine both use it |
 | `machine.cpp` | the machine: one widget that paints its state |
 | `drinktile.cpp` | a drink on the menu, a `QAbstractButton` |
-| `options.ui` | the options, in Qt Designer; *Segmented* and *Switch* are promoted widgets |
-| `window.cpp` | brewing (a `QTimer`), and the layout for wide and narrow windows |
+| `mainwindow.cpp` | brewing (a `QTimer`), and the layout for wide and narrow windows |
 | `kit.cpp` | what the Widgets twins share: a flat look, sizes, cards, the navigation, scrolling by finger |
 
 ## License

@@ -36,6 +36,8 @@ runs along the bottom. On a wider screen the settings go in a sidebar.
 - `sample/flower.jpg`: from Qt's composition example, BSD-3-Clause.
 - The model: U²-Net (Qin et al., Apache-2.0), as published by rembg.
 
+There is a Qt Widgets version of the same app: [PopStencilWidgets](../PopStencilWidgets).
+
 ## License
 
 MIT or Apache-2.0, as you like: see `LICENSE.txt`.

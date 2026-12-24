@@ -46,6 +46,8 @@ position while playing and keeps a place to start from until play begins.
 
 Icons: [Lucide](https://lucide.dev) (ISC).
 
+There is a Qt Widgets version of the same app: [MusicPlayerWidgets](../MusicPlayerWidgets).
+
 ## License
 
 MIT or Apache-2.0, as you like: see `LICENSE.txt`.

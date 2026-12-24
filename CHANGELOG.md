@@ -1,5 +1,40 @@
 # Quarry's changes
 
+## 0.2.a4
+
+**Every sample in Qt Widgets**
+- Nine more twins: *Graphing Calculator*, *Stock Dashboard*, *Track Explorer*, *Point Cloud Studio*,
+  *Nozzle Designer*, *Music Player*, *Photo Organizer*, *Pop Stencil* and *Assistant*. With the five
+  from 0.2.a3 and the seven that were Widgets apps already, all 21 samples now have a Widgets version.
+  The Qt Quick versions stay.
+- Every Widgets sample has a `CMakeLists.txt` and a `.pro` side by side. Open either.
+- They have the files Qt Creator's own templates make: `main.cpp`, and `mainwindow.h`, `.cpp` and
+  `.ui`. The five twins from 0.2.a3 were changed to that as well.
+- Every sample has its own icon and name on the device.
+- [How the two versions compare](docs/WIDGETS-TWINS.md), app by app.
+
+**A fresh copy of any sample**
+- *File › Fresh Copy of a Sample…* copies a sample into a new folder and opens it. Use it to get the
+  current version of a sample you've changed, moved or deleted.
+
+**Smoother 3D**
+- *Graphing Calculator* has PeroxIDE's lighting, and *Track Explorer* draws its ground with the graphics
+  chip instead of tile by tile. While you turn them, and *Point Cloud Studio* and *Nozzle Designer*,
+  smooth edges wait until you stop, which keeps large screens fluid.
+- *Graphing Calculator* has a *DEL* key.
+
+**Fixed in apps you build** (build them again to get this)
+- Apps built from a `.pro` file can use HTTPS. Only CMake projects could.
+- No empty strip stays at the top after the screen keyboard closes. It could when the text field was
+  near the bottom.
+- 3D views in Widgets apps (`QRhiWidget`, `QOpenGLWidget`) show as soon as they appear. They stayed
+  black until something else in the window changed.
+
+**Fixed**
+- *Run* on a device that hasn't allowed debugging from Quarry says so and opens *Devices…*. It used to
+  say that the device didn't support the architecture.
+- *Photo Organizer* says "1 copy", not "1 copies".
+
 ## 0.2.a3
 
 **Five samples in Qt Widgets**

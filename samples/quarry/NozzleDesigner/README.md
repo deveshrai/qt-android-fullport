@@ -30,6 +30,8 @@ their own column.
 
     --view 0|1|2   --cluster N   --altitude KM   --export DIR (writes STL, STEP, CSV; quits)
 
+There is a Qt Widgets version of the same app: [NozzleDesignerWidgets](../NozzleDesignerWidgets).
+
 ## License
 
 MIT or Apache-2.0, as you like: see `LICENSE.txt`.

@@ -46,6 +46,8 @@ three are side by side.
 Models: Qwen2.5 by Alibaba Cloud (Apache 2.0, Qwen Research License for 3B: not for commercial use), from Hugging Face.
 Icons: [Lucide](https://lucide.dev) (ISC). llama.cpp: MIT (`3rdparty/llama.cpp/LICENSE`).
 
+There is a Qt Widgets version of the same app: [AssistantWidgets](../AssistantWidgets).
+
 ## License
 
 MIT or Apache-2.0, as you like: see `LICENSE.txt`.

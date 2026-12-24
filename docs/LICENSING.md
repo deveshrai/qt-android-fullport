@@ -43,7 +43,7 @@ no file is left out.
 | QR code generator in that patch | MIT (Project Nayuki) |
 | Changes to Qt (`patches/qtbase`) | As the file they change: LGPL-3.0 or GPL for the libraries, GPL-3.0 with the exception for `androiddeployqt`, BSD-3-Clause for build files |
 | Samples | MIT OR Apache-2.0 |
-| llama.cpp and ggml, in two samples | MIT |
+| llama.cpp and ggml, in two samples and their Widgets versions | MIT |
 | Lucide icons, in several samples | ISC, and MIT for those that come from Feather |
 | Fonts | SIL Open Font License 1.1 |
 

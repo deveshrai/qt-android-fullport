@@ -14,6 +14,12 @@ with widgets, layouts and `QPainter`. [How they compare](https://github.com/deve
 
 Wide: a navigation rail, and the meal beside the day. Narrow: a bar along the bottom, one column. Sizes follow the font, not pixels.
 
+## Opening it
+
+Open `CMakeLists.txt` or `NutritionWidgets.pro`: the same files, whichever you prefer. Made with Qt Creator's
+*Qt Widgets Application* template: `main.cpp`, and `mainwindow.h`, `.cpp` and `.ui` for the window.
+Open the `.ui` files in Qt Designer to change a layout.
+
 ## How it's made
 
 | File | What's in it |

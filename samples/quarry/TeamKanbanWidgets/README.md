@@ -15,6 +15,12 @@ with widgets, layouts and `QPainter`. [How they compare](https://github.com/deve
 Wide: a navigation rail and the columns side by side. Narrow: a bar along the bottom and one
 column at a time, with a tab for each. A card opens at the side, or over the whole window. Sizes follow the font, not pixels.
 
+## Opening it
+
+Open `CMakeLists.txt` or `TeamKanbanWidgets.pro`: the same files, whichever you prefer. Made with Qt Creator's
+*Qt Widgets Application* template: `main.cpp`, and `mainwindow.h`, `.cpp` and `.ui` for the window.
+Open the `.ui` files in Qt Designer to change a layout.
+
 ## How it's made
 
 | File | What's in it |

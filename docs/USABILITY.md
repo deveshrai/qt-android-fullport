@@ -281,6 +281,17 @@ Legend: ✅ verified (emulator; 📱 = also on a Galaxy Tab SM-X840, Android 17)
   configured and built in Qt Creator on the Mac, then opened, configured, built and run through
   Quarry's interface on the Android 17 emulator, at tablet and phone size, by finger; Kanban's
   dragging also with a mouse. Not yet on a real device.
+- ✅ All 21 samples in Qt Widgets, each with CMakeLists.txt and .pro (see docs/WIDGETS-TWINS.md)
+- ✅ File > Fresh Copy of a Sample: copies one from the APK to a new folder in ~/projects and opens it
+- ✅ QRhiWidget/QOpenGLWidget: composed with the texture just painted (patch 0033); before, the first
+  showing was black. A widget drawn that way isn't blended with what's under it: give it an opaque
+  background
+- ✅ qmake bundles OpenSSL from OPENSSL_ROOT_DIR when the project uses Qt Network (patch 0034)
+- ✅ The safe area after the keyboard pushed the window up (patch 0035, a fault of patch 0015)
+- ℹ️ With an application style sheet, widgets lose their own font and palette when their page is put
+  into another widget, unless AA_UseStyleSheetPropagationInWidgetStyles is set
+- ℹ️ QAbstractScrollArea never scrolls from a slider; the samples' kit.cpp answers ScrollPrepare for
+  sideways sliders itself
 - ✅ Widgets apps: Android's Back is Cancel (patch 0032): it closes a dialog, menu or combo box
   popup before it leaves the app
 - ℹ️ QScroller's LeftMouseButtonGesture also takes a real mouse's drags, and then sends the widget a

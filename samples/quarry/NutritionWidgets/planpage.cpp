@@ -60,7 +60,7 @@ PlanPage::PlanPage(Nutrition *nutrition, QWidget *parent)
         m_days << day;
     }
     column()->addLayout(m_grid);
-    connect(this, &ScrollPage::widthChanged, this, [this](int width) { kit::place(m_grid, m_cards, width >= em(68) ? 4 : width >= em(34) ? 2 : 1); });
+    connect(this, &ScrollPage::widthChanged, this, [this](int width) { kit::place(m_grid, m_cards, width >= em(60) ? 4 : width >= em(32) ? 2 : 1); });
     connect(fill, &QPushButton::clicked, nutrition, &Nutrition::fillPlan);
     connect(log, &QPushButton::clicked, this, [this] {
         const int n = m_nutrition->logTodaysPlan();

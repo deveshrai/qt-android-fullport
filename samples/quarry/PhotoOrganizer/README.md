@@ -39,6 +39,8 @@ The icons are Lucide's (ISC license), coloured by a small image provider (`icons
 
 Not done: HEIC (Qt has no reader for it everywhere), videos, place names.
 
+There is a Qt Widgets version of the same app: [PhotoOrganizerWidgets](../PhotoOrganizerWidgets).
+
 ## License
 
 MIT or Apache-2.0, as you like: see `LICENSE.txt`.

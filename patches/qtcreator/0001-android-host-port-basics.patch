@@ -10404,6 +10404,22 @@ index 37fdbff1..30c2731b 100644
      }
  
      QString buildKey() const;
+diff --git a/src/plugins/projectexplorer/targetsetuppage.cpp b/src/plugins/projectexplorer/targetsetuppage.cpp
+index fb93fe21..13c7d013 100644
+--- a/src/plugins/projectexplorer/targetsetuppage.cpp
++++ b/src/plugins/projectexplorer/targetsetuppage.cpp
+@@ -511,7 +511,11 @@ void TargetSetupPagePrivate::doInitializePage()
+ void TargetSetupPage::showEvent(QShowEvent *event)
+ {
+     WizardPage::showEvent(event);
++#ifdef Q_OS_ANDROID // qt-android-fullport: a text field brings the screen keyboard up over half the page
++    d->allKitsCheckBox->setFocus(); // <Return> still gets to "Configure Project"
++#else
+     d->kitFilterLineEdit->setFocus(); // Ensure "Configure Project" gets triggered on <Return>
++#endif
+     d->ensureSelectedKitIsVisible();
+ }
+ 
 diff --git a/src/plugins/qmljseditor/qmllsclientsettings.cpp b/src/plugins/qmljseditor/qmllsclientsettings.cpp
 index f478c86f..95b0d172 100644
 --- a/src/plugins/qmljseditor/qmllsclientsettings.cpp

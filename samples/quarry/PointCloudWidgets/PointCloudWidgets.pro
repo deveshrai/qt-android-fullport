@@ -47,6 +47,9 @@ ANDROID_PACKAGE_NAME = org.quarry.pointcloudwidgets
 ANDROID_APP_ICON = @drawable/quarry_app_icon
 ANDROID_PACKAGE_SOURCE_DIR = $$PWD/android
 
+# The meshing is heavy arithmetic: optimized even in a Debug build.
+QMAKE_CXXFLAGS_DEBUG += -O2
+
 # Default rules for deployment.
 qnx: target.path = /tmp/$${TARGET}/bin
 else: unix:!android: target.path = /opt/$${TARGET}/bin

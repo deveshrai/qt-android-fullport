@@ -53,6 +53,9 @@ set_target_properties(PointCloudWidgets PROPERTIES
     QT_ANDROID_PACKAGE_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/android"
 )
 
+# The meshing is heavy arithmetic: optimized even in a Debug build.
+target_compile_options(PointCloudWidgets PRIVATE $<$<CONFIG:Debug>:-O2>)
+
 install(TARGETS PointCloudWidgets
     BUNDLE  DESTINATION .
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}

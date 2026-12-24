@@ -19,7 +19,7 @@ SPDX-FileCopyrightText = "2026 Quarry contributors"
 SPDX-License-Identifier = "MIT OR Apache-2.0"
 
 [[annotations]]
-path = ["samples/quarry/Assistant/3rdparty/**", "samples/quarry/PopStencil/3rdparty/**"]
+path = ["samples/quarry/Assistant*/3rdparty/**", "samples/quarry/PopStencil*/3rdparty/**"]
 precedence = "aggregate"
 SPDX-FileCopyrightText = "2023-2026 The ggml authors"
 SPDX-License-Identifier = "MIT"
@@ -38,7 +38,7 @@ SPDX-FileCopyrightText = "2026 Quarry contributors"
 SPDX-License-Identifier = "MIT OR Apache-2.0"
 
 [[annotations]]
-path = ["samples/quarry/PopStencil/sample/flower.jpg", "samples/quarry/PopStencil/sample/LICENSE-flower.txt"]
+path = ["samples/quarry/PopStencil*/sample/flower.jpg", "samples/quarry/PopStencil*/sample/LICENSE-flower.txt"]
 precedence = "override"
 SPDX-FileCopyrightText = "The Qt Company Ltd."
 SPDX-License-Identifier = "BSD-3-Clause"
