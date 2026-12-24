@@ -45,6 +45,13 @@ QImage Tiles::image(Kind kind, int z, int x, int y)
     if (m_offline || m_pending.contains(key) || m_failed.contains(key))
         return {};
     m_pending.insert(key);
+    // Items paint on Qt Quick's render thread; the network belongs to this object's own.
+    QMetaObject::invokeMethod(this, [=, this] { fetch(kind, z, x, y, key, file); });
+    return {};
+}
+
+void Tiles::fetch(Kind kind, int z, int x, int y, const QString &key, const QString &file)
+{
     const QString url = kind == Map ? QStringLiteral("https://tile.openstreetmap.org/%1/%2/%3.png").arg(z).arg(x).arg(y)
                                     : QStringLiteral("https://s3.amazonaws.com/elevation-tiles-prod/terrarium/%1/%2/%3.png").arg(z).arg(x).arg(y);
     QNetworkRequest request{QUrl(url)};
@@ -68,7 +75,6 @@ QImage Tiles::image(Kind kind, int z, int x, int y)
         m_memory.insert(key, new QImage(image));
         emit ready();
     });
-    return {};
 }
 
 // Terrarium: height = R·256 + G + B/256 − 32768.

@@ -17,7 +17,7 @@ Each component is staged with its on-device paths fixed, packed as assets/qtide/
 libraries and plugins go into the APK's native library dir; assets/qtide/plugins.txt lists the
 plugins that src/app/qtide_android.cpp links into the unpacked tree.
 """
-import argparse, hashlib, json, lzma, os, re, shutil, stat, subprocess, sys, tarfile, zipfile
+import argparse, glob, hashlib, json, lzma, os, re, shutil, stat, struct, subprocess, sys, tarfile, zipfile
 from concurrent.futures import ProcessPoolExecutor
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -113,9 +113,62 @@ def rewrite_text_tree(root, pairs):
 
 # ---- components ---------------------------------------------------------------------------
 
+# What every Android has for programs outside an app (/system/lib64, public for the linker).
+SYSTEM_LIBS = {"libc.so", "libm.so", "libdl.so", "liblog.so", "libz.so", "libandroid.so", "libEGL.so", "libGLESv2.so",
+               "libstdc++.so", "libOpenSLES.so", "libmediandk.so", "libjnigraphics.so", "libvulkan.so", "ld-android.so"}
+
+
+def needed(path):
+    """The libraries an arm64 ELF file asks for, or None for another kind of file."""
+    with open(path, "rb") as f:
+        d = f.read()
+    if len(d) < 64 or d[:5] != b"\x7fELF\x02" or struct.unpack_from("<HH", d, 16)[0] not in (2, 3):
+        return None
+    (off,), (size, count) = struct.unpack_from("<Q", d, 32), struct.unpack_from("<HH", d, 54)
+    seg = [struct.unpack_from("<IIQQQQQQ", d, off + i * size) for i in range(count)]
+    at = lambda v: next(s[2] + v - s[3] for s in seg if s[0] == 1 and s[3] <= v < s[3] + s[5])
+    dyn = next((s for s in seg if s[0] == 2), None)
+    if not dyn:
+        return []
+    tags = [struct.unpack_from("<qQ", d, p) for p in range(dyn[2], dyn[2] + dyn[5], 16)]
+    names = at(next(v for t, v in tags if t == 5))
+    return [d[names + v:d.index(b"\0", names + v)].decode() for t, v in tags if t == 1]
+
+
+def check_libraries(usr):
+    """Every program must find its libraries: beside it, in lib/, or in Android itself."""
+    have = {n for _, _, fs in os.walk(usr) for n in fs} | SYSTEM_LIBS
+    missing = {}
+    for dirpath, _, filenames in os.walk(usr):
+        for n in filenames:
+            p = os.path.join(dirpath, n)
+            if not os.path.islink(p) and os.path.isfile(p) and n != "libjsound.so":  # Java's sound: not shipped, not used
+                for lib in needed(p) or []:
+                    if lib not in have:
+                        missing.setdefault(lib, []).append(os.path.relpath(p, usr))
+    if missing:
+        sys.exit("libraries missing from the toolchain: " + "; ".join(f"{k} (for {', '.join(v[:4])})" for k, v in missing.items()))
+
+
 def stage_toolchain(dst):
     shutil.copytree(f"{ROOT}/dist/toolchain-set/usr", f"{dst}/usr", symlinks=True)
     os.makedirs(f"{dst}/usr/tmp", exist_ok=True)
+    # SSH: the client only, for Git. Without its server, Kerberos' servers and tools, and what
+    # belongs to the Termux app.
+    for pattern in ("bin/sshd bin/ssha bin/scpa bin/sftpa bin/drill bin/ldns-config bin/compile_et "
+                    "bin/gss-* bin/k5srvutil bin/kadmin* bin/kdb5_util bin/kdestroy bin/kinit bin/klist bin/kpasswd "
+                    "bin/kprop* bin/krb5* bin/ksu bin/kswitch bin/ktutil bin/kvno bin/sclient bin/sim_* bin/sserver "
+                    "bin/uuclient bin/uuserver etc/ssh/moduli etc/ssh/sshd_config* libexec/sshd-* "
+                    "libexec/ssh-keysign libexec/ssh-sk-helper libexec/ssh-pkcs11-helper libexec/*ssh-agent.sh "
+                    "lib/krb5 lib/libgssrpc* lib/libkadm5* lib/libkdb5* lib/libkrad* lib/libverto* "
+                    "lib/cmake/resolv_wrapper share/et share/examples/krb5 var/krb5kdc "
+                    "var/service var/run/README.openssh").split():
+        for p in glob.glob(f"{dst}/usr/{pattern}"):
+            shutil.rmtree(p) if os.path.isdir(p) and not os.path.islink(p) else os.remove(p)
+    shutil.copy(f"{ROOT}/assets/ssh/ssh_known_hosts", f"{dst}/usr/etc/ssh/ssh_known_hosts")
+    check_libraries(f"{dst}/usr")
+    os.makedirs(f"{dst}/usr/etc/ssh/ssh_config.d", exist_ok=True)
+    shutil.copy(f"{ROOT}/assets/ssh/quarry.conf", f"{dst}/usr/etc/ssh/ssh_config.d/quarry.conf")
     # The license texts the packages' share/doc/*/copyright link to (package termux-licenses).
     os.makedirs(f"{dst}/usr/share/LICENSES")
     git = ["git", "-C", f"{ROOT}/build/termux-packages"]

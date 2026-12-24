@@ -134,6 +134,16 @@
   "filename": "pool/main/j/jsoncpp/jsoncpp_1.9.8_aarch64.deb",
   "sha256": "872523b31f0cb92e7c7c88db946c1765ef322b7878571887a08f973a215a5d3e"
  },
+ "krb5": {
+  "version": "1.22.5",
+  "filename": "pool/main/k/krb5/krb5_1.22.5_aarch64.deb",
+  "sha256": "768a2d00180a2409a896e7bccb847e8edf0bb41c310806bfffc58a081b032a61"
+ },
+ "ldns": {
+  "version": "1.9.2-1",
+  "filename": "pool/main/l/ldns/ldns_1.9.2-1_aarch64.deb",
+  "sha256": "4033e5ef8a4a1b44f1a250b9a88b0b19ae960b8b5652100f7ac6cfcbef50e8ee"
+ },
  "less": {
   "version": "710",
   "filename": "pool/main/l/less/less_710_aarch64.deb",
@@ -284,6 +294,11 @@
   "filename": "pool/main/libp/libprotobuf/libprotobuf_2:36.2-1_aarch64.deb",
   "sha256": "daa3b9169e094644ba95c35d40a5cc283473144decc7dae8396c49cc51440815"
  },
+ "libresolv-wrapper": {
+  "version": "1.1.8",
+  "filename": "pool/main/libr/libresolv-wrapper/libresolv-wrapper_1.1.8_aarch64.deb",
+  "sha256": "41c989a4c6f85575ac542ab5d710fead6fec4cb41941f634666a68a765c13370"
+ },
  "libsqlite": {
   "version": "3.55.0",
   "filename": "pool/main/libs/libsqlite/libsqlite_3.55.0_aarch64.deb",
@@ -363,6 +378,11 @@
   "version": "17.0.21.1",
   "filename": "pool/main/o/openjdk-17/openjdk-17_17.0.21.1_aarch64.deb",
   "sha256": "2a5d2dd9da2bca153877b664a100495262562c4a7bb6c850b00c1d6412b4c6b8"
+ },
+ "openssh": {
+  "version": "10.6p2-2",
+  "filename": "pool/main/o/openssh/openssh_10.6p2-2_aarch64.deb",
+  "sha256": "bda71fb24948454d8d5902818cea0c9e2461e4154da839dacc06f4ce2d4ae45e"
  },
  "openssl": {
   "version": "1:4.1.1",

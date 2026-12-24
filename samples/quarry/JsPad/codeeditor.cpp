@@ -104,7 +104,7 @@ void CodeEditor::paintLineNumbers(QPaintEvent *event)
 void CodeEditor::zoom(int steps)
 {
     QFont f = font();
-    f.setPointSizeF(qBound(7.0, f.pointSizeF() + steps, 40.0));
+    f.setPointSizeF(qBound(7.0, QFontInfo(f).pointSizeF() + steps, 40.0));
     setFont(f);
     updateLineNumberAreaWidth();
 }

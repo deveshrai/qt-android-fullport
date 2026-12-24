@@ -1,0 +1,379 @@
+--- a/qtbase/src/android/jar/src/org/qtproject/qt/android/ExtractStyle.java
++++ b/qtbase/src/android/jar/src/org/qtproject/qt/android/ExtractStyle.java
+@@ -49,6 +49,7 @@
+ import java.io.FileOutputStream;
+ import java.io.IOException;
+ import java.io.OutputStreamWriter;
++import java.io.RandomAccessFile;
+ import java.lang.reflect.Field;
+ import java.nio.file.Files;
+ import java.nio.file.Paths;
+@@ -176,9 +177,9 @@
+             }
+         }
+ 
+-        boolean darkModeFileMissing = !(new File(m_stylePath + "darkUiMode/style.json").exists());
++        boolean darkModeFileMissing = !isComplete(m_stylePath + "darkUiMode/style.json");
+         m_missingDarkStyle = Build.VERSION.SDK_INT > 28 && darkModeFileMissing;
+-        m_missingNormalStyle = !(new File(m_stylePath + "style.json").exists());
++        m_missingNormalStyle = !isComplete(m_stylePath + "style.json");
+         m_extractMinimal = extractOption.equals("minimal");
+ 
+         ExtractStyle.runIfNeeded(context, isUiModeDark(context.getResources().getConfiguration()));
+@@ -186,9 +187,54 @@
+         return m_stylePath;
+     }
+ 
+-    static void runIfNeeded(Context context, boolean extractDarkMode) {
++    // qt-android-fullport: an app that was ended while it wrote the file left a part of it, which
++    // nothing could read and nothing wrote again. The closing brace is the last thing written.
++    private static boolean isComplete(String path)
++    {
++        try (RandomAccessFile file = new RandomAccessFile(path, "r")) {
++            if (file.length() < 2)
++                return false;
++            file.seek(file.length() - 2);
++            return file.read() == '}' && file.read() == '\n';
++        } catch (IOException e) {
++            return false;
++        }
++    }
++
++    private static Context inMode(Context context, boolean dark, int themeId)
++    {
++        Configuration config = new Configuration(context.getResources().getConfiguration());
++        config.uiMode = (config.uiMode & ~Configuration.UI_MODE_NIGHT_MASK)
++                | (dark ? Configuration.UI_MODE_NIGHT_YES : Configuration.UI_MODE_NIGHT_NO);
++        ContextThemeWrapper wrapper = new ContextThemeWrapper(context, themeId);
++        wrapper.applyOverrideConfiguration(config);
++        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
++            wrapper.getTheme().rebase();
++        return wrapper;
++    }
++
++    // qt-android-fullport: the style of an app with Qt's own theme on this device, for Qt
++    // Creator, which doesn't use it itself. Returns the file.
++    static synchronized String extractForApps(Context context, boolean dark)
++    {
++        // Made anew each time: the device's colors can change with its wallpaper.
++        String path = context.getCacheDir().getPath() + "/app-style/" + (dark ? "dark" : "light");
++        new ExtractStyle(inMode(context, dark, android.R.style.Theme_DeviceDefault_DayNight),
++                         path, true);
++        return path + "/style.json";
++    }
++
++    // qt-android-fullport: also called by the platform plugin, when an app wants light or dark
++    // regardless of the system's choice. The style of the other mode wasn't there then, and
++    // the app got other font sizes than in the system's mode.
++    static synchronized void runIfNeeded(Context context, boolean extractDarkMode) {
+         if (m_stylePath == null)
+             return;
++        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
++            && (extractDarkMode ? m_missingDarkStyle : m_missingNormalStyle)
++            && isUiModeDark(context.getResources().getConfiguration()) != extractDarkMode) {
++            context = inMode(context, extractDarkMode, 0);
++        }
+         if (extractDarkMode) {
+             if (m_missingDarkStyle) {
+                 new ExtractStyle(context, m_stylePath + "darkUiMode/", m_extractMinimal);
+--- a/qtbase/src/plugins/platforms/android/qandroidplatformintegration.cpp
++++ b/qtbase/src/plugins/platforms/android/qandroidplatformintegration.cpp
+@@ -124,6 +124,16 @@
+         return &deviceName;
+     }
+     return 0;
++}
++
++// qt-android-fullport: for Qt Creator's form editor.
++QFunctionPointer QAndroidPlatformNativeInterface::platformFunction(const QByteArray &function) const
++{
++    if (function == "androidAppPalette")
++        return QFunctionPointer(&QAndroidPlatformTheme::appPalette);
++    if (function == "androidAppFont")
++        return QFunctionPointer(&QAndroidPlatformTheme::appFont);
++    return QPlatformNativeInterface::platformFunction(function);
+ }
+ 
+ void *QAndroidPlatformNativeInterface::nativeResourceForWindow(const QByteArray &resource, QWindow *window)
+--- a/qtbase/src/plugins/platforms/android/qandroidplatformintegration.h
++++ b/qtbase/src/plugins/platforms/android/qandroidplatformintegration.h
+@@ -33,6 +33,7 @@
+     void *nativeResourceForIntegration(const QByteArray &resource) override;
+     void *nativeResourceForWindow(const QByteArray &resource, QWindow *window) override;
+     void *nativeResourceForContext(const QByteArray &resource, QOpenGLContext *context) override;
++    QFunctionPointer platformFunction(const QByteArray &function) const override;
+     std::shared_ptr<AndroidStyle> m_androidStyle;
+ 
+ protected:
+--- a/qtbase/src/plugins/platforms/android/qandroidplatformtheme.cpp
++++ b/qtbase/src/plugins/platforms/android/qandroidplatformtheme.cpp
+@@ -32,6 +32,7 @@
+ Q_LOGGING_CATEGORY(lcQpaMenus, "qt.qpa.menus")
+ 
+ Q_DECLARE_JNI_CLASS(QtWindowInsetsController, "org/qtproject/qt/android/QtWindowInsetsController")
++Q_DECLARE_JNI_CLASS(ExtractStyle, "org/qtproject/qt/android/ExtractStyle")
+ 
+ using namespace Qt::StringLiterals;
+ 
+@@ -241,7 +242,19 @@
+ 
+     Q_ASSERT(!stylePath.isEmpty());
+ 
+-    QFile f(stylePath + "style.json"_L1);
++    // qt-android-fullport: an app can want the mode the system isn't in; its style is made then.
++    if (colorScheme != QAndroidPlatformIntegration::colorScheme()) {
++        QtJniTypes::ExtractStyle::callStaticMethod<void>("runIfNeeded",
++                QNativeInterface::QAndroidApplication::context(),
++                colorScheme == Qt::ColorScheme::Dark);
++    }
++
++    return loadStyleData(stylePath + "style.json"_L1);
++}
++
++QJsonObject AndroidStyle::loadStyleData(const QString &stylePath)
++{
++    QFile f(stylePath);
+     if (!f.open(QIODevice::ReadOnly))
+         return QJsonObject();
+ 
+@@ -259,7 +272,8 @@
+     return document.object();
+ }
+ 
+-static void loadAndroidStyle(QPalette *defaultPalette, std::shared_ptr<AndroidStyle> &style)
++static void loadAndroidStyle(QPalette *defaultPalette, std::shared_ptr<AndroidStyle> &style,
++                             const QJsonObject &styleData)
+ {
+     double pixelDensity = QHighDpiScaling::isActive() ? QtAndroid::pixelDensity() : 1.0;
+     if (style) {
+@@ -271,7 +285,7 @@
+         style = std::make_shared<AndroidStyle>();
+     }
+ 
+-    style->m_styleData = AndroidStyle::loadStyleData();
++    style->m_styleData = styleData;
+ 
+     if (style->m_styleData.isEmpty())
+         return;
+@@ -378,41 +392,10 @@
+     }
+ }
+ 
+-QAndroidPlatformTheme *QAndroidPlatformTheme::m_instance = nullptr;
+-
+-QAndroidPlatformTheme *QAndroidPlatformTheme::instance(
+-    QAndroidPlatformNativeInterface *androidPlatformNativeInterface)
++static QPalette createPalette(Qt::ColorScheme colorScheme, std::shared_ptr<AndroidStyle> &style,
++                              const QJsonObject &styleData)
+ {
+-    if (androidPlatformNativeInterface && !m_instance) {
+-        m_instance = new QAndroidPlatformTheme(androidPlatformNativeInterface);
+-    }
+-    return m_instance;
+-}
+-
+-QAndroidPlatformTheme::QAndroidPlatformTheme(QAndroidPlatformNativeInterface *androidPlatformNativeInterface)
+-{
+-    updateStyle();
+-
+-    androidPlatformNativeInterface->m_androidStyle = m_androidStyleData;
+-
+-    // default in case the style has not set a font
+-    m_systemFont = new QFont("Roboto"_L1, 14.0 * 100 / 72); // keep default size the same after changing from 100 dpi to 72 dpi
+-}
+-
+-QAndroidPlatformTheme::~QAndroidPlatformTheme()
+-{
+-    m_instance = nullptr;
+-    delete m_systemFont;
+-}
+-
+-void QAndroidPlatformTheme::updateColorScheme()
+-{
+-    updateStyle();
+-    QWindowSystemInterface::handleThemeChange();
+-}
+-
+-void QAndroidPlatformTheme::updateStyle()
+-{
++    QPalette palette;
+     QColor windowText = Qt::black;
+     QColor background(229, 229, 229);
+     QColor light = background.lighter(150);
+@@ -430,7 +413,7 @@
+     QColor highlight(148, 210, 231);
+     QColor disabledShadow = shadow.lighter(150);
+ 
+-    if (colorScheme() == Qt::ColorScheme::Dark) {
++    if (colorScheme == Qt::ColorScheme::Dark) {
+         // Colors were prepared based on Theme.DeviceDefault.DayNight
+         windowText = QColor(250, 250, 250);
+         background = QColor(48, 48, 48);
+@@ -450,26 +433,65 @@
+         disabledShadow = shadow.darker(150);
+     }
+ 
+-    m_defaultPalette = QPalette(windowText,background,light,dark,mid,text,base);
+-    m_defaultPalette.setBrush(QPalette::Midlight, midLight);
+-    m_defaultPalette.setBrush(QPalette::Button, button);
+-    m_defaultPalette.setBrush(QPalette::Shadow, shadow);
+-    m_defaultPalette.setBrush(QPalette::HighlightedText, highlightedText);
++    palette = QPalette(windowText,background,light,dark,mid,text,base);
++    palette.setBrush(QPalette::Midlight, midLight);
++    palette.setBrush(QPalette::Button, button);
++    palette.setBrush(QPalette::Shadow, shadow);
++    palette.setBrush(QPalette::HighlightedText, highlightedText);
+ 
+-    m_defaultPalette.setBrush(QPalette::Disabled, QPalette::Text, disabledText);
+-    m_defaultPalette.setBrush(QPalette::Disabled, QPalette::WindowText, disabledText);
+-    m_defaultPalette.setBrush(QPalette::Disabled, QPalette::ButtonText, disabledText);
+-    m_defaultPalette.setBrush(QPalette::Disabled, QPalette::Base, disabledBase);
+-    m_defaultPalette.setBrush(QPalette::Disabled, QPalette::Dark, darkDisabled);
+-    m_defaultPalette.setBrush(QPalette::Disabled, QPalette::Shadow, disabledShadow);
++    palette.setBrush(QPalette::Disabled, QPalette::Text, disabledText);
++    palette.setBrush(QPalette::Disabled, QPalette::WindowText, disabledText);
++    palette.setBrush(QPalette::Disabled, QPalette::ButtonText, disabledText);
++    palette.setBrush(QPalette::Disabled, QPalette::Base, disabledBase);
++    palette.setBrush(QPalette::Disabled, QPalette::Dark, darkDisabled);
++    palette.setBrush(QPalette::Disabled, QPalette::Shadow, disabledShadow);
+ 
+-    m_defaultPalette.setBrush(QPalette::Active, QPalette::Highlight, highlight);
+-    m_defaultPalette.setBrush(QPalette::Inactive, QPalette::Highlight, highlight);
+-    m_defaultPalette.setBrush(QPalette::Disabled, QPalette::Highlight, highlight.lighter(150));
++    palette.setBrush(QPalette::Active, QPalette::Highlight, highlight);
++    palette.setBrush(QPalette::Inactive, QPalette::Highlight, highlight);
++    palette.setBrush(QPalette::Disabled, QPalette::Highlight, highlight.lighter(150));
+ 
+-    loadAndroidStyle(&m_defaultPalette, m_androidStyleData);
++    loadAndroidStyle(&palette, style, styleData);
++    ensureContrast(palette);
++    return palette;
++}
+ 
+-    ensureContrast(m_defaultPalette);
++QAndroidPlatformTheme *QAndroidPlatformTheme::m_instance = nullptr;
++
++QAndroidPlatformTheme *QAndroidPlatformTheme::instance(
++    QAndroidPlatformNativeInterface *androidPlatformNativeInterface)
++{
++    if (androidPlatformNativeInterface && !m_instance) {
++        m_instance = new QAndroidPlatformTheme(androidPlatformNativeInterface);
++    }
++    return m_instance;
++}
++
++QAndroidPlatformTheme::QAndroidPlatformTheme(QAndroidPlatformNativeInterface *androidPlatformNativeInterface)
++{
++    updateStyle();
++
++    androidPlatformNativeInterface->m_androidStyle = m_androidStyleData;
++
++    // default in case the style has not set a font
++    m_systemFont = new QFont("Roboto"_L1, 14.0 * 100 / 72); // keep default size the same after changing from 100 dpi to 72 dpi
++}
++
++QAndroidPlatformTheme::~QAndroidPlatformTheme()
++{
++    m_instance = nullptr;
++    delete m_systemFont;
++}
++
++void QAndroidPlatformTheme::updateColorScheme()
++{
++    updateStyle();
++    QWindowSystemInterface::handleThemeChange();
++}
++
++void QAndroidPlatformTheme::updateStyle()
++{
++    m_defaultPalette = createPalette(colorScheme(), m_androidStyleData,
++                                     AndroidStyle::loadStyleData());
+     if (m_androidStyleData) {
+         ensureContrast(m_androidStyleData->m_standardPalette);
+         for (QPalette &palette : m_androidStyleData->m_palettes)
+@@ -477,6 +499,25 @@
+     }
+ }
+ 
++// qt-android-fullport: the colors any app gets on this device in light or dark mode, whatever
++// this one uses itself. Qt Creator shows forms in them.
++QPalette QAndroidPlatformTheme::appPalette(Qt::ColorScheme scheme)
++{
++    const QString file = QtJniTypes::ExtractStyle::callStaticMethod<QString>("extractForApps",
++            QNativeInterface::QAndroidApplication::context(), scheme == Qt::ColorScheme::Dark);
++    std::shared_ptr<AndroidStyle> style;
++    return createPalette(scheme, style, AndroidStyle::loadStyleData(file));
++}
++
++QFont QAndroidPlatformTheme::appFont()
++{
++    const QString file = QtJniTypes::ExtractStyle::callStaticMethod<QString>("extractForApps",
++            QNativeInterface::QAndroidApplication::context(), false);
++    std::shared_ptr<AndroidStyle> style;
++    createPalette(Qt::ColorScheme::Light, style, AndroidStyle::loadStyleData(file));
++    return style->m_fonts.value(QPlatformTheme::SystemFont, *instance()->m_systemFont);
++}
++
+ QPlatformMenuBar *QAndroidPlatformTheme::createPlatformMenuBar() const
+ {
+     auto *menuBar = new QAndroidPlatformMenuBar;
+--- a/qtbase/src/plugins/platforms/android/qandroidplatformtheme.h
++++ b/qtbase/src/plugins/platforms/android/qandroidplatformtheme.h
+@@ -22,6 +22,7 @@
+ struct AndroidStyle
+ {
+     static QJsonObject loadStyleData();
++    static QJsonObject loadStyleData(const QString &stylePath);
+     QJsonObject m_styleData;
+     QPalette m_standardPalette;
+     QHash<int, QPalette> m_palettes;
+@@ -36,6 +37,8 @@
+     ~QAndroidPlatformTheme();
+     void updateColorScheme();
+     void updateStyle();
++    static QPalette appPalette(Qt::ColorScheme scheme);
++    static QFont appFont();
+     QPlatformMenuBar *createPlatformMenuBar() const override;
+     QPlatformMenu *createPlatformMenu() const override;
+     QPlatformMenuItem *createPlatformMenuItem() const override;
+--- a/qtbase/src/widgets/styles/qfusionstyle.cpp
++++ b/qtbase/src/widgets/styles/qfusionstyle.cpp
+@@ -599,7 +599,9 @@
+                 painter->setPen(highlightedOutline);
+             else
+                 painter->setPen(lightLines ? indicatorOutline
+-                                : colorScheme() == Qt::ColorScheme::Dark ? outline.lighter(240)
++                                : colorScheme() == Qt::ColorScheme::Dark
++                                          && qGray(option->palette.window().color().rgb()) < 128
++                                                                       ? outline.lighter(240)
+                                                                        : outline.lighter(110));
+             painter->drawRect(rect);
+ 
+--- a/qttools/src/designer/src/lib/shared/previewmanager.cpp
++++ b/qttools/src/designer/src/lib/shared/previewmanager.cpp
+@@ -21,6 +21,7 @@
+ #include <QtWidgets/qdialog.h>
+ #include <QtWidgets/qdockwidget.h>
+ #include <QtWidgets/qmainwindow.h>
++#include <QtWidgets/qmdiarea.h>
+ #include <QtWidgets/qmenu.h>
+ 
+ #include <QtGui/qaction.h>
+@@ -662,6 +663,17 @@
+         formWidget->setProperty("plainStyle", true);
+         if (!formWidget->testAttribute(Qt::WA_SetPalette))
+             formWidget->setPalette(fw->palette());
++        const uint fontMask = formWidget->font().resolveMask() | fw->font().resolveMask();
++        QFont font = formWidget->font().resolve(fw->font());
++        font.setResolveMask(fontMask);
++        formWidget->setFont(font);
++        // Its color is taken from the application's palette when it's made.
++        const QBrush background = QMdiArea().background();
++        const auto areas = formWidget->findChildren<QMdiArea *>();
++        for (QMdiArea *area : areas) {
++            if (area->background() == background)
++                area->setBackground(formWidget->palette().brush(QPalette::Dark));
++        }
+     }
+ 
+     const QString title = tr("%1 - [Preview]").arg(formWidget->windowTitle());

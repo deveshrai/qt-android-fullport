@@ -350,6 +350,32 @@
    }
   ]
  },
+ "krb5": {
+  "version": "1.22.5",
+  "recipe": "krb5",
+  "commit": "d98a4c179d496a9d275533d2ff77c88ab1e3e380",
+  "license": "custom",
+  "homepage": "https://web.mit.edu/kerberos",
+  "source": [
+   {
+    "url": "https://kerberos.org/dist/krb5//krb5-1.22.5.tar.gz",
+    "sha256": "b46a99a5e56ea8f027e9315dd0a149f37b72257d56c61d415d6293d43674f43d"
+   }
+  ]
+ },
+ "ldns": {
+  "version": "1.9.2-1",
+  "recipe": "ldns",
+  "commit": "c181ba02b36d00e20912f8d613f08cd3fe70205e",
+  "license": "BSD 3-Clause",
+  "homepage": "https://www.nlnetlabs.nl/projects/ldns/",
+  "source": [
+   {
+    "url": "https://www.nlnetlabs.nl/downloads/ldns/ldns-1.9.2.tar.gz",
+    "sha256": "b524fa21994b6e834200ceb8c27f1b84bda5982fe35706f058196c079db94d5d"
+   }
+  ]
+ },
  "less": {
   "version": "710",
   "recipe": "less",
@@ -724,6 +750,19 @@
    }
   ]
  },
+ "libresolv-wrapper": {
+  "version": "1.1.8",
+  "recipe": "libresolv-wrapper",
+  "commit": "30c43971516a076725bedcc3d553b397f90a3a77",
+  "license": "BSD 3-Clause",
+  "homepage": "https://cwrap.org/resolv_wrapper.html",
+  "source": [
+   {
+    "url": "https://ftp.samba.org/pub/cwrap/resolv_wrapper-1.1.8.tar.gz",
+    "sha256": "fbc30f77da3e12ecd4ef66ccf5ab77e0b744930ccd89062404082f928a8ec2e0"
+   }
+  ]
+ },
  "libsqlite": {
   "version": "3.55.0",
   "recipe": "libsqlite",
@@ -941,6 +980,19 @@
    {
     "url": "https://github.com/openjdk/jdk17u/archive/refs/tags/jdk-17.0.21.1-ga.tar.gz",
     "sha256": "e25ed894ac1c20173e52435d56bc3d44030e7a468a9fd12d184a097e3ebde752"
+   }
+  ]
+ },
+ "openssh": {
+  "version": "10.6p2-2",
+  "recipe": "openssh",
+  "commit": "002c103dcfdc617c299d8c27b7ecd13d088ab61c",
+  "license": "BSD",
+  "homepage": "https://www.openssh.com/",
+  "source": [
+   {
+    "url": "https://ftp.openbsd.org/pub/OpenBSD/OpenSSH/portable/openssh-10.6p2.tar.gz",
+    "sha256": "9ae44872090cf2f06b3cf9ff147e7f16f309671340763ed2f99248398ae29d5b"
    }
   ]
  },

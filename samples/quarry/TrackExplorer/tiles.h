@@ -31,6 +31,7 @@ signals:
 private:
     explicit Tiles(QObject *parent = nullptr);
     QString path(Kind kind, int z, int x, int y) const;
+    void fetch(Kind kind, int z, int x, int y, const QString &key, const QString &file);
     QNetworkAccessManager *m_net;
     QCache<QString, QImage> m_memory{400};
     QSet<QString> m_pending, m_failed;

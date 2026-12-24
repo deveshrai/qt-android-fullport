@@ -55,6 +55,7 @@ TOOL_LICENSE = {
     "libffi": "MIT", "pcre2": "BSD-3-Clause WITH PCRE2-exception",
     **{n: "Apache-2.0 WITH LLVM-exception" for n in
        ("clang", "libllvm", "lld", "lldb", "llvm", "libcompiler-rt", "libc++")},
+    "krb5": "MIT AND BSD-2-Clause AND BSD-3-Clause", "openssh": "SSH-OpenSSH AND BSD-2-Clause AND ISC",
     "ndk-sysroot": "Apache-2.0 AND BSD-3-Clause AND MIT",
     "libandroid-selinux": "LicenseRef-Public-Domain", "resolv-conf": "LicenseRef-Public-Domain",
 }
@@ -271,7 +272,7 @@ def toolchain(c, spdx):
         texts = []
         for f in sorted(glob.glob(f"{d}/*")):
             base = os.path.basename(f)
-            if not re.match(r"(copyright|copying|licen[cs]e)", base, re.I):
+            if not re.match(r"(copyright|copying|licen[cs]e|notice)", base, re.I):
                 continue
             if os.path.islink(f) and "LICENSES/" in os.readlink(f):
                 t = os.path.basename(os.readlink(f))

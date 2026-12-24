@@ -11,6 +11,7 @@
 #include <QDir>
 #include <QFileDialog>
 #include <QFontDatabase>
+#include <QFontInfo>
 #include <QFrame>
 #include <QKeyEvent>
 #include <QLabel>
@@ -341,7 +342,7 @@ QWidget *MainWindow::buildNotesPage()
     m_editor = new QPlainTextEdit;
     m_editor->setTabChangesFocus(false);
     QFont mono = QFontDatabase::systemFont(QFontDatabase::FixedFont);
-    mono.setPointSizeF(font().pointSizeF());
+    mono.setPointSizeF(QFontInfo(font()).pointSizeF()); // the font itself may be sized in pixels
     m_editor->setFont(mono);
     m_reader = new QTextBrowser;
     m_reader->setOpenLinks(false);

@@ -10,6 +10,7 @@
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QFontDatabase>
+#include <QFontInfo>
 #include <QKeyEvent>
 #include <QMessageBox>
 #include <QScrollBar>
@@ -29,7 +30,7 @@ MainWindow::MainWindow(QWidget *parent)
     const int id = QFontDatabase::addApplicationFont(QStringLiteral(":/fonts/JetBrainsMonoNL-Regular.ttf"));
     if (id >= 0)
         mono = QFont(QFontDatabase::applicationFontFamilies(id).value(0));
-    mono.setPointSizeF(font().pointSizeF() + 1);
+    mono.setPointSizeF(QFontInfo(font()).pointSizeF() + 1); // the font itself may be sized in pixels
     ui->editor->setFont(mono);
     ui->consoleOutput->setFont(mono);
     ui->consoleInput->setFont(mono);

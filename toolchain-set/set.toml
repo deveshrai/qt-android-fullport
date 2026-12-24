@@ -32,9 +32,13 @@ install = [
   "openjdk-17", "aapt", "aapt2", "aidl", "android-tools",
   # misc
   "python", "curl", "ca-certificates", "openssl",
+  # Git over SSH (git@...); the server parts are left out when packaging
+  "openssh",
 ]
 # Never installed: Termux-app integration, package management and things we provide.
 exclude = [
   "termux-tools", "termux-am", "termux-am-socket", "termux-keyring", "termux-licenses",
   "apt", "dpkg", "termux-core", "alsa-plugins", "alsa-lib", "pulseaudio", "apksigner",
+  "libdb", # AGPL; only a Kerberos server's database uses it
+  "termux-auth", "openssh-sftp-server", # for an SSH server
 ]

@@ -89,7 +89,7 @@ index c9c1b327..d878210d 100644
    CONDITION APPLE
    DEPENDS ${FWFoundation}
 diff --git a/src/app/main.cpp b/src/app/main.cpp
-index 8b66cb09..6f640e3e 100644
+index 8b66cb09..673c615d 100644
 --- a/src/app/main.cpp
 +++ b/src/app/main.cpp
 @@ -2,6 +2,9 @@
@@ -119,7 +119,17 @@ index 8b66cb09..6f640e3e 100644
      static QString dir;
  
      if (arg)
-@@ -564,8 +577,15 @@ FilePath userResourcePath(const QString &settingsPath, const QString &appId)
+@@ -463,6 +476,9 @@ public:
+ 
+     int restart(int exitCode)
+     {
++#ifdef Q_OS_ANDROID
++        QtIde::restart(); // an app isn't a program to run
++#endif
+         QProcess::startDetached(m_executable, m_args, m_workingPath);
+         return exitCode;
+     }
+@@ -564,8 +580,15 @@ FilePath userResourcePath(const QString &settingsPath, const QString &appId)
      return urp;
  }
  
@@ -135,7 +145,7 @@ index 8b66cb09..6f640e3e 100644
      Restarter restarter(argc, argv);
      Environment::systemEnvironment(); // cache system environment before we do any changes
  
-@@ -740,6 +760,10 @@ int main(int argc, char **argv)
+@@ -740,6 +763,10 @@ int main(int argc, char **argv)
      QCoreApplication::setApplicationVersion(QLatin1String(Core::Constants::IDE_VERSION_LONG));
      QCoreApplication::setOrganizationName(QLatin1String(Core::Constants::IDE_SETTINGSVARIANT_STR));
      QGuiApplication::setApplicationDisplayName(Core::Constants::IDE_DISPLAY_NAME);
@@ -146,7 +156,7 @@ index 8b66cb09..6f640e3e 100644
  
      const QScopeGuard cleanup([] { ProcessReaper::deleteAll(); });
  
-@@ -789,7 +813,7 @@ int main(int argc, char **argv)
+@@ -789,7 +816,7 @@ int main(int argc, char **argv)
      QThreadPool::globalInstance()->setMaxThreadCount(qMax(4, 2 * threadCount));
  
      using namespace Core;
@@ -155,7 +165,7 @@ index 8b66cb09..6f640e3e 100644
      AppInfo info;
      info.author = Constants::IDE_AUTHOR;
      info.copyright = Constants::IDE_COPYRIGHT;
-@@ -878,7 +902,9 @@ int main(int argc, char **argv)
+@@ -878,7 +905,9 @@ int main(int argc, char **argv)
      // Hold QCryptographicHash to pin OpenSSL provider during TLS init
      {
          const QCryptographicHash h(QCryptographicHash::Sha256);
@@ -167,10 +177,10 @@ index 8b66cb09..6f640e3e 100644
      // Make sure we honor the system's proxy settings
 diff --git a/src/app/qtide_android.cpp b/src/app/qtide_android.cpp
 new file mode 100644
-index 00000000..5acc0396
+index 00000000..27efd95e
 --- /dev/null
 +++ b/src/app/qtide_android.cpp
-@@ -0,0 +1,1525 @@
+@@ -0,0 +1,1574 @@
 +// Copyright (C) 2026 Quarry contributors
 +// SPDX-License-Identifier: GPL-3.0-only WITH Qt-GPL-exception-1.0
 +
@@ -226,6 +236,7 @@ index 00000000..5acc0396
 +#include <QFileInfo>
 +#include <QFontDatabase>
 +#include <QMessageBox>
++#include <QProcess>
 +#include <QProgressDialog>
 +#include <QSettings>
 +#include <QStandardPaths>
@@ -235,6 +246,8 @@ index 00000000..5acc0396
 +#include <unistd.h>
 +#include <memory>
 +#include <android/log.h>
++#include <sys/socket.h>
++#include <sys/un.h>
 +#define QTIDE_LOG(...) __android_log_print(ANDROID_LOG_INFO, "Quarry", __VA_ARGS__)
 +
 +using namespace Utils;
@@ -374,6 +387,7 @@ index 00000000..5acc0396
 +    set("GIT_SSL_CAINFO", usr + "/etc/tls/cert.pem");
 +    set("CURL_CA_BUNDLE", usr + "/etc/tls/cert.pem");
 +    set("GIT_CONFIG_SYSTEM", files(".qtide/gitconfig")); // writeGitDefaults()
++    set("SSH_AUTH_SOCK", files(".qtide/ssh-agent")); // startSshAgent()
 +    set("QTC_ANDROID_INSTALL_ROOT", files("qtcreator"));
 +    // termux-exec: maps #!/bin/sh, #!/usr/bin/env ... to the prefix for every child process.
 +    // Only children see it; the IDE itself was started by zygote.
@@ -1572,6 +1586,32 @@ index 00000000..5acc0396
 +        f.write("[safe]\n\tdirectory = *\n");
 +}
 +
++// Git in the menus has no terminal to ask for an SSH key's passphrase in. The agent keeps a key
++// unlocked for it once ssh or ssh-add asked in the Terminal.
++static void startSshAgent()
++{
++    const QByteArray path = files(".qtide/ssh-agent").toUtf8();
++    sockaddr_un address{};
++    address.sun_family = AF_UNIX;
++    if (size_t(path.size()) >= sizeof(address.sun_path))
++        return;
++    memcpy(address.sun_path, path.constData(), size_t(path.size()));
++    const int s = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
++    const bool running = s >= 0 && connect(s, reinterpret_cast<sockaddr *>(&address), sizeof(address)) == 0;
++    if (s >= 0)
++        close(s);
++    const QString agent = files("usr/bin/ssh-agent");
++    if (running || !QFileInfo::exists(agent))
++        return;
++    QFile::remove(QString::fromUtf8(path)); // left by one that is gone
++    QProcess p;
++    p.setStandardOutputFile(QProcess::nullDevice());
++    p.setStandardErrorFile(QProcess::nullDevice());
++    p.setProgram(agent);
++    p.setArguments({"-a", QString::fromUtf8(path)});
++    p.startDetached();
++}
++
 +// The places in the sidebar of Qt's file dialogs: Quarry's projects and the shared folders
 +// people know from Files. Once, so that changing them sticks; but Qt drops places it can't see,
 +// and the shared folders can't be seen until storage access is granted. So until it is, and
@@ -1686,6 +1726,7 @@ index 00000000..5acc0396
 +    linkPlugins();
 +    writeGradleDefaults();
 +    writeGitDefaults();
++    startSshAgent();
 +    addFileDialogPlaces();
 +    loadFonts();
 +    setupTouchSupport();
@@ -1695,13 +1736,31 @@ index 00000000..5acc0396
 +    return true;
 +}
 +
++void restart()
++{
++    const QJniObject context = QNativeInterface::QAndroidApplication::context();
++    const QJniObject launch = context.callObjectMethod("getPackageManager",
++                                                       "()Landroid/content/pm/PackageManager;")
++                                  .callObjectMethod("getLaunchIntentForPackage",
++                                                    "(Ljava/lang/String;)Landroid/content/Intent;",
++                                                    context.callObjectMethod<jstring>("getPackageName")
++                                                        .object<jstring>());
++    const QJniObject intent = QJniObject::callStaticObjectMethod(
++        "android/content/Intent", "makeRestartActivityTask",
++        "(Landroid/content/ComponentName;)Landroid/content/Intent;",
++        launch.callObjectMethod("getComponent", "()Landroid/content/ComponentName;").object());
++    context.callMethod<void>("startActivity", "(Landroid/content/Intent;)V", intent.object());
++    // Android starts the activity it was asked for in a new process when this one is gone.
++    _exit(0);
++}
++
 +} // namespace QtIde
 diff --git a/src/app/qtide_android.h b/src/app/qtide_android.h
 new file mode 100644
-index 00000000..901f8db9
+index 00000000..ce21b237
 --- /dev/null
 +++ b/src/app/qtide_android.h
-@@ -0,0 +1,25 @@
+@@ -0,0 +1,28 @@
 +// Copyright (C) 2026 Quarry contributors
 +// SPDX-License-Identifier: GPL-3.0-only WITH Qt-GPL-exception-1.0
 +
@@ -1726,13 +1785,16 @@ index 00000000..901f8db9
 +// Returns false if the installation is unusable (an error has been shown).
 +bool ensureInstalled();
 +
++// Starts Quarry again, for "Restart Now" once main() is done. Doesn't return.
++[[noreturn]] void restart();
++
 +} // namespace QtIde
 diff --git a/src/app/quarry_uitest.cpp b/src/app/quarry_uitest.cpp
 new file mode 100644
-index 00000000..476aea1e
+index 00000000..6f8fe4a2
 --- /dev/null
 +++ b/src/app/quarry_uitest.cpp
-@@ -0,0 +1,290 @@
+@@ -0,0 +1,325 @@
 +// Copyright (C) 2026 Quarry contributors
 +// SPDX-License-Identifier: GPL-3.0-only WITH Qt-GPL-exception-1.0
 +
@@ -1746,6 +1808,9 @@ index 00000000..476aea1e
 +//   windows               open dialogs, menus and other windows, and what they say
 +//   answer <text>         the button with this text in the topmost dialog
 +//   log <rules>           Qt logging rules, for logcat; events: log every tap
++//   touchmode on|off      as after a tap, or as after a key: Android then marks the focused view
++//   highlight on|off      Android's own mark on the views Qt puts over text fields (off in Quarry);
++//                         focuses the first of them anew
 +//   close                 everything that is open on top of the main window
 +
 +#include <QAbstractButton>
@@ -1756,6 +1821,8 @@ index 00000000..476aea1e
 +#include <QFile>
 +#include <QGroupBox>
 +#include <QHash>
++#include <QJniEnvironment>
++#include <QJniObject>
 +#include <QJsonArray>
 +#include <QJsonDocument>
 +#include <QJsonObject>
@@ -1770,6 +1837,9 @@ index 00000000..476aea1e
 +#include <QTimer>
 +#include <QToolBar>
 +#include <QToolButton>
++#include <QtCore/qcoreapplication_platform.h>
++
++#include <functional>
 +
 +namespace QtIde {
 +
@@ -1957,6 +2027,33 @@ index 00000000..476aea1e
 +            delete std::exchange(filter, nullptr);
 +        else
 +            qApp->installEventFilter(filter = new Log);
++        return "ok";
++    }
++    if (cmd == "touchmode") {
++        QJniObject("android/app/Instrumentation").callMethod<void>("setInTouchMode", "(Z)V", jboolean(arg == "on"));
++        return "ok";
++    }
++    if (cmd == "highlight") {
++        const bool on = arg == "on";
++        QNativeInterface::QAndroidApplication::runOnAndroidMainThread([on] {
++            const QJniObject activity = QNativeInterface::QAndroidApplication::context();
++            bool focused = false;
++            const std::function<void(const QJniObject &)> walk = [&](const QJniObject &view) {
++                if (view.className().endsWith("QtEditText")) {
++                    view.callMethod<void>("setDefaultFocusHighlightEnabled", "(Z)V", jboolean(on));
++                    if (!std::exchange(focused, true)) {
++                        view.callMethod<void>("clearFocus");
++                        view.callMethod<jboolean>("requestFocus");
++                    }
++                }
++                if (!QJniEnvironment()->IsInstanceOf(view.object(), QJniEnvironment().findClass("android/view/ViewGroup")))
++                    return;
++                for (int i = 0; i < view.callMethod<jint>("getChildCount"); ++i)
++                    walk(view.callObjectMethod("getChildAt", "(I)Landroid/view/View;", i));
++            };
++            walk(activity.callObjectMethod("getWindow", "()Landroid/view/Window;")
++                     .callObjectMethod("getDecorView", "()Landroid/view/View;"));
++        });
 +        return "ok";
 +    }
 +    if (cmd == "trigger") {
@@ -3594,6 +3691,25 @@ index e7c73527..8d70b453 100644
          pluginFiles += Utils::filtered(files, [](const FilePath &path) {
              return QLibrary::isLibrary(path.toFSPathString());
          });
+diff --git a/src/libs/utils/infobar.cpp b/src/libs/utils/infobar.cpp
+index 5034b55c..05119af3 100644
+--- a/src/libs/utils/infobar.cpp
++++ b/src/libs/utils/infobar.cpp
+@@ -472,8 +472,12 @@ void InfoBarDisplay::update()
+         QLabel *infoWidgetLabel = new QLabel;
+         QString labelText = info.text();
+         if (const QString title = info.title(); !title.isEmpty()) {
+-            const QString fontCSS =
+-                StyleHelper::fontToCssProperties(StyleHelper::uiFont(StyleHelper::UiElementH5));
++            // Not smaller than the text it heads, where that has another size than on a desktop.
++            QFont titleFont = StyleHelper::uiFont(StyleHelper::UiElementH5);
++            const QFontInfo textFont(infoWidgetLabel->font());
++            if (QFontInfo(titleFont).pixelSize() < textFont.pixelSize())
++                titleFont.setPixelSize(textFont.pixelSize());
++            const QString fontCSS = StyleHelper::fontToCssProperties(titleFont);
+             const QString colorName = creatorColor(foregroundThemeColor(info.infoType())).name();
+             const QString titleCss = fontCSS + ";color:" + colorName;
+             const QString titleHtml = "<span style=\"%1\">%2</span>&nbsp;&nbsp;"_L1
 diff --git a/src/libs/utils/qtcassert.cpp b/src/libs/utils/qtcassert.cpp
 index c139eb39..7edff549 100644
 --- a/src/libs/utils/qtcassert.cpp
@@ -5665,10 +5781,10 @@ index 00000000..91354bbb
 +}
 diff --git a/src/plugins/android/quarryprojects.cpp b/src/plugins/android/quarryprojects.cpp
 new file mode 100644
-index 00000000..b203b2ac
+index 00000000..aa0f4213
 --- /dev/null
 +++ b/src/plugins/android/quarryprojects.cpp
-@@ -0,0 +1,834 @@
+@@ -0,0 +1,859 @@
 +// Copyright (C) 2026 Quarry contributors
 +// SPDX-License-Identifier: GPL-3.0-only WITH Qt-GPL-exception-1.0
 +#include "quarryprojects.h"
@@ -5697,16 +5813,19 @@ index 00000000..b203b2ac
 +    if (t.isEmpty() || t.contains(QLatin1Char(' ')))
 +        return bad(t);
 +
-+    // There's no ssh in Quarry's toolchain: the same repository over https.
++    // An address for SSH is kept as well. SSH needs a key the server knows: without one, the same
++    // repository over https works at least for public ones.
 +    static const QRegularExpression scp(QStringLiteral("^[\\w.-]+@([\\w.-]+):(.+)$"));
 +    static const QRegularExpression ssh(QStringLiteral("^ssh://(?:[^@/]+@)?([\\w.-]+)(?::\\d+)?/(.+)$"));
 +    QString scheme = QStringLiteral("https"), host, path;
 +    if (const auto m = scp.match(t); m.hasMatch()) {
 +        host = m.captured(1);
 +        path = m.captured(2);
++        link.ssh = t;
 +    } else if (const auto n = ssh.match(t); n.hasMatch()) {
 +        host = n.captured(1);
 +        path = n.captured(2);
++        link.ssh = t;
 +    } else {
 +        static const QRegularExpression web(
 +            QStringLiteral("^(https?)://(?:[^@/]*@)?([\\w.-]+(?::\\d+)?)/(.+)$"),
@@ -5813,6 +5932,7 @@ index 00000000..b203b2ac
 +#include <projectexplorer/projectexplorer.h>
 +#include <projectexplorer/projectmanager.h>
 +
++#include <utils/theme/theme.h>
 +#include <utils/environment.h>
 +#include <utils/filepath.h>
 +#include <utils/qtcsettings.h>
@@ -6046,7 +6166,8 @@ index 00000000..b203b2ac
 +    void fail(const QString &why)
 +    {
 +        setBusy(false);
-+        m_status->setText("<span style='color:#c0392b'>" + why.toHtmlEscaped() + "</span>");
++        m_status->setText("<span style='color:" + creatorColor(Theme::TextColorError).name() + "'>"
++                          + why.toHtmlEscaped() + "</span>");
 +    }
 +
 +    void setBusy(bool busy)
@@ -6114,7 +6235,7 @@ index 00000000..b203b2ac
 +        // server's list of branches tells.
 +        if (m_repo.inside.size() > 1) {
 +            m_status->setText(Tr::tr("Looking at %1…").arg(m_repo.name));
-+            git({"ls-remote", "--heads", "--tags", m_repo.url}, [this](bool ok, const QString &out) {
++            git({"ls-remote", "--heads", "--tags", address()}, [this](bool ok, const QString &out) {
 +                if (!ok)
 +                    return gitFailed(out);
 +                for (qsizetype n = m_repo.inside.size(); n > 0; --n) {
@@ -6146,7 +6267,7 @@ index 00000000..b203b2ac
 +            args << "--depth" << "1";
 +        if (!m_ref.isEmpty() && !commit)
 +            args << "--branch" << m_ref;
-+        args << "--" << m_repo.url << m_dir;
++        args << "--" << address() << m_dir;
 +        m_status->setText(Tr::tr("Cloning %1…").arg(m_repo.name));
 +        git(args, [this, commit](bool ok, const QString &out) {
 +            if (!ok)
@@ -6218,6 +6339,17 @@ index 00000000..b203b2ac
 +                ProjectExplorer::ProjectManager::setStartupProject(p);
 +    }
 +
++    static bool hasSshKey()
++    {
++        return !QDir(QDir::homePath() + "/.ssh").entryList({"id_*.pub"}, QDir::Files).isEmpty();
++    }
++
++    // What git clones: over SSH only when the link says so and there's a key to show.
++    QString address() const
++    {
++        return !m_repo.ssh.isEmpty() && hasSshKey() ? m_repo.ssh : m_repo.url;
++    }
++
 +    // git's words, in ours.
 +    void gitFailed(const QString &out)
 +    {
@@ -6229,6 +6361,15 @@ index 00000000..b203b2ac
 +            return;
 +        }
 +        const QString l = out.toLower();
++        if (l.contains("permission denied (") || l.contains("host key verification failed")) {
++            return fail(l.contains("host key")
++                            ? Tr::tr("The server's SSH key isn't the one it had before, so Quarry didn't "
++                                     "connect. If you know why it changed, remove the old one with "
++                                     "\"ssh-keygen -R %1\" in the Terminal.").arg(m_repo.url.section('/', 2, 2))
++                            : Tr::tr("The server doesn't accept this device's SSH key for %1. Add "
++                                     "~/.ssh/id_….pub to your account there. If the key has a passphrase, "
++                                     "unlock it once with \"ssh-add\" in the Terminal.").arg(m_repo.name));
++        }
 +        if (l.contains("could not read username") || l.contains("could not read password")
 +            || l.contains("authentication failed") || l.contains("repository not found")
 +            || l.contains("returned error: 403") || l.contains("invalid username or")
@@ -6505,10 +6646,10 @@ index 00000000..b203b2ac
 +#endif
 diff --git a/src/plugins/android/quarryprojects.h b/src/plugins/android/quarryprojects.h
 new file mode 100644
-index 00000000..5b57a834
+index 00000000..f8072e54
 --- /dev/null
 +++ b/src/plugins/android/quarryprojects.h
-@@ -0,0 +1,33 @@
+@@ -0,0 +1,34 @@
 +// Copyright (C) 2026 Quarry contributors
 +// SPDX-License-Identifier: GPL-3.0-only WITH Qt-GPL-exception-1.0
 +#pragma once
@@ -6530,6 +6671,7 @@ index 00000000..5b57a834
 +struct GitLink
 +{
 +    QString url;       // https://github.com/owner/repo.git
++    QString ssh;       // the address as pasted, when it was one for SSH (git@host:owner/repo.git)
 +    QString name;      // owner/repo, to show
 +    QString folder;    // repo
 +    QStringList inside; // after /tree/: a branch or tag, and maybe a folder ("main", "examples")
@@ -6544,10 +6686,10 @@ index 00000000..5b57a834
 +} // namespace Android::Internal
 diff --git a/src/plugins/android/quarrytools.cpp b/src/plugins/android/quarrytools.cpp
 new file mode 100644
-index 00000000..3c925adb
+index 00000000..4fc43046
 --- /dev/null
 +++ b/src/plugins/android/quarrytools.cpp
-@@ -0,0 +1,2253 @@
+@@ -0,0 +1,2318 @@
 +// Copyright (C) 2026 Quarry contributors
 +// SPDX-License-Identifier: GPL-3.0-only WITH Qt-GPL-exception-1.0
 +#include "quarrytools.h"
@@ -6567,6 +6709,7 @@ index 00000000..3c925adb
 +#include <coreplugin/actionmanager/actioncontainer.h>
 +#include <coreplugin/actionmanager/actionmanager.h>
 +#include <coreplugin/actionmanager/command.h>
++#include <coreplugin/coreconstants.h>
 +#include <coreplugin/icore.h>
 +#include <coreplugin/modemanager.h>
 +
@@ -6588,9 +6731,12 @@ index 00000000..3c925adb
 +#include <utils/filepath.h>
 +#include <utils/theme/theme.h>
 +#include <utils/icon.h>
++#include <utils/infobar.h>
++#include <utils/infolabel.h>
 +#include <utils/qtcprocess.h>
 +
 +#include <QApplication>
++#include <QStyleHints>
 +#include <QCheckBox>
 +#include <QComboBox>
 +#include <QDialog>
@@ -8740,9 +8886,70 @@ index 00000000..3c925adb
 +    QString m_text;
 +};
 +
++// The status and navigation bar's icons go with Quarry's theme, which they lie on, and not with
++// the system's: they were dark on dark after the system had switched to light.
++static void matchSystemBars()
++{
++    const bool light = creatorTheme()->colorScheme() == Qt::ColorScheme::Light;
++    QNativeInterface::QAndroidApplication::runOnAndroidMainThread([light] {
++        const QJniObject activity = QNativeInterface::QAndroidApplication::context();
++        for (const char *bar : {"setStatusBarColorHint", "setNavigationBarColorHint"}) {
++            QJniObject::callStaticMethod<void>("org/qtproject/qt/android/QtWindowInsetsController", bar,
++                                               "(Landroid/app/Activity;Z)V", activity.object(),
++                                               jboolean(light));
++        }
++    });
++}
++
++// Quarry takes dark or light from the system when it starts, unless a theme was chosen. When the
++// system switches later, by itself in the evening perhaps, offer to follow; no dialog in the way.
++static void setupColorScheme()
++{
++    static const char kInfo[] = "Quarry.ColorScheme";
++    static QTimer settle; // the switch comes as several changes
++    settle.setSingleShot(true);
++    settle.setInterval(700);
++    QObject::connect(&settle, &QTimer::timeout, Core::ICore::instance(), [] {
++        matchSystemBars();
++        InfoBar *bar = Core::ICore::popupInfoBar();
++        const Qt::ColorScheme system = qGuiApp->styleHints()->colorScheme();
++        const bool chosen = Core::ICore::settings()->contains(Core::Constants::SETTINGS_THEME);
++        if (chosen || system == Qt::ColorScheme::Unknown
++            || system == creatorTheme()->colorScheme()) {
++            bar->removeInfo(kInfo);
++            return;
++        }
++        if (bar->containsInfo(kInfo) || !bar->canInfoBeAdded(kInfo))
++            return;
++        InfoBarEntry info(kInfo,
++                          system == Qt::ColorScheme::Dark
++                              ? Tr::tr("Android is dark now. Restart Quarry to match; your projects "
++                                       "and files open again.")
++                              : Tr::tr("Android is light now. Restart Quarry to match; your projects "
++                                       "and files open again."),
++                          InfoBarEntry::GlobalSuppression::Enabled);
++        info.setTitle(system == Qt::ColorScheme::Dark ? Tr::tr("Switch to dark?")
++                                                      : Tr::tr("Switch to light?"));
++        info.setInfoType(InfoLabel::Information);
++        info.addCustomButton(Tr::tr("Restart Now"), [] {
++            QTimer::singleShot(0, Core::ICore::instance(), [] { Core::ICore::restart(); });
++        });
++        bar->addInfo(info);
++    });
++    QObject::connect(qGuiApp->styleHints(), &QStyleHints::colorSchemeChanged, &settle,
++                     qOverload<>(&QTimer::start));
++    QObject::connect(qGuiApp, &QGuiApplication::applicationStateChanged, &settle,
++                     [](Qt::ApplicationState state) {
++        if (state == Qt::ApplicationActive)
++            settle.start();
++    });
++    settle.start();
++}
++
 +void setupQuarryTools()
 +{
 +    new BackgroundWork(Core::ICore::instance());
++    setupColorScheme();
 +    static Reconnector *reconnector = nullptr;
 +    if (!reconnector)
 +        reconnector = new Reconnector;
@@ -9390,21 +9597,8 @@ index d11ba508..8551bc0f 100644
      m_attachToLastCoreAction.setEnabled(Utils::HostOsInfo::isLinuxHost());
  
      m_attachToRemoteServerAction.setEnabled(true);
-diff --git a/src/plugins/designer/CMakeLists.txt b/src/plugins/designer/CMakeLists.txt
-index 6e382027..85ba859b 100644
---- a/src/plugins/designer/CMakeLists.txt
-+++ b/src/plugins/designer/CMakeLists.txt
-@@ -28,7 +28,7 @@ add_qtc_plugin(Designer
-   PLUGIN_CLASS DesignerPlugin
-   CONDITION TARGET Qt::DesignerComponentsPrivate AND TARGET Qt::Designer
-   DEPENDS designerintegrationv2
--    Qt::Designer Qt::PrintSupport Qt::DesignerComponentsPrivate
-+    Qt::Designer Qt::PrintSupport Qt::DesignerComponentsPrivate Qt::GuiPrivate
-   PLUGIN_DEPENDS Core CppEditor ProjectExplorer QtSupport ResourceEditor TextEditor
-   PLUGIN_TEST_DEPENDS CppEditor
-   SOURCES
 diff --git a/src/plugins/designer/formeditor.cpp b/src/plugins/designer/formeditor.cpp
-index ad97f177..34a1b463 100644
+index ad97f177..6f63bb18 100644
 --- a/src/plugins/designer/formeditor.cpp
 +++ b/src/plugins/designer/formeditor.cpp
 @@ -30,6 +30,7 @@
@@ -9415,7 +9609,15 @@ index ad97f177..34a1b463 100644
  #include <utils/theme/theme.h>
  
  #include <aggregation/aggregate.h>
-@@ -59,10 +60,16 @@
+@@ -52,6 +53,7 @@
+ #include <QDockWidget>
+ #include <QElapsedTimer>
+ #include <QKeySequence>
++#include <QMdiArea>
+ #include <QMenu>
+ #include <QMessageBox>
+ #include <QPainter>
+@@ -59,10 +61,19 @@
  #include <QPrintDialog>
  #include <QPrinter>
  #include <QStyle>
@@ -9425,48 +9627,217 @@ index ad97f177..34a1b463 100644
  #include <QVBoxLayout>
  
 +#ifdef Q_OS_ANDROID
-+#include <QtGui/private/qguiapplication_p.h>
-+#include <QtGui/qpa/qplatformtheme.h>
++#include <QJniObject>
++#include <QtCore/qcoreapplication_platform.h>
++
++Q_DECLARE_JNI_CLASS(Resources, "android/content/res/Resources")
++Q_DECLARE_JNI_CLASS(Configuration, "android/content/res/Configuration")
 +#endif
 +
  #include <algorithm>
  
  static const char settingsGroupC[] = "Designer";
-@@ -778,6 +785,25 @@ Command *FormEditorData::addToolAction(QAction *a, const Context &context, Id id
-     return command;
+@@ -165,6 +176,9 @@ public:
+                            const QString &title, Id id);
+ 
+     ActionContainer *createPreviewStyleMenu(QActionGroup *actionGroup);
++    void setupColorSchemeActions(ActionContainer *mformtools);
++    void setFormColorScheme(Qt::ColorScheme scheme);
++    void showPreview(Qt::ColorScheme scheme);
+ 
+     void critical(const QString &errorMessage);
+     void bindShortcut(Command *command, QAction *action);
+@@ -201,6 +215,11 @@ public:
+     QAction *m_actionPreview = nullptr;
+     QActionGroup *m_actionGroupPreviewInStyle = nullptr;
+     QMenu *m_previewInStyleMenu = nullptr;
++    QAction *m_actionDarkForms = nullptr;
++    QList<QAction *> m_actionsPreviewInScheme;
++    // Of the forms being edited, which needn't be the system's or the theme's.
++    Qt::ColorScheme m_formColorScheme = Qt::ColorScheme::Unknown;
++    Qt::ColorScheme m_systemColorScheme = Qt::ColorScheme::Unknown;
+     QAction *m_actionAboutPlugins = nullptr;
+ 
+     Context m_contexts;
+@@ -631,6 +650,7 @@ void FormEditorData::setupActions()
+     ActionContainer *previewAC = createPreviewStyleMenu(m_actionGroupPreviewInStyle);
+     m_previewInStyleMenu = previewAC->menu();
+     mformtools->addMenu(previewAC);
++    setupColorSchemeActions(mformtools);
+     setPreviewMenuEnabled(false);
+ 
+     // Form settings
+@@ -659,6 +679,149 @@ void FormEditorData::setupActions()
+         });
  }
  
-+// A form shows the colors its application will have: the system's, not the theme's. On Android
-+// that changes with the system's dark mode while Qt Creator runs.
-+static QPalette formPalette()
++// The colors an application gets from Android on this device. The platform plugin knows them, for
++// both modes: the system's palette is in the one this application asked for.
++using AppPalette = QPalette (*)(Qt::ColorScheme);
++
++static AppPalette appPaletteFunction()
++{
++    static const auto function = reinterpret_cast<AppPalette>(
++        QGuiApplication::platformFunction("androidAppPalette"));
++    return function;
++}
++
++static Qt::ColorScheme systemColorScheme()
 +{
 +#ifdef Q_OS_ANDROID
-+    if (const QPalette *system = QGuiApplicationPrivate::platformTheme()->palette()) {
++    const auto uiMode = QNativeInterface::QAndroidApplication::context()
++                            .callMethod<QtJniTypes::Resources>("getResources")
++                            .callMethod<QtJniTypes::Configuration>("getConfiguration")
++                            .getField<jint>("uiMode");
++    return (uiMode & 0x30) == 0x20 ? Qt::ColorScheme::Dark : Qt::ColorScheme::Light;
++#else
++    return QGuiApplication::styleHints()->colorScheme();
++#endif
++}
++
++static QPalette formPalette(Qt::ColorScheme scheme)
++{
++    if (!appPaletteFunction())
++        return Theme::initialPalette();
++    static QHash<Qt::ColorScheme, QPalette> palettes;
++    auto it = palettes.constFind(scheme);
++    if (it == palettes.constEnd()) {
++        const QPalette app = appPaletteFunction()(scheme);
 +        QPalette palette; // every color set, so that none is taken from the theme
 +        for (int group = 0; group < QPalette::NColorGroups; ++group) {
 +            for (int role = 0; role < QPalette::NColorRoles; ++role) {
 +                palette.setBrush(QPalette::ColorGroup(group), QPalette::ColorRole(role),
-+                                 system->brush(QPalette::ColorGroup(group), QPalette::ColorRole(role)));
++                                 app.brush(QPalette::ColorGroup(group), QPalette::ColorRole(role)));
 +            }
 +        }
-+        return palette;
++        it = palettes.insert(scheme, palette);
 +    }
-+#endif
-+    return Theme::initialPalette();
++    return *it;
 +}
 +
- IEditor *FormEditorData::createEditor()
++// An MDI area takes its color from the application's palette when it's made.
++static void setMdiAreaPalette(QMdiArea *area, const QPalette &palette)
++{
++    const QBrush background = area->background();
++    if (background == QMdiArea().background()
++        || background == formPalette(Qt::ColorScheme::Light).brush(QPalette::Dark)
++        || background == formPalette(Qt::ColorScheme::Dark).brush(QPalette::Dark)) {
++        area->setBackground(palette.brush(QPalette::Dark));
++    }
++}
++
++static void setFormPalette(QDesignerFormWindowInterface *form, Qt::ColorScheme scheme)
++{
++    const QPalette palette = formPalette(scheme);
++    form->setPalette(palette);
++    for (QMdiArea *area : form->findChildren<QMdiArea *>())
++        setMdiAreaPalette(area, palette);
++}
++
++// A half-filled circle: light on one side, dark on the other.
++static QIcon colorSchemeIcon()
++{
++    QIcon icon;
++    for (int scale = 1; scale <= 3; ++scale) {
++        QPixmap pixmap(16 * scale, 16 * scale);
++        pixmap.setDevicePixelRatio(scale);
++        pixmap.fill(Qt::transparent);
++        QPainter painter(&pixmap);
++        painter.setRenderHint(QPainter::Antialiasing);
++        const QColor color = creatorColor(Theme::IconsBaseColor);
++        const QRectF circle(2.5, 2.5, 11, 11);
++        painter.setPen(QPen(color, 1.4));
++        painter.drawEllipse(circle);
++        painter.setPen(Qt::NoPen);
++        painter.setBrush(color);
++        painter.drawPie(circle, -90 * 16, 180 * 16);
++        painter.end();
++        icon.addPixmap(pixmap);
++    }
++    return icon;
++}
++
++void FormEditorData::setupColorSchemeActions(ActionContainer *mformtools)
++{
++    if (!appPaletteFunction())
++        return;
++
++    m_formColorScheme = m_systemColorScheme = systemColorScheme();
++
++    m_actionDarkForms = new QAction(colorSchemeIcon(), Tr::tr("Show Forms in Dark Mode"), d);
++    m_actionDarkForms->setToolTip(
++        Tr::tr("Shows forms in the colors they have in dark mode, or else in light mode"));
++    m_actionDarkForms->setCheckable(true);
++    m_actionDarkForms->setChecked(m_formColorScheme == Qt::ColorScheme::Dark);
++    m_toolActionIds.push_back("FormEditor.DarkForms");
++    addToolAction(m_actionDarkForms, m_contexts, m_toolActionIds.back(), mformtools);
++    connect(m_actionDarkForms, &QAction::toggled, this, [this](bool dark) {
++        setFormColorScheme(dark ? Qt::ColorScheme::Dark : Qt::ColorScheme::Light);
++    });
++    // When the system changes, forms go with it, as applications do.
++    connect(QGuiApplication::styleHints(), &QStyleHints::colorSchemeChanged, this, [this] {
++        const Qt::ColorScheme system = systemColorScheme();
++        if (system != std::exchange(m_systemColorScheme, system))
++            m_actionDarkForms->setChecked(system == Qt::ColorScheme::Dark);
++    });
++
++    const auto addPreview = [this, mformtools](const QString &text, Id id, Qt::ColorScheme scheme) {
++        auto action = new QAction(text, d);
++        action->setEnabled(false);
++        addToolAction(action, m_contexts, id, mformtools);
++        connect(action, &QAction::triggered, this, [this, scheme] { showPreview(scheme); });
++        m_actionsPreviewInScheme.append(action);
++    };
++    addPreview(Tr::tr("Preview in Light Mode"), "FormEditor.PreviewLight", Qt::ColorScheme::Light);
++    addPreview(Tr::tr("Preview in Dark Mode"), "FormEditor.PreviewDark", Qt::ColorScheme::Dark);
++}
++
++void FormEditorData::setFormColorScheme(Qt::ColorScheme scheme)
++{
++    if (scheme == m_formColorScheme)
++        return;
++    m_formColorScheme = scheme;
++    m_fwm->closeAllPreviews();
++    for (int i = 0; i < m_fwm->formWindowCount(); ++i)
++        setFormPalette(m_fwm->formWindow(i), scheme);
++}
++
++void FormEditorData::showPreview(Qt::ColorScheme scheme)
++{
++    QDesignerFormWindowInterface *form = m_fwm->activeFormWindow();
++    QTC_ASSERT(form, return);
++    // A preview of the form that is still open would only be raised. The new one takes the
++    // form's palette as it's made.
++    m_fwm->closeAllPreviews();
++    form->setPalette(formPalette(scheme));
++    m_fwm->showPreview();
++    form->setPalette(formPalette(m_formColorScheme));
++}
++
+ QToolBar *FormEditorData::createEditorToolBar() const
  {
-     if (Designer::Constants::Internal::debug)
-@@ -786,7 +812,11 @@ IEditor *FormEditorData::createEditor()
+     QToolBar *editorToolBar = new QToolBar;
+@@ -715,6 +878,8 @@ void FormEditorData::setPreviewMenuEnabled(bool e)
+ {
+     m_actionPreview->setEnabled(e);
+     m_previewInStyleMenu->setEnabled(e);
++    for (QAction *action : std::as_const(m_actionsPreviewInScheme))
++        action->setEnabled(e);
+ }
+ 
+ void FormEditorData::saveSettings(QtcSettings *s)
+@@ -786,7 +951,14 @@ IEditor *FormEditorData::createEditor()
      m_fwm->closeAllPreviews();
      QDesignerFormWindowInterface *form = m_fwm->createFormWindow(nullptr);
      QTC_ASSERT(form, return nullptr);
 -    form->setPalette(Theme::initialPalette());
 +    form->setProperty(StyleHelper::C_PLAIN_STYLE, true);
-+    form->setPalette(formPalette());
-+    connect(qGuiApp->styleHints(), &QStyleHints::colorSchemeChanged, form, [form] {
-+        form->setPalette(formPalette());
++    setFormPalette(form, m_formColorScheme);
++    if (const auto font = QGuiApplication::platformFunction("androidAppFont"))
++        form->setFont(reinterpret_cast<QFont (*)()>(font)());
++    connect(form, &QDesignerFormWindowInterface::widgetManaged, this, [form](QWidget *widget) {
++        if (auto area = qobject_cast<QMdiArea *>(widget))
++            setMdiAreaPalette(area, form->palette());
 +    });
      connect(form, &QDesignerFormWindowInterface::toolChanged, this, [this, form](int index) {
          toolChanged(form, index);
@@ -10035,6 +10406,25 @@ index 60a1e3f0..1ea341fb 100644
                  }
              },
              Group {
+diff --git a/src/plugins/texteditor/texteditor.cpp b/src/plugins/texteditor/texteditor.cpp
+index 6e7b1160..81083b12 100644
+--- a/src/plugins/texteditor/texteditor.cpp
++++ b/src/plugins/texteditor/texteditor.cpp
+@@ -5106,6 +5106,14 @@ bool TextEditorWidget::viewportEvent(QEvent *event)
+ void TextEditorWidget::resizeEvent(QResizeEvent *e)
+ {
+     PlainTextEdit::resizeEvent(e);
++#ifdef Q_OS_ANDROID
++    // The soft keyboard slides up and takes half the editor: the line that was tapped to type in
++    // it must not end up below the rest.
++    if (const QRect cursor = cursorRect(); hasFocus() && cursor.top() >= 0
++        && cursor.top() < e->oldSize().height() && cursor.bottom() > e->size().height()) {
++        ensureCursorVisible();
++    }
++#endif
+     QRect cr = rect();
+     d->m_extraArea->setGeometry(
+         QStyle::visualRect(layoutDirection(), cr,
 diff --git a/src/plugins/welcome/welcomeplugin.cpp b/src/plugins/welcome/welcomeplugin.cpp
 index 32402823..169edfa4 100644
 --- a/src/plugins/welcome/welcomeplugin.cpp

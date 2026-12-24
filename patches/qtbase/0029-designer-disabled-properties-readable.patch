@@ -1,0 +1,22 @@
+--- a/qttools/src/shared/qtpropertybrowser/qttreepropertybrowser.cpp
++++ b/qttools/src/shared/qtpropertybrowser/qttreepropertybrowser.cpp
+@@ -306,8 +306,18 @@
+         if (c.isValid() && (opt.features & QStyleOptionViewItem::Alternate))
+             c = c.lighter(112);
+     }
+-    if (c.isValid())
++    if (c.isValid()) {
+         painter->fillRect(option.rect, c);
++        // qt-android-fullport: the colors behind the groups aren't those the palette's disabled
++        // text is made for. In a dark theme it was as good as invisible on them.
++        if (!opt.state.testFlag(QStyle::State_Enabled)) {
++            const QColor text = opt.palette.color(QPalette::Active, QPalette::Text);
++            const auto mix = [](int a, int b) { return (a * 55 + b * 45) / 100; };
++            opt.palette.setColor(QPalette::Disabled, QPalette::Text,
++                                 QColor(mix(text.red(), c.red()), mix(text.green(), c.green()),
++                                        mix(text.blue(), c.blue())));
++        }
++    }
+     opt.state &= ~QStyle::State_HasFocus;
+     QStyledItemDelegate::paint(painter, opt, index);
+ 

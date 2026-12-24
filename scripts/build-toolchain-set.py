@@ -12,7 +12,7 @@ string that contains the old prefix is rewritten in place and padded with NULs (
 ELF RUNPATHs, compiled-in default paths and data files); text files are rewritten normally;
 absolute symlinks are retargeted.
 """
-import argparse, hashlib, io, json, os, re, shutil, stat, subprocess, sys, tarfile, tomllib
+import argparse, glob, hashlib, io, json, os, re, shutil, stat, struct, subprocess, sys, tarfile, tomllib
 import urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -180,20 +180,64 @@ def relocate(usr, pairs):
     return stats
 
 
+# Devices with 16 KB memory pages load only files whose segments are aligned for them.
+PAGE = 16384
+NDK = os.environ.get("ANDROID_NDK_ROOT", os.path.expanduser("~/Library/Android/sdk/ndk/27.3.13750724"))
+
+
+def rebuild_spawn(usr):
+    """Termux's libandroid-spawn 0.3 is aligned for 4 KB pages only; ninja, cmake and java need it.
+    The same source (termux/libandroid-spawn, from their recipe), linked for both."""
+    src = os.path.join(ROOT, "termux", "libandroid-spawn")
+    out = os.path.join(usr, "lib", "libandroid-spawn.so")
+    cxx = glob.glob(f"{NDK}/toolchains/llvm/prebuilt/*/bin/aarch64-linux-android28-clang++")[0]
+    subprocess.run([cxx, "-Os", "-fPIC", "-shared", f"-I{src}", f"{src}/posix_spawn.cpp", "-o", out,
+                    f"-Wl,-z,max-page-size={PAGE}", f"-Wl,-rpath,{os.path.dirname(out).replace(usr, PREFIX)}",
+                    "-Wl,--enable-new-dtags", "-s"], check=True)
+
+
+def unaligned(usr):
+    """The programs and libraries that wouldn't load on a device with 16 KB pages."""
+    bad = []
+    for dirpath, _, filenames in os.walk(usr):
+        for n in filenames:
+            p = os.path.join(dirpath, n)
+            if os.path.islink(p) or not os.path.isfile(p):
+                continue
+            with open(p, "rb") as f:
+                head = f.read(64)
+                if len(head) < 64 or head[:5] != b"\x7fELF\x02" or struct.unpack_from("<HH", head, 16)[0] not in (2, 3):
+                    continue
+                (off,), (size, count) = struct.unpack_from("<Q", head, 32), struct.unpack_from("<HH", head, 54)
+                f.seek(off)
+                table = f.read(size * count)
+            if any(struct.unpack_from("<I", table, i * size)[0] == 1
+                   and struct.unpack_from("<Q", table, i * size + 48)[0] < PAGE for i in range(count)):
+                bad.append(os.path.relpath(p, usr))
+    return bad
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--update-lock", action="store_true", help="re-resolve against the current index")
+    ap.add_argument("--add", action="store_true",
+                    help="add what set.toml newly asks for to the lock, and leave the rest at its version")
     args = ap.parse_args()
     with open(SET, "rb") as f:
         cfg = tomllib.load(f)
     repo = cfg["repo"]
     base = repo["url"].rstrip("/")
 
-    if args.update_lock or not os.path.exists(LOCK):
+    global PREFIX
+    PREFIX = cfg["prefix"]["to"]
+    if args.update_lock or args.add or not os.path.exists(LOCK):
         log("resolving against", base)
         idx = fetch(f"{base}/dists/{repo['dist']}/{repo['component']}/binary-{repo['arch']}/Packages").decode()
         pkgs, provides = parse_index(idx)
         lock = resolve(cfg, pkgs, provides)
+        if args.add and os.path.exists(LOCK):
+            with open(LOCK) as f:
+                lock = {**lock, **json.load(f)}
         with open(LOCK, "w") as f:
             json.dump(lock, f, indent=1)
             f.write("\n")
@@ -228,6 +272,9 @@ def main():
     log("relocating", pre["from"], "->", pre["to"])
     st = relocate(os.path.join(OUT, "usr"), pairs)
     log("rewrote", st)
+    rebuild_spawn(os.path.join(OUT, "usr"))
+    if bad := unaligned(os.path.join(OUT, "usr")):
+        sys.exit("not aligned for 16 KB pages: " + ", ".join(bad))
 
     with open(os.path.join(OUT, "MANIFEST.json"), "w") as f:
         json.dump({"prefix": pre["to"], "packages": {k: v["version"] for k, v in lock.items()}}, f, indent=1)

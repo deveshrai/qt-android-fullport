@@ -122,7 +122,7 @@ the app, under **Help › Licenses…**. How the licenses fit together is in [LI
 | [litehtml-gumbo](https://github.com/google/gumbo-parser) | 0.10.1 | Apache-2.0 AND MIT |
 | [litehtml](https://github.com/litehtml/litehtml) | 0.10 | BSD-3-Clause |
 
-## Tools (91)
+## Tools (95)
 
 | Component | Version | License |
 |---|---|---|
@@ -153,6 +153,8 @@ the app, under **Help › Licenses…**. How the licenses fit together is in [LI
 | [grep](https://www.gnu.org/software/grep/) | 3.12-3 | GPL-3.0-or-later |
 | [gzip](https://www.gnu.org/software/gzip/) | 1.15 | GPL-3.0-or-later |
 | [jsoncpp](https://github.com/open-source-parsers/jsoncpp) | 1.9.8 | MIT |
+| [krb5](https://web.mit.edu/kerberos) | 1.22.5 | MIT AND BSD-2-Clause AND BSD-3-Clause |
+| [ldns](https://www.nlnetlabs.nl/projects/ldns/) | 1.9.2-1 | BSD-3-Clause |
 | [less](https://www.greenwoodsoftware.com/less/) | 710 | GPL-3.0-or-later OR BSD-2-Clause |
 | [libacl](http://savannah.nongnu.org/projects/acl) | 2.4.0 | GPL-2.0-or-later AND LGPL-2.1-or-later |
 | [libandroid-glob](https://man7.org/linux/man-pages/man3/glob.3.html) | 0.6-3 | BSD-3-Clause |
@@ -183,6 +185,7 @@ the app, under **Help › Licenses…**. How the licenses fit together is in [LI
 | [libngtcp2](https://github.com/ngtcp2/ngtcp2) | 1.27.0 | MIT |
 | [libpng](http://www.libpng.org/pub/png/libpng.html) | 1.6.59 | libpng-2.0 |
 | [libprotobuf](https://github.com/protocolbuffers/protobuf) | 2:36.2-1 | BSD-3-Clause AND MIT |
+| [libresolv-wrapper](https://cwrap.org/resolv_wrapper.html) | 1.1.8 | BSD-3-Clause |
 | [libsqlite](https://www.sqlite.org) | 3.55.0 | blessing |
 | [libssh2](https://www.libssh2.org) | 1.11.1-3 | BSD-3-Clause |
 | [libuv](https://libuv.org) | 1.53.0 | MIT AND BSD-2-Clause AND BSD-3-Clause AND ISC |
@@ -199,6 +202,7 @@ the app, under **Help › Licenses…**. How the licenses fit together is in [LI
 | [ndk-sysroot](https://developer.android.com/tools/sdk/ndk/index.html) | 30 | Apache-2.0 AND BSD-3-Clause AND MIT |
 | [ninja](https://ninja-build.org) | 1.13.2 | Apache-2.0 |
 | [openjdk-17](https://openjdk.java.net) | 17.0.21.1 | GPL-2.0-only WITH Classpath-exception-2.0 |
+| [openssh](https://www.openssh.com/) | 10.6p2-2 | SSH-OpenSSH AND BSD-2-Clause AND ISC |
 | [openssl](https://www.openssl.org/) | 1:4.1.1 | Apache-2.0 |
 | [openssl3](https://www.openssl.org/) | 3.6.5 | Apache-2.0 |
 | [pcre2](https://pcre2project.github.io/pcre2/) | 10.50 | BSD-3-Clause WITH PCRE2-exception |
