@@ -177,10 +177,10 @@ index 8b66cb09..673c615d 100644
      // Make sure we honor the system's proxy settings
 diff --git a/src/app/qtide_android.cpp b/src/app/qtide_android.cpp
 new file mode 100644
-index 00000000..27efd95e
+index 00000000..c6e8fe36
 --- /dev/null
 +++ b/src/app/qtide_android.cpp
-@@ -0,0 +1,1574 @@
+@@ -0,0 +1,1622 @@
 +// Copyright (C) 2026 Quarry contributors
 +// SPDX-License-Identifier: GPL-3.0-only WITH Qt-GPL-exception-1.0
 +
@@ -1645,6 +1645,48 @@ index 00000000..27efd95e
 +        s.setValue("quarryPlaces", 4);
 +}
 +
++// SD cards and USB drives, by the paths Android gives them.
++static QStringList removableStorage()
++{
++    QStringList paths;
++    const QJniObject context = QNativeInterface::QAndroidApplication::context();
++    const QJniObject manager = context.callObjectMethod(
++        "getSystemService", "(Ljava/lang/String;)Ljava/lang/Object;",
++        QJniObject::fromString("storage").object<jstring>());
++    if (!manager.isValid())
++        return paths;
++    const QJniObject volumes = manager.callObjectMethod("getStorageVolumes", "()Ljava/util/List;");
++    for (int i = 0, count = volumes.callMethod<jint>("size"); i < count; ++i) {
++        const QJniObject volume = volumes.callObjectMethod("get", "(I)Ljava/lang/Object;", i);
++        if (!volume.callMethod<jboolean>("isRemovable"))
++            continue;
++        const QJniObject dir = volume.callObjectMethod("getDirectory", "()Ljava/io/File;");
++        if (dir.isValid()) // mounted
++            paths << dir.callObjectMethod("getAbsolutePath", "()Ljava/lang/String;").toString();
++    }
++    return paths;
++}
++
++// One that's put in shows up in the sidebar as well; removed from there, it stays away until
++// it's put in again. Qt drops the places of one that's gone.
++static void updateRemovablePlaces()
++{
++    QSettings s(QSettings::UserScope, "QtProject");
++    s.beginGroup("FileDialog");
++    const QStringList known = s.value("quarryRemovable").toStringList();
++    const QStringList present = removableStorage();
++    if (present == known)
++        return;
++    QStringList places = s.value("shortcuts").toStringList();
++    for (const QString &path : present) {
++        const QString url = QUrl::fromLocalFile(path).toString(QUrl::FullyEncoded);
++        if (!known.contains(path) && !places.contains(url))
++            places << url;
++    }
++    s.setValue("shortcuts", places);
++    s.setValue("quarryRemovable", present);
++}
++
 +bool ensureInstalled()
 +{
 +    const QString appData = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
@@ -1728,6 +1770,12 @@ index 00000000..27efd95e
 +    writeGitDefaults();
 +    startSshAgent();
 +    addFileDialogPlaces();
++    updateRemovablePlaces();
++    QObject::connect(qGuiApp, &QGuiApplication::applicationStateChanged, qGuiApp,
++                     [](Qt::ApplicationState state) {
++                         if (state == Qt::ApplicationActive)
++                             updateRemovablePlaces();
++                     });
 +    loadFonts();
 +    setupTouchSupport();
 +#ifdef QUARRY_UITEST
@@ -3691,25 +3739,6 @@ index e7c73527..8d70b453 100644
          pluginFiles += Utils::filtered(files, [](const FilePath &path) {
              return QLibrary::isLibrary(path.toFSPathString());
          });
-diff --git a/src/libs/utils/infobar.cpp b/src/libs/utils/infobar.cpp
-index 5034b55c..05119af3 100644
---- a/src/libs/utils/infobar.cpp
-+++ b/src/libs/utils/infobar.cpp
-@@ -472,8 +472,12 @@ void InfoBarDisplay::update()
-         QLabel *infoWidgetLabel = new QLabel;
-         QString labelText = info.text();
-         if (const QString title = info.title(); !title.isEmpty()) {
--            const QString fontCSS =
--                StyleHelper::fontToCssProperties(StyleHelper::uiFont(StyleHelper::UiElementH5));
-+            // Not smaller than the text it heads, where that has another size than on a desktop.
-+            QFont titleFont = StyleHelper::uiFont(StyleHelper::UiElementH5);
-+            const QFontInfo textFont(infoWidgetLabel->font());
-+            if (QFontInfo(titleFont).pixelSize() < textFont.pixelSize())
-+                titleFont.setPixelSize(textFont.pixelSize());
-+            const QString fontCSS = StyleHelper::fontToCssProperties(titleFont);
-             const QString colorName = creatorColor(foregroundThemeColor(info.infoType())).name();
-             const QString titleCss = fontCSS + ";color:" + colorName;
-             const QString titleHtml = "<span style=\"%1\">%2</span>&nbsp;&nbsp;"_L1
 diff --git a/src/libs/utils/qtcassert.cpp b/src/libs/utils/qtcassert.cpp
 index c139eb39..7edff549 100644
 --- a/src/libs/utils/qtcassert.cpp
@@ -9229,6 +9258,32 @@ index 1d49a546..d268f66c 100644
  
      int storedWidth();
  
+diff --git a/src/plugins/coreplugin/progressmanager/progressmanager.cpp b/src/plugins/coreplugin/progressmanager/progressmanager.cpp
+index db59597e..8acbf734 100644
+--- a/src/plugins/coreplugin/progressmanager/progressmanager.cpp
++++ b/src/plugins/coreplugin/progressmanager/progressmanager.cpp
+@@ -27,6 +27,7 @@
+ #include <utils/theme/theme.h>
+ #include <utils/utilsicons.h>
+ 
++#include <QApplication>
+ #include <QAction>
+ #include <QComboBox>
+ #include <QEvent>
+@@ -273,7 +274,12 @@ InfoWidget::InfoWidget(const InfoBarEntry &info, QPointer<InfoBar> infoBar)
+     }.attachTo(this);
+     // clang-format on
+ 
+-    titleLabel->setFont(StyleHelper::uiFont(StyleHelper::UiElementH5));
++    // Not smaller than the text it heads, where that has another size than on a desktop.
++    QFont titleFont = StyleHelper::uiFont(StyleHelper::UiElementH5);
++    const int textSize = QFontInfo(QApplication::font("QLabel")).pixelSize();
++    if (QFontInfo(titleFont).pixelSize() < textSize)
++        titleFont.setPixelSize(textSize);
++    titleLabel->setFont(titleFont);
+ 
+     if (info.hasCancelButton() && QTC_GUARD(infoWidgetCloseButton)) {
+         // need to connect to cancelObjectbefore connecting to cancelButtonClicked,
 diff --git a/src/plugins/coreplugin/quarryabout.cpp b/src/plugins/coreplugin/quarryabout.cpp
 new file mode 100644
 index 00000000..d78709fc
@@ -10098,10 +10153,10 @@ index 1cfc5f41..79988911 100644
              this, &ProjectTreeWidget::handleCurrentItemChange);
      connect(m_view, &QWidget::customContextMenuRequested,
 diff --git a/src/plugins/projectexplorer/projectwindow.cpp b/src/plugins/projectexplorer/projectwindow.cpp
-index eeb074be..fe4875f9 100644
+index eeb074be..f31d897e 100644
 --- a/src/plugins/projectexplorer/projectwindow.cpp
 +++ b/src/plugins/projectexplorer/projectwindow.cpp
-@@ -1813,6 +1813,28 @@ public:
+@@ -1813,6 +1813,33 @@ public:
          }
      }
  
@@ -10111,6 +10166,13 @@ index eeb074be..fe4875f9 100644
 +    // sidebar button brings it back). Applied on crossing the width, both ways.
 +    void updateNarrowLayout(bool force = false)
 +    {
++        // Wide enough for the settings beside the selector, but not for the output as well:
++        // a tablet held upright. It covered half of the Configure Project button.
++        const bool cramped = q->width() < q->fontMetrics().averageCharWidth() * 130;
++        if (force || cramped != m_cramped) {
++            m_cramped = cramped;
++            m_toggleRightSidebarAction.setChecked(!cramped);
++        }
 +        const bool narrow = q->width() < q->fontMetrics().averageCharWidth() * 80;
 +        if (!force && narrow == m_narrow)
 +            return;
@@ -10119,26 +10181,25 @@ index eeb074be..fe4875f9 100644
 +            m_selectorSplitter->setOrientation(Qt::Vertical);
 +            const int h = qMax(1, m_selectorSplitter->height());
 +            m_selectorSplitter->setSizes({h * 2 / 5, h - h * 2 / 5});
-+            m_toggleRightSidebarAction.setChecked(false);
 +        } else {
 +            m_selectorSplitter->setOrientation(Qt::Horizontal);
 +            m_selectorSplitter->setSizes({200, 600});
-+            m_toggleRightSidebarAction.setChecked(true);
 +        }
 +    }
 +
      void setPanels(const ProjectPanels &panels)
      {
           q->savePersistentSettings();
-@@ -1832,6 +1854,7 @@ public:
+@@ -1832,6 +1859,8 @@ public:
      QAction m_toggleRightSidebarAction;
      QDockWidget *m_outputDock;
      QSplitter *m_selectorSplitter = nullptr;
 +    bool m_narrow = false;
++    bool m_cramped = false;
      BuildSystemOutputWindow *m_buildSystemOutput;
      CentralWidget *m_centralWidget;
  };
-@@ -1880,6 +1903,14 @@ void ProjectWindow::showEvent(QShowEvent *event)
+@@ -1880,6 +1909,14 @@ void ProjectWindow::showEvent(QShowEvent *event)
  {
      FancyMainWindow::showEvent(event);
      loadPersistentSettings();
@@ -10425,6 +10486,27 @@ index 6e7b1160..81083b12 100644
      QRect cr = rect();
      d->m_extraArea->setGeometry(
          QStyle::visualRect(layoutDirection(), cr,
+diff --git a/src/plugins/welcome/introductionwidget.cpp b/src/plugins/welcome/introductionwidget.cpp
+index 180a4dd8..b62a6d12 100644
+--- a/src/plugins/welcome/introductionwidget.cpp
++++ b/src/plugins/welcome/introductionwidget.cpp
+@@ -437,6 +437,16 @@ void askUserAboutIntroduction()
+         {},
+         InfoBarEntry::ButtonAction::SuppressPersistently);
+     infoBar->addInfo(info);
++#ifdef Q_OS_ANDROID
++    // Whoever starts to work has no time for it now, and on an upright tablet it lies over the
++    // Configure Project button. It's offered again at the next start.
++    QObject::connect(
++        ModeManager::instance(),
++        &ModeManager::currentModeChanged,
++        infoBar,
++        [infoBar] { infoBar->removeInfo(kTakeTourSetting); },
++        Qt::SingleShotConnection);
++#endif
+ }
+ 
+ } //  Welcome::Internal
 diff --git a/src/plugins/welcome/welcomeplugin.cpp b/src/plugins/welcome/welcomeplugin.cpp
 index 32402823..169edfa4 100644
 --- a/src/plugins/welcome/welcomeplugin.cpp

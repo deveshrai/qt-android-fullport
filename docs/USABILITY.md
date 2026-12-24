@@ -1,4 +1,4 @@
-# QtIDE usability checklist
+# Quarry usability checklist
 
 "Fully usable" means a developer can do all of this in Qt Creator on the tablet, from the UI,
 with no scripts. Each item is checked on the emulator first, then on real hardware.
@@ -8,10 +8,8 @@ Legend: ✅ verified (emulator; 📱 = also on a Galaxy Tab SM-X840, Android 17)
 ## Start-up and setup
 - ✅ Install the APK, first launch unpacks the Toolchain Set, Qt, NDK, SDK and docs
 - ✅ Plugins load with no errors; tools are detected (clang, clangd, ninja, cmake)
-- 🔧 Android kit "Qt 6.12.0 for Android arm64-v8a" auto-created and usable. Both kits show a
-  warning triangle (not yet investigated); a host-toolchain kit "arm-linux-android-elf-64bit"
-  is also created and is pre-selected in the wizard
-- ⬜ Preferences → Android: SDK, NDK and JDK all show green
+- ✅ Android kit "Qt 6.12.0 for Android arm64-v8a" auto-created, without warnings, and the only one
+- ✅ Preferences → SDKs: "Android settings are OK", with JDK, SDK and NDK found
 - ✅ Settings, recent projects and the open session persist (saved whenever the app goes to the
   background; Android kills apps rather than letting them exit). Last session is restored
 - ✅ No first-run noise (Lua language-server errors and the "Link with Qt" prompt are gone)
@@ -28,16 +26,19 @@ Legend: ✅ verified (emulator; 📱 = also on a Galaxy Tab SM-X840, Android 17)
   runs (Galaxy Z Fold). The packaged mkspec pointed qmake at the Mac's NDK compiler
   (`NDK_HOST = darwin-x86_64`); it now uses the on-device `linux-aarch64` toolchain
 - ✅📱 Qt Quick application template (CMake) builds and runs
-- ⬜ File dialogs on shared storage (/sdcard) — needs the storage permission flow
+- ✅ File dialogs on shared storage: after *File › Allow Access to Device Folders…*, a file in
+  Download opened, edited and saved. An SD card (a virtual one) appears in the sidebar, and a
+  project on it was opened, configured and built. A path that is typed and entered at once works
+  too: the file model forgot folders below `/`, which apps may not list (Qt patch 0031)
 
 ## Editing
 - ✅ clangd: semantic highlighting and live diagnostics
 - ✅📱 Code completion (clangd), including members of uic-generated form classes
-- ⬜ Follow symbol; QML editing with qmlls
-- 🔧 Soft keyboard: works; dialogs are moved above the keyboard. Hardware keyboard shortcuts
-  not yet checked
+- ✅ Follow Symbol in C++ and QML, Alt+Left back, Find References; QML completion and checks by qmlls.
+  Until a project is configured, QML modules other than QtQuick show as not found
+- ✅ Soft keyboard: dialogs move above it, and the line that was tapped stays in view
 - ✅ Touch: long press opens context menus; Back closes the top popup/dialog/extra window
-- ⬜ Splitter resizing by touch
+- ✅ Splitter resizing by touch
 
 ## Build, deploy, run
 - ✅ Build produces an APK; Compile Output and Issues panes work (~2 min for a Widgets app)
@@ -49,7 +50,7 @@ Legend: ✅ verified (emulator; 📱 = also on a Galaxy Tab SM-X840, Android 17)
   Real tablet in DeX: Examples → Calqlatr → configure → build (1m36s) → pair/connect →
   Run; the app opens in its own window next to the IDE (docs/qtide-tablet-dex-run.png)
 - ✅📱 Application Output shows the app's logcat
-- ⬜ Clean, rebuild, switching build configurations
+- ✅ Clean, rebuild, switching build configurations
 
 ## Form editor
 - ✅📱 Qt Widgets Designer in the IDE (Design mode): widget box, object inspector, property
@@ -61,12 +62,10 @@ Legend: ✅ verified (emulator; 📱 = also on a Galaxy Tab SM-X840, Android 17)
 ## Tools
 - ✅ Integrated terminal: bash in the project dir with the toolchain environment, colours,
   soft-keyboard input (git, cmake, ls --color checked). Font: Source Code Pro from next build
-- 🔧 Git: works from the terminal (init/status); Qt Creator's Git UI not yet checked
-- 🔧 Debugging: in progress. Fixed so far: the bundled Python (and so lldb's scripting) was
-  broken by the prefix relocation; lldb-server is now found in the kit's NDK; the IDE keeps
-  running in the background (android.app.background_running) while the debuggee has the screen.
-  📱 Now: the app starts and waits, lldb-server starts on the tablet, but the C++ engine ends at
-  once and the QML debugger never connects. Next: read the lldb bridge log
+- ✅ Git, in the terminal and in Tools → Git
+- ✅ SSH: clone and push against a test server; `git@` links in Open from Git Link; a refused key says
+  so. GitHub's host key is built in. 🔧 Keys with a passphrase through the agent not checked
+- ✅📱 C++ debugging: see "Every menu item and button" below
 
 ## Look and feel
 - ✅ Menu bar drawn by Qt (Android has no action bar for it)
@@ -102,11 +101,14 @@ Legend: ✅ verified (emulator; 📱 = also on a Galaxy Tab SM-X840, Android 17)
 - ✅ No "Configure Android Options?" notice: Quarry sets up its SDK and kits itself
 - ✅📱 Samsung DeX: resizable/maximisable window, app runs in its own window beside the IDE;
   switching DeX ↔ tablet mode keeps the IDE session
-- 🔧 Files open with a double tap (single tap only selects); with a Book Cover keyboard
-  attached Android hides the soft keyboard (expected), physical keys and Ctrl+Z work
-- ❌ Android 17 warns that the libraries are not 16 KB page-aligned (relink pending)
+- ✅ Files open with one tap; with a Book Cover keyboard attached Android hides the soft keyboard
+  (expected), physical keys and Ctrl+Z work
+- ✅ 16 KB memory pages, on an Android 16 emulator that has them: all 213 programs start, and CMake
+  and qmake apps build and run. libandroid-spawn from Termux was aligned for 4 KB only, so
+  Ninja, CMake and Java didn't start; it's built here now, and packaging refuses such libraries
 - ✅ App icon (adaptive, with themed-icon layer)
-- ⬜ Rotation, split screen; dark theme follows Qt Creator's theme setting
+- ✅ Rotation and split screen, both ways, without a restart
+- ✅ Android's switch between light and dark: forms follow at once; Quarry offers to restart
 
 ## Fixed along the way
 - Crash: Android aborts ("deadlock protector") when the IDE repaints while Android waits on it
@@ -346,12 +348,12 @@ turned off (`ADB_LOCAL_TRANSPORT_MAX_PORT=5553`), so only Wireless debugging was
 - ✅📱 Paired devices reconnect after restarts and port changes, with retries (a TLS handshake
   fails now and then), and this device also when the network hides it: its ports are tried.
 - ✅📱 File → **Open from Git Link** (also on Welcome): any https Git server, `owner/repo`,
-  `git@` links (as https; there's no ssh), `/tree/<branch>/<folder>`. Checked with a public
+  `git@` links (over ssh with a key in `~/.ssh`, else https), `/tree/<branch>/<folder>`. Checked with a public
   qmake repository cloned into Documents, built and run. Private repositories: checked with a
   local test server (wrong token, right token, *Stay signed in*); the token isn't written into
   the project. 🔧 Not checked against GitHub itself. What's opened becomes the active project.
 - ✅📱 Quarry asks for file access once. Projects may live in Documents, Download…; they're built
-  in `~/builds`, as shared folders allow neither programs nor symlinks. 🔧 SD cards not checked.
+  in `~/builds`, as shared folders allow neither programs nor symlinks.
 - ✅ Release builds no longer download Android's lint tool (Qt patch 0017).
 - ✅ Release builds install and run (reported from a Tab S12+, where the install failed with
   `INSTALL_PARSE_FAILED_NO_CERTIFICATES`): without a key of your own they are signed with the
@@ -396,5 +398,15 @@ checks, and closes it again. Items that act on text, files or processes were che
 - ✅ Leaving Quarry during a build: it finishes (QuarryWork.java, a foreground service).
 - 🔧 Known: *View › Output › Maximize* logs a failed check when every mode is hidden; *Rewrap Paragraph*
   loses the `//` of a comment that is a single long line. Both are Qt Creator's own.
-- Not tried: Gerrit and SSH (there is no ssh program), GitHub pull requests, extensions from the online
+- Not tried: Gerrit, GitHub pull requests, extensions from the online
   store, FASTBuild, and actually accepting Google's license to install a platform.
+
+## Light and dark (0.2.a2, 2026-12-24)
+
+- ✅ A form with 45 kinds of controls: shown in both modes with the toolbar's switch, previewed in both,
+  and compared with the same form built as an app. Switching doesn't change the .ui file.
+- ✅ All 21 samples build on the device (16 KB emulator) and start in dark mode, survive the switch to
+  light while running, and start in light mode.
+- The emulator's `-gpu host` draws Qt Quick's images and Canvas as black boxes, in apps built with any
+  version. The same APK is right with `-gpu swangle` and on real devices.
+- 🔧 The preview is for Widgets forms. A Qt Quick interface has to be run to be seen.

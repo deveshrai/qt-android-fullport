@@ -1,5 +1,43 @@
 # Quarry's changes
 
+## 0.2.a2
+
+**Forms in light and dark mode**
+- See a form in either mode before you build anything. The half-filled circle in the form editor's
+  toolbar switches the form you're editing. *Tools › Form Editor › Preview in Light Mode* and *Preview
+  in Dark Mode* open a preview.
+- Forms and previews use this device's own Android colors and text size, so they match the app that
+  gets built.
+
+**Devices with 16 KB memory pages**
+- Quarry can build on them now. Until this version CMake, Ninja and Java didn't start there.
+
+**Git over SSH**
+- Quarry has an SSH client. *Open from Git Link* takes `git@…` links as they are if you have a key in
+  `~/.ssh`, and *Tools › Git* and the terminal can push with it. Make a key in the terminal with
+  `ssh-keygen`.
+
+**Light and dark**
+- When Android switches between light and dark, Quarry offers to restart in the matching theme. It
+  doesn't if you chose a theme yourself.
+- The status bar's clock and icons can be read on either theme.
+- Names of properties you can't change are readable in the form editor's dark mode.
+
+**Files**
+- An SD card or USB drive shows up in the sidebar of file dialogs. Projects on it build.
+- Typing or pasting a folder's path into a file dialog no longer shows an empty list.
+
+**Fixed**
+- *Restart Now* restarts Quarry. It only closed it.
+- The line you tap stays visible when the on-screen keyboard opens.
+- On a tablet held upright, *Configure Project* is no longer covered when you open a new project.
+- Apps you build:
+  - An app that is always light, or always dark, got larger text when the device was in the other
+    mode.
+  - An app closed during its first start could lose Android's look for good.
+  - Check boxes on a light window had no outline in dark mode.
+- Samples: *JS Pad* zooms in steps again, and *Track Explorer* loads its map without warnings.
+
 ## 0.2.a1
 
 - The code completion list stays open while you move through it with the arrow keys. A short list

@@ -1,0 +1,14 @@
+--- a/qtbase/src/gui/itemmodels/qfilesystemmodel.cpp
++++ b/qtbase/src/gui/itemmodels/qfilesystemmodel.cpp
+@@ -1814,6 +1814,11 @@
+     QFileSystemModelPrivate::QFileSystemNode *parentNode = node(directory, false);
+     if (parentNode->children.size() == 0)
+         return;
++    // qt-android-fullport: what isn't in the list of a directory that can't be read may well be
++    // there. On Android / and /storage are such (and a file engine may still add entries of its
++    // own): the way to a folder below them, just entered, was forgotten here.
++    if (const QFileInfo info(directory); info.exists() && !info.isReadable())
++        return;
+     QStringList toRemove;
+     QStringList newFiles = files;
+     std::sort(newFiles.begin(), newFiles.end());

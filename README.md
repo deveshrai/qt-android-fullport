@@ -21,7 +21,8 @@ One sideloaded APK (`io.qtide`) carries everything. On first launch it unpacks a
   documentation, an integrated terminal, Git, Android deploy and run.
 - **Qt 6.12.0 for Android arm64**, with its build tools (moc, rcc, qmlcachegen,
   androiddeployqt and so on) built to run on Android.
-- **A pinned toolchain**: clang/lld 21, CMake, Ninja, JDK 17, Python, lldb, Git and bash.
+- **A pinned toolchain**: clang/lld 21, CMake, Ninja, JDK 17, Python, lldb, Git, an SSH
+  client and bash.
   They are Termux packages relocated into the app, with no Termux app needed. Gradle is
   downloaded by the first build, so that one needs an internet connection.
 - **The parts of the Android NDK and SDK** needed to build APKs: sysroot, platform 37,
@@ -35,7 +36,11 @@ for Android 16 (API 36) and later.
 
 **Open from Git Link** (File menu, or Welcome) clones a repository from GitHub, GitLab or any
 Git server and opens the Qt project in it. Projects can live in the device's shared folders,
-such as Documents, or in Quarry's own storage.
+such as Documents, on an SD card, or in Quarry's own storage.
+
+For `git@…` links, make a key in Quarry's terminal with `ssh-keygen -t ed25519`, or copy yours
+to `~/.ssh`, and add the `.pub` file's text to your account on the Git server. Without a key such
+links are opened over https.
 
 ## Status
 
@@ -50,7 +55,10 @@ and published as pre-releases. [CHANGELOG.md](CHANGELOG.md) says what changed.
 | ✅ | Qt Widgets Designer form editor, including drag and drop from the widget box |
 | ✅ | clangd code completion and diagnostics, integrated terminal, Help, app output |
 | ✅ | Examples open as a writable copy in `~/projects`, with the full source tree |
-| 🔧 | QML tooling (qmlls), Android Keystore for credentials: not checked yet |
+| ✅ | QML completion, checks, Follow Symbol and Find References, through Qt's QML language server |
+| ✅ | Forms shown in light or dark mode, in the colors of the device, before building |
+| ✅ | Devices with 16 KB memory pages (Android 16 emulator) |
+| 🔧 | Credentials in the Android Keystore: not done yet |
 
 The full checklist is in [docs/USABILITY.md](docs/USABILITY.md).
 
@@ -95,7 +103,6 @@ arm64 tablet emulator that's used for testing. The design is described in
 
 ## Known issues
 
-- In the project tree, files open with a double tap.
 - The IDE's scale on small screens can be set with a number (e.g. `0.8`) in
   `files/.qtide/scale_factor`.
 - When an app quits, Application Output can show a `RefBase` warning with a backtrace. It isn't
