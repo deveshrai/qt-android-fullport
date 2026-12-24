@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>MainWindow</class>
+ <widget class="QMainWindow" name="MainWindow">
+  <property name="geometry">
+   <rect>
+    <x>0</x>
+    <y>0</y>
+    <width>1280</width>
+    <height>820</height>
+   </rect>
+  </property>
+  <property name="windowTitle">
+   <string>Track Explorer</string>
+  </property>
+  <widget class="QWidget" name="centralwidget">
+   <layout class="QVBoxLayout" name="column">
+    <item>
+     <layout class="QHBoxLayout" name="row">
+      <property name="spacing">
+       <number>8</number>
+      </property>
+      <item>
+       <widget class="QFrame" name="sidebar">
+        <layout class="QVBoxLayout" name="sidebarColumn">
+         <item>
+          <widget class="ActivityList" name="list" native="true">
+          </widget>
+         </item>
+        </layout>
+       </widget>
+      </item>
+      <item>
+       <layout class="QVBoxLayout" name="main">
+        <item>
+         <widget class="QTabBar" name="tabs">
+         </widget>
+        </item>
+        <item>
+         <widget class="QStackedWidget" name="pages">
+          <widget class="QWidget" name="listPage">
+           <layout class="QVBoxLayout" name="listColumn">
+           </layout>
+          </widget>
+          <widget class="MapPage" name="mapPage" native="true">
+          </widget>
+          <widget class="TerrainPage" name="terrainPage" native="true">
+          </widget>
+          <widget class="SettingsPage" name="settingsPage" native="true">
+          </widget>
+         </widget>
+        </item>
+       </layout>
+      </item>
+     </layout>
+    </item>
+    <item>
+     <widget class="NavPane" name="nav" native="true">
+     </widget>
+    </item>
+   </layout>
+  </widget>
+ </widget>
+ <customwidgets>
+  <customwidget>
+   <class>ActivityList</class>
+   <extends>QWidget</extends>
+   <header>activitylist.h</header>
+   <container>1</container>
+  </customwidget>
+  <customwidget>
+   <class>MapPage</class>
+   <extends>QWidget</extends>
+   <header>mappage.h</header>
+   <container>1</container>
+  </customwidget>
+  <customwidget>
+   <class>NavPane</class>
+   <extends>QWidget</extends>
+   <header>kit.h</header>
+   <container>1</container>
+  </customwidget>
+  <customwidget>
+   <class>SettingsPage</class>
+   <extends>QWidget</extends>
+   <header>settingspage.h</header>
+   <container>1</container>
+  </customwidget>
+  <customwidget>
+   <class>TerrainPage</class>
+   <extends>QWidget</extends>
+   <header>terrainpage.h</header>
+   <container>1</container>
+  </customwidget>
+ </customwidgets>
+ <resources/>
+ <connections/>
+</ui>

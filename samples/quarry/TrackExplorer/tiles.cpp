@@ -46,7 +46,7 @@ QImage Tiles::image(Kind kind, int z, int x, int y)
         return {};
     m_pending.insert(key);
     // Items paint on Qt Quick's render thread; the network belongs to this object's own.
-    QMetaObject::invokeMethod(this, [=, this] { fetch(kind, z, x, y, key, file); });
+    QMetaObject::invokeMethod(this, [=] { fetch(kind, z, x, y, key, file); });
     return {};
 }
 

@@ -1,0 +1,9 @@
+<RCC>
+    <qresource prefix="/">
+        <file>icons/app-icon.svg</file>
+        <file>shaders/mesh.vert.qsb</file>
+        <file>shaders/mesh.frag.qsb</file>
+        <file>shaders/points.vert.qsb</file>
+        <file>shaders/points.frag.qsb</file>
+    </qresource>
+</RCC>

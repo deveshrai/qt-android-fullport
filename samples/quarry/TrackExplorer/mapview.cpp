@@ -54,7 +54,6 @@ void MapView::setTrack(const QVariantList &t)
             m_hi = std::max(m_hi, value);
         }
     }
-    m_fitted = false;
     fit();
     emit trackChanged();
 }
@@ -71,12 +70,13 @@ void MapView::setCursor(int c)
 void MapView::geometryChange(const QRectF &n, const QRectF &o)
 {
     QQuickPaintedItem::geometryChange(n, o);
-    if (!m_fitted)
+    if (m_fitted) // until it's moved or zoomed by hand
         fit();
 }
 
 void MapView::fit()
 {
+    m_fitted = true;
     if (m_world.isEmpty() || width() < 10 || height() < 10)
         return;
     double x0 = 1, y0 = 1, x1 = 0, y1 = 0;
@@ -96,7 +96,6 @@ void MapView::fit()
             break;
         }
     }
-    m_fitted = true;
     update();
     emit viewChanged();
 }
@@ -171,6 +170,7 @@ void MapView::zoomAround(int z, QPointF at)
     m_cx = wx - (at.x() - width() / 2) / s1;
     m_cy = wy - (at.y() - height() / 2) / s1;
     m_zoom = z;
+    m_fitted = false;
     update();
     emit viewChanged();
 }
@@ -185,6 +185,7 @@ void MapView::mouseMoveEvent(QMouseEvent *e)
     m_cx -= (e->position().x() - m_last.x()) / scale;
     m_cy -= (e->position().y() - m_last.y()) / scale;
     m_last = e->position();
+    m_fitted = false;
     update();
 }
 
@@ -212,6 +213,7 @@ void MapView::touchEvent(QTouchEvent *e)
             m_cx -= (pos.x() - m_last.x()) / scale;
             m_cy -= (pos.y() - m_last.y()) / scale;
             m_last = pos;
+            m_fitted = false;
             update();
         }
     } else if (pts.size() >= 2) {

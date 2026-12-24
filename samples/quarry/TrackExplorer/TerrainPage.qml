@@ -9,6 +9,10 @@ Item {
     required property real em
     property int cursor: -1
     property bool active: false
+    Rectangle { // the sky, behind the ground
+        anchors.fill: parent
+        gradient: Gradient { GradientStop { position: 0; color: "#0b1220" } GradientStop { position: 1; color: "#1e293b" } }
+    }
     TerrainView {
         id: view
         anchors.fill: parent
@@ -32,6 +36,7 @@ Item {
             Text { text: view.fromTiles ? qsTr("Ground: elevation tiles") : qsTr("Ground: from the track"); color: "#64748b"; font.pixelSize: page.em * 0.75 }
         }
     }
+    PinchHandler { target: null; onScaleChanged: delta => view.zoomBy(delta) }
     Text { anchors.left: parent.left; anchors.top: parent.top; anchors.margins: page.em; color: "#cbd5e1"
            text: Library.summary.name ? Library.summary.name + qsTr(" · drag to turn, pinch or scroll to zoom") : qsTr("Pick an activity") }
 }

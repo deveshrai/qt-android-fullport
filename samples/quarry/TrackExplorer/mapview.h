@@ -50,7 +50,7 @@ private:
     double m_lo = 0, m_hi = 1;
     int m_cursor = -1, m_zoom = 3;
     double m_cx = 0.5, m_cy = 0.5; // the centre at zoom 0
-    bool m_coloured = true, m_fitted = false;
+    bool m_coloured = true, m_fitted = true;
     QPointF m_last;
     double m_pinch = 0;
     int m_wheel = 0;

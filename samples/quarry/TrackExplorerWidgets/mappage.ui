@@ -1,0 +1,371 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>MapPage</class>
+ <widget class="QWidget" name="MapPage">
+  <property name="geometry">
+   <rect>
+    <x>0</x>
+    <y>0</y>
+    <width>900</width>
+    <height>640</height>
+   </rect>
+  </property>
+  <layout class="QVBoxLayout" name="pageColumn">
+   <item>
+    <widget class="QLabel" name="empty">
+     <property name="text">
+      <string>Pick an activity, or import one.</string>
+     </property>
+    </widget>
+   </item>
+   <item>
+    <widget class="QWidget" name="activity">
+     <layout class="QHBoxLayout" name="halves">
+      <property name="spacing">
+       <number>8</number>
+      </property>
+      <item>
+       <layout class="QVBoxLayout" name="left">
+        <item>
+         <layout class="QHBoxLayout" name="head">
+          <property name="spacing">
+           <number>8</number>
+          </property>
+          <item>
+           <layout class="QVBoxLayout" name="names">
+            <item>
+             <widget class="ElideLabel" name="name">
+              <property name="text">
+               <string>Morning run</string>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <widget class="ElideLabel" name="when">
+              <property name="text">
+               <string>Run · 24 Dec 2026</string>
+              </property>
+             </widget>
+            </item>
+           </layout>
+          </item>
+          <item>
+           <widget class="QComboBox" name="colorBy">
+            <item>
+             <property name="text">
+              <string>Speed</string>
+             </property>
+            </item>
+            <item>
+             <property name="text">
+              <string>Heart rate</string>
+             </property>
+            </item>
+            <item>
+             <property name="text">
+              <string>Height</string>
+             </property>
+            </item>
+            <item>
+             <property name="text">
+              <string>Plain</string>
+             </property>
+            </item>
+           </widget>
+          </item>
+         </layout>
+        </item>
+        <item>
+         <widget class="MapView" name="map" native="true">
+         </widget>
+        </item>
+        <item>
+         <widget class="ProfileView" name="profile" native="true">
+         </widget>
+        </item>
+       </layout>
+      </item>
+      <item>
+       <widget class="QScrollArea" name="numbersArea">
+        <property name="widgetResizable">
+         <bool>true</bool>
+        </property>
+        <widget class="QWidget" name="numbers">
+         <layout class="QVBoxLayout" name="numbersColumn">
+          <item>
+           <layout class="QGridLayout" name="tiles">
+            <item row="0" column="0">
+             <widget class="Card" name="distanceCard">
+              <layout class="QVBoxLayout" name="distanceColumn">
+               <item>
+                <widget class="ElideLabel" name="distanceLabel">
+                 <property name="text">
+                  <string>Distance</string>
+                 </property>
+                </widget>
+               </item>
+               <item>
+                <widget class="ElideLabel" name="distance">
+                 <property name="text">
+                  <string>–</string>
+                 </property>
+                </widget>
+               </item>
+              </layout>
+             </widget>
+            </item>
+            <item row="0" column="1">
+             <widget class="Card" name="movingCard">
+              <layout class="QVBoxLayout" name="movingColumn">
+               <item>
+                <widget class="ElideLabel" name="movingLabel">
+                 <property name="text">
+                  <string>Moving time</string>
+                 </property>
+                </widget>
+               </item>
+               <item>
+                <widget class="ElideLabel" name="moving">
+                 <property name="text">
+                  <string>–</string>
+                 </property>
+                </widget>
+               </item>
+              </layout>
+             </widget>
+            </item>
+            <item row="0" column="2">
+             <widget class="Card" name="paceCard">
+              <layout class="QVBoxLayout" name="paceColumn">
+               <item>
+                <widget class="ElideLabel" name="paceLabel">
+                 <property name="text">
+                  <string>Pace</string>
+                 </property>
+                </widget>
+               </item>
+               <item>
+                <widget class="ElideLabel" name="pace">
+                 <property name="text">
+                  <string>–</string>
+                 </property>
+                </widget>
+               </item>
+              </layout>
+             </widget>
+            </item>
+            <item row="1" column="0">
+             <widget class="Card" name="climbCard">
+              <layout class="QVBoxLayout" name="climbColumn">
+               <item>
+                <widget class="ElideLabel" name="climbLabel">
+                 <property name="text">
+                  <string>Climb</string>
+                 </property>
+                </widget>
+               </item>
+               <item>
+                <widget class="ElideLabel" name="climb">
+                 <property name="text">
+                  <string>–</string>
+                 </property>
+                </widget>
+               </item>
+              </layout>
+             </widget>
+            </item>
+            <item row="1" column="1">
+             <widget class="Card" name="highestCard">
+              <layout class="QVBoxLayout" name="highestColumn">
+               <item>
+                <widget class="ElideLabel" name="highestLabel">
+                 <property name="text">
+                  <string>Highest</string>
+                 </property>
+                </widget>
+               </item>
+               <item>
+                <widget class="ElideLabel" name="highest">
+                 <property name="text">
+                  <string>–</string>
+                 </property>
+                </widget>
+               </item>
+              </layout>
+             </widget>
+            </item>
+            <item row="1" column="2">
+             <widget class="Card" name="elapsedCard">
+              <layout class="QVBoxLayout" name="elapsedColumn">
+               <item>
+                <widget class="ElideLabel" name="elapsedLabel">
+                 <property name="text">
+                  <string>Elapsed</string>
+                 </property>
+                </widget>
+               </item>
+               <item>
+                <widget class="ElideLabel" name="elapsed">
+                 <property name="text">
+                  <string>–</string>
+                 </property>
+                </widget>
+               </item>
+              </layout>
+             </widget>
+            </item>
+            <item row="2" column="0">
+             <widget class="Card" name="avgHrCard">
+              <layout class="QVBoxLayout" name="avgHrColumn">
+               <item>
+                <widget class="ElideLabel" name="avgHrLabel">
+                 <property name="text">
+                  <string>Heart rate</string>
+                 </property>
+                </widget>
+               </item>
+               <item>
+                <widget class="ElideLabel" name="avgHr">
+                 <property name="text">
+                  <string>–</string>
+                 </property>
+                </widget>
+               </item>
+              </layout>
+             </widget>
+            </item>
+            <item row="2" column="1">
+             <widget class="Card" name="maxHrCard">
+              <layout class="QVBoxLayout" name="maxHrColumn">
+               <item>
+                <widget class="ElideLabel" name="maxHrLabel">
+                 <property name="text">
+                  <string>Max heart rate</string>
+                 </property>
+                </widget>
+               </item>
+               <item>
+                <widget class="ElideLabel" name="maxHr">
+                 <property name="text">
+                  <string>–</string>
+                 </property>
+                </widget>
+               </item>
+              </layout>
+             </widget>
+            </item>
+            <item row="2" column="2">
+             <widget class="Card" name="powerCard">
+              <layout class="QVBoxLayout" name="powerColumn">
+               <item>
+                <widget class="ElideLabel" name="powerLabel">
+                 <property name="text">
+                  <string>Power</string>
+                 </property>
+                </widget>
+               </item>
+               <item>
+                <widget class="ElideLabel" name="power">
+                 <property name="text">
+                  <string>–</string>
+                 </property>
+                </widget>
+               </item>
+              </layout>
+             </widget>
+            </item>
+           </layout>
+          </item>
+          <item>
+           <widget class="QLabel" name="splitsTitle">
+            <property name="text">
+             <string>Splits per kilometer</string>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QWidget" name="splits">
+           </widget>
+          </item>
+          <item>
+           <widget class="QLabel" name="zonesTitle">
+            <property name="text">
+             <string>Heart-rate zones (max 190)</string>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QWidget" name="zones">
+           </widget>
+          </item>
+          <item>
+           <layout class="QHBoxLayout" name="actions">
+            <property name="spacing">
+             <number>8</number>
+            </property>
+            <item>
+             <widget class="QPushButton" name="exportGpx">
+              <property name="text">
+               <string>Export GPX…</string>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <widget class="QPushButton" name="remove">
+              <property name="text">
+               <string>Delete</string>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <spacer name="spacer2">
+              <property name="orientation">
+               <enum>Qt::Orientation::Horizontal</enum>
+              </property>
+              <property name="sizeHint" stdset="0">
+               <size>
+                <width>40</width>
+                <height>20</height>
+               </size>
+              </property>
+             </spacer>
+            </item>
+           </layout>
+          </item>
+         </layout>
+        </widget>
+       </widget>
+      </item>
+     </layout>
+    </widget>
+   </item>
+  </layout>
+ </widget>
+ <customwidgets>
+  <customwidget>
+   <class>Card</class>
+   <extends>QFrame</extends>
+   <header>kit.h</header>
+   <container>1</container>
+  </customwidget>
+  <customwidget>
+   <class>ElideLabel</class>
+   <extends>QLabel</extends>
+   <header>kit.h</header>
+  </customwidget>
+  <customwidget>
+   <class>MapView</class>
+   <extends>QWidget</extends>
+   <header>mapview.h</header>
+   <container>1</container>
+  </customwidget>
+  <customwidget>
+   <class>ProfileView</class>
+   <extends>QWidget</extends>
+   <header>profileview.h</header>
+   <container>1</container>
+  </customwidget>
+ </customwidgets>
+ <resources/>
+ <connections/>
+</ui>

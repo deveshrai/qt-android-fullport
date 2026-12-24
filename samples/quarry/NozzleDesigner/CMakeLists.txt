@@ -18,7 +18,7 @@ qt_add_qml_module(appNozzleDesigner
     QML_FILES Main.qml ViewArea.qml Section.qml Button2.qml Segments.qml NumberSlider.qml
               Readouts.qml SectionTabs.qml Theme.qml
     SOURCES nozzle.h nozzle.cpp solid.h solid.cpp designer.h designer.cpp plots.h plots.cpp
-            geom.h sceneview.h sceneview.cpp
+            geom.h scene.h scene.cpp sceneview.h sceneview.cpp
     RESOURCES icons/app-icon.svg
 )
 

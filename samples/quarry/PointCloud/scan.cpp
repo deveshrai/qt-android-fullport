@@ -307,8 +307,9 @@ void Scan::refresh()
     auto s = std::make_shared<Scene>();
     s->revision = ++m_revision;
     const Cloud &c = m_cloud;
-    s->bounds = c.bounds();
-    const Bounds b = s->bounds;
+    const Bounds b = c.bounds();
+    s->low = {b.min[0], b.min[1], b.min[2]};
+    s->high = {b.max[0], b.max[1], b.max[2]};
     const float h = std::max(b.max[2] - b.min[2], 1e-9f);
     s->points.reserve(c.size() * 4);
     for (size_t i = 0; i < c.size(); ++i) {

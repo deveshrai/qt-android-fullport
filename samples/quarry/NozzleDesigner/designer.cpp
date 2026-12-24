@@ -1,5 +1,7 @@
 #include "designer.h"
 
+#include "geom.h"
+
 #include <QDir>
 #include <QFile>
 #include <QLocale>
@@ -169,10 +171,11 @@ void Designer::show3d()
         s->mesh.insert(s->mesh.end(), {pos[i][0], pos[i][1], pos[i][2], nrm[i][0] / l, nrm[i][1] / l, nrm[i][2] / l, colour});
     }
     for (const auto &t : m.t) s->triangles.insert(s->triangles.end(), {t[0], t[1], t[2]});
-    s->bounds = Bounds::of(pos);
+    const Bounds b = Bounds::of(pos);
+    s->low = {b.min[0], b.min[1], b.min[2]};
+    s->high = {b.max[0], b.max[1], b.max[2]};
     s->showPoints = false;
     // A floor grid under it.
-    const Bounds b = s->bounds;
     const float span = std::max(b.max[0] - b.min[0], b.max[1] - b.min[1]) * 0.7f;
     const V3 mid = b.center();
     const float grid = packColour(40, 52, 72);

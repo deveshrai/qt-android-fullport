@@ -18,7 +18,7 @@ qt_add_qml_module(appPointCloud
     QML_FILES Main.qml ViewArea.qml Section.qml Button2.qml Segments.qml NumberSlider.qml
               Readouts.qml SectionTabs.qml Theme.qml
     SOURCES cloud.h cloud.cpp process.h process.cpp samples.h samples.cpp fileio.h fileio.cpp
-            sceneview.h sceneview.cpp scan.h scan.cpp
+            scene.h scene.cpp sceneview.h sceneview.cpp scan.h scan.cpp
     RESOURCES icons/app-icon.svg
 )
 
