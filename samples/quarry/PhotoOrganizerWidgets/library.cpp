@@ -870,7 +870,8 @@ void Library::findDuplicates()
                 }
             m_dupsBusy = false;
             m_dupsNote = groups.isEmpty() ? tr("No copies: every photo is there once.")
-                                          : tr("%1 copies of %2. Tick the ones to keep.").arg(thousands(copies), photosWord(groups.size()));
+                                          : (copies == 1 ? tr("1 copy of %1. Tick the ones to keep.").arg(photosWord(groups.size()))
+                                                             : tr("%1 copies of %2. Tick the ones to keep.").arg(thousands(copies), photosWord(groups.size())));
             emit dupsChanged();
         }, Qt::QueuedConnection);
     });

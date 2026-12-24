@@ -1,0 +1,6 @@
+<RCC>
+    <qresource prefix="/">
+        <file>icons/app-icon.svg</file>
+        <file>sample/flower.jpg</file>
+    </qresource>
+</RCC>
