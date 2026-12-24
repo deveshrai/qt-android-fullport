@@ -31,6 +31,8 @@ QoS 0 and 1, publish at QoS 0, keep-alive.
     appIotDashboard --warm 240                                         # run the demo home 4 minutes ahead
     appIotDashboard --broker test.mosquitto.org --topics '$SYS/broker/uptime'
 
+Its Qt Widgets twin: [IotDashboardWidgets](../IotDashboardWidgets).
+
 ## License
 
 MIT or Apache-2.0, as you like: see `LICENSE.txt`.

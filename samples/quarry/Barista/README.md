@@ -28,6 +28,8 @@ run with Quarry on Android; the same source runs on desktop Qt (CMake).
 
 Wide screens show the machine beside the menu; narrow ones put it on top and scroll.
 
+Its Qt Widgets twin: [BaristaWidgets](../BaristaWidgets).
+
 ## License
 
 MIT or Apache-2.0, as you like: see `LICENSE.txt`.

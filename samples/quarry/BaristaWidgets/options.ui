@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>OptionsForm</class>
+ <widget class="QWidget" name="OptionsForm">
+  <property name="geometry">
+   <rect><x>0</x><y>0</y><width>520</width><height>330</height></rect>
+  </property>
+  <layout class="QGridLayout" name="grid" columnstretch="0,1,0">
+   <item row="0" column="0">
+    <widget class="QLabel" name="sizeLabel"><property name="text"><string>Size</string></property></widget>
+   </item>
+   <item row="0" column="1" colspan="2">
+    <widget class="Segmented" name="size" native="true"/>
+   </item>
+   <item row="1" column="0">
+    <widget class="QLabel" name="strengthLabel"><property name="text"><string>Strength</string></property></widget>
+   </item>
+   <item row="1" column="1">
+    <widget class="QSlider" name="strength">
+     <property name="minimum"><number>1</number></property>
+     <property name="maximum"><number>5</number></property>
+     <property name="pageStep"><number>1</number></property>
+     <property name="value"><number>3</number></property>
+     <property name="orientation"><enum>Qt::Orientation::Horizontal</enum></property>
+    </widget>
+   </item>
+   <item row="1" column="2">
+    <widget class="QLabel" name="strengthText"><property name="text"><string>balanced</string></property></widget>
+   </item>
+   <item row="2" column="0">
+    <widget class="QLabel" name="milkLabel"><property name="text"><string>Milk</string></property></widget>
+   </item>
+   <item row="2" column="1" colspan="2">
+    <widget class="Segmented" name="milk" native="true"/>
+   </item>
+   <item row="3" column="0">
+    <widget class="QLabel" name="temperatureLabel"><property name="text"><string>Temperature</string></property></widget>
+   </item>
+   <item row="3" column="1">
+    <widget class="QSlider" name="temperature">
+     <property name="minimum"><number>60</number></property>
+     <property name="maximum"><number>85</number></property>
+     <property name="value"><number>72</number></property>
+     <property name="orientation"><enum>Qt::Orientation::Horizontal</enum></property>
+    </widget>
+   </item>
+   <item row="3" column="2">
+    <widget class="QLabel" name="temperatureText"><property name="text"><string>72°C</string></property></widget>
+   </item>
+   <item row="4" column="0">
+    <widget class="QLabel" name="sugarLabel"><property name="text"><string>Sugar</string></property></widget>
+   </item>
+   <item row="4" column="1" colspan="2">
+    <widget class="Segmented" name="sugar" native="true"/>
+   </item>
+   <item row="5" column="0">
+    <widget class="QLabel" name="extraShotLabel"><property name="text"><string>Extra shot</string></property></widget>
+   </item>
+   <item row="5" column="1">
+    <widget class="Switch" name="extraShot"><property name="text"><string/></property></widget>
+   </item>
+  </layout>
+ </widget>
+ <customwidgets>
+  <customwidget>
+   <class>Segmented</class>
+   <extends>QWidget</extends>
+   <header>kit.h</header>
+   <container>1</container>
+  </customwidget>
+  <customwidget>
+   <class>Switch</class>
+   <extends>QCheckBox</extends>
+   <header>kit.h</header>
+  </customwidget>
+ </customwidgets>
+ <resources/>
+ <connections/>
+</ui>

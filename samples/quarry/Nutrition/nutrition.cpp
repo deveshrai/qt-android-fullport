@@ -46,7 +46,8 @@ QStringList Nutrition::mealTypes() const { return {tr("Breakfast"), tr("Lunch"),
 void Nutrition::loadTables()
 {
     QFile foods(QStringLiteral(":/qt/qml/Nutrition/data/foods.txt"));
-    foods.open(QIODevice::ReadOnly);
+    if (!foods.open(QIODevice::ReadOnly))
+        return;
     for (const QString &line : QString::fromUtf8(foods.readAll()).split(QLatin1Char('\n'))) {
         const QStringList p = line.split(QLatin1Char('|'));
         if (line.startsWith(QLatin1Char('#')) || p.size() != 4)
@@ -66,7 +67,8 @@ void Nutrition::loadTables()
         m_foods << f;
     }
     QFile recipes(QStringLiteral(":/qt/qml/Nutrition/data/recipes.txt"));
-    recipes.open(QIODevice::ReadOnly);
+    if (!recipes.open(QIODevice::ReadOnly))
+        return;
     for (const QString &line : QString::fromUtf8(recipes.readAll()).split(QLatin1Char('\n'))) {
         const QStringList p = line.split(QLatin1Char('|'));
         if (line.startsWith(QLatin1Char('#')) || p.size() != 4)
@@ -287,6 +289,9 @@ QVariantMap Nutrition::phraseItem(const QString &phrase) const
         if (!kFiller.contains(w) || !rest.isEmpty())
             rest << w;
     }
+    if ((ws.contains(QStringLiteral("glass")) || ws.contains(QStringLiteral("glasses"))) // "a glass of red"
+        && (rest == QStringList{QStringLiteral("red")} || rest == QStringList{QStringLiteral("white")}))
+        rest << QStringLiteral("wine");
     const Food *f = find(rest.join(QLatin1Char(' ')));
     if (!f)
         return {};

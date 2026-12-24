@@ -1,5 +1,18 @@
 # Quarry's changes
 
+## 0.2.a3
+
+**Five samples in Qt Widgets**
+- *Barista*, *Team Kanban*, *Weather*, *Nutrition* and *IoT Dashboard* each have a twin made with Qt
+  Widgets, with the same features and design: *BaristaWidgets* and so on, in your projects folder.
+- [How they compare](docs/WIDGETS-TWINS.md): what Qt provides, what had to be added, and how each was
+  made.
+
+**Fixed**
+- Widgets apps you build: Android's Back closes an open dialog, menu or list. It used to leave the
+  app. Build your app again to get this.
+- *Nutrition*: "a glass of red" is wine, not an onion.
+
 ## 0.2.a2
 
 **Forms in light and dark mode**

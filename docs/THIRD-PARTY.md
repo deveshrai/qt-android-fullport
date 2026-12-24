@@ -8,7 +8,7 @@ the app, under **Help › Licenses…**. How the licenses fit together is in [LI
 | Component | Version | License |
 |---|---|---|
 | [Quarry](https://github.com/deveshrai/qt-android-fullport) | 0.2.a2 | GPL-3.0-only WITH Qt-GPL-exception-1.0 |
-| [Quarry's samples](https://github.com/deveshrai/qt-android-fullport/tree/main/samples/quarry) | 0.2.a2 | MIT OR Apache-2.0 |
+| [Quarry's samples](https://github.com/deveshrai/qt-android-fullport/tree/main/samples/quarry) | 0.2.a3 | MIT OR Apache-2.0 |
 | [llama.cpp and ggml (in the Assistant and Pop Stencil samples)](https://github.com/ggml-org/llama.cpp) | 1.2.0 | MIT |
 | [Lucide icons (in several samples)](https://lucide.dev) | 0.460.0 | ISC AND MIT |
 | [flower.jpg (in the Pop Stencil sample)](https://www.qt.io) | 6.12.0 | BSD-3-Clause |

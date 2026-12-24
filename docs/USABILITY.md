@@ -277,6 +277,17 @@ Legend: ✅ verified (emulator; 📱 = also on a Galaxy Tab SM-X840, Android 17)
   and played; covers beside them (cover.png…) now show too: they are looked up in the folder's
   own listing, as a content:// file's address can't be made from a neighbour's by its name
 
+- ✅ Five samples again in Qt Widgets (samples/quarry/*Widgets, see docs/WIDGETS-TWINS.md): opened,
+  configured and built in Qt Creator on the Mac, then opened, configured, built and run through
+  Quarry's interface on the Android 17 emulator, at tablet and phone size, by finger; Kanban's
+  dragging also with a mouse. Not yet on a real device.
+- ✅ Widgets apps: Android's Back is Cancel (patch 0032): it closes a dialog, menu or combo box
+  popup before it leaves the app
+- ℹ️ QScroller's LeftMouseButtonGesture also takes a real mouse's drags, and then sends the widget a
+  release far outside it. The twins' kit.cpp turns it on for fingers only.
+- ℹ️ A layout keeps its window at least as wide as its content: a window made narrow in one step
+  (folding, turning) stays too wide unless its layout has SetNoConstraint
+
 ## Devices, exporting and app settings (2026-12-23)
 
 - ✅📱 Build → **Devices…**: lists connected devices (*Run Here* picks the one Run uses),

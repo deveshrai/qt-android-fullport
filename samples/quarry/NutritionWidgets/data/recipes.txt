@@ -1,0 +1,31 @@
+# name|aliases|servings|food:grams;...
+Chicken caesar salad|caesar salad,caesar|1|Chicken breast:120;Lettuce:120;Parmesan:20;Croutons:25;Caesar dressing:30
+Spaghetti bolognese|bolognese,spag bol,spaghetti bolognaise|1|Pasta (cooked):200;Ground beef:110;Tomato pasta sauce:150;Onion:40;Parmesan:10;Olive oil:5
+Pasta pesto|pesto pasta|1|Pasta (cooked):200;Pesto:40;Parmesan:10
+Margherita pizza|pizza margherita|1|Pizza:320
+Cheeseburger|hamburger,cheese burger|1|Burger bun:60;Hamburger patty:113;Cheddar cheese:20;Lettuce:10;Tomato:20;Ketchup:15
+Cheeseburger and fries|burger and fries,burger and chips|1|Burger bun:60;Hamburger patty:113;Cheddar cheese:20;Lettuce:10;Tomato:20;Ketchup:15;French fries:117
+Chicken curry with rice|chicken curry,curry and rice,chicken tikka masala,tikka masala|1|Chicken breast:150;Curry sauce:180;Basmati rice (cooked):200
+Dal with rice|dal chawal,dhal and rice,lentil curry|1|Lentils (cooked):220;Basmati rice (cooked):180;Onion:30;Olive oil:8
+Salmon with rice and broccoli|salmon and rice|1|Salmon:150;Rice, white (cooked):180;Broccoli:100
+Steak and potatoes|steak and chips,steak frites|1|Beef steak:225;Potato (boiled):200;Butter:10;Green beans:80
+Greek yogurt bowl|yogurt bowl,yoghurt bowl,parfait|1|Greek yogurt:200;Granola:40;Blueberries:60;Honey:10
+Overnight oats|porridge with berries,oatmeal with fruit|1|Oats:50;Milk:180;Banana:60;Blueberries:40;Honey:8
+Avocado toast|avo toast|1|Sourdough bread:60;Avocado:70;Egg:50;Olive oil:3
+Full English breakfast|full breakfast,fry up,english breakfast|1|Egg:100;Bacon:32;Sausage:75;Black beans (cooked):130;Mushrooms:60;Tomato:80;Bread, white:30;Butter:7
+Pancake stack|pancakes with syrup|1|Pancakes:225;Honey:30;Butter:10;Strawberries:60
+Tuna sandwich|tuna mayo sandwich|1|Bread, whole wheat:64;Tuna:80;Mayonnaise:15;Lettuce:15
+Ham and cheese sandwich|ham sandwich,cheese sandwich|1|Bread, white:60;Ham:56;Cheddar cheese:28;Butter:7
+BLT|blt sandwich|1|Bread, white:60;Bacon:24;Lettuce:20;Tomato:40;Mayonnaise:15
+Chicken burrito|burrito bowl|1|Tortilla, flour:70;Chicken breast:100;Rice, white (cooked):120;Black beans (cooked):80;Cheddar cheese:20;Tomato:40
+Falafel wrap|falafel pita|1|Pita bread:60;Falafel:85;Hummus:40;Lettuce:20;Tomato:40
+Sushi platter|sushi plate|1|Sushi:300;Soy sauce:15
+Ramen bowl|ramen|1|Ramen:100;Egg:50;Pork chop:60;Spinach:30
+Stir fry with tofu|tofu stir fry,veggie stir fry|1|Tofu:150;Broccoli:80;Bell pepper:60;Rice, brown (cooked):180;Soy sauce:15;Olive oil:10
+Thai green curry|green curry,red curry|1|Chicken breast:120;Coconut milk:120;Bell pepper:50;Rice, white (cooked):180
+Buddha bowl|grain bowl,poke bowl|1|Quinoa (cooked):150;Chickpeas (cooked):80;Avocado:50;Spinach:30;Sweet potato:100;Hummus:30
+Fruit salad|fruit bowl|1|Strawberries:80;Grapes:80;Mango:80;Pineapple:80
+Smoothie bowl|acai bowl|1|Smoothie:250;Banana:60;Granola:30
+Protein shake|post workout shake|1|Whey protein:30;Milk:300;Banana:118
+Omelette with toast|omelet,cheese omelette|1|Egg:150;Cheddar cheese:28;Butter:7;Bread, whole wheat:32
+Roast chicken dinner|sunday roast,roast dinner|1|Chicken breast:170;Potato (boiled):200;Carrot:80;Peas:80;Butter:10

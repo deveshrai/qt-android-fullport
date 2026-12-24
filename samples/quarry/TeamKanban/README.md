@@ -40,6 +40,8 @@ font (`FontMetrics`), not pixels.
 | `KanbanColumn.qml`, `CardItem.qml`, `CardPanel.qml`, `Chip.qml` | a column, a card (and dragging it), the card's panel, a label |
 | `Theme.qml` | colours (a singleton) |
 
+Its Qt Widgets twin: [TeamKanbanWidgets](../TeamKanbanWidgets).
+
 ## License
 
 MIT or Apache-2.0, as you like: see `LICENSE.txt`.

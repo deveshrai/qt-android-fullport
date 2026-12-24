@@ -1,0 +1,29 @@
+--- a/qtbase/src/plugins/platforms/android/qandroidplatformtheme.h
++++ b/qtbase/src/plugins/platforms/android/qandroidplatformtheme.h
+@@ -54,6 +54,7 @@
+     QIconEngine *createIconEngine(const QString &iconName) const override;
+     QVariant themeHint(ThemeHint hint) const override;
+     QString standardButtonText(int button) const override;
++    QList<QKeySequence> keyBindings(QKeySequence::StandardKey key) const override;
+     bool usePlatformNativeDialog(DialogType type) const override;
+     QPlatformDialogHelper *createPlatformDialogHelper(DialogType type) const override;
+ 
+--- a/qtbase/src/plugins/platforms/android/qandroidplatformtheme.cpp
++++ b/qtbase/src/plugins/platforms/android/qandroidplatformtheme.cpp
+@@ -763,6 +763,16 @@
+     default:
+         return QPlatformTheme::themeHint(hint);
+     }
++}
++
++QList<QKeySequence> QAndroidPlatformTheme::keyBindings(QKeySequence::StandardKey key) const
++{
++    QList<QKeySequence> keys = QPlatformTheme::keyBindings(key);
++    // Android's Back closes what's open on top. Widgets close dialogs, menus and popups with
++    // Cancel: without this, Back sent the app away with the dialog still open.
++    if (key == QKeySequence::Cancel)
++        keys.append(Qt::Key_Back);
++    return keys;
+ }
+ 
+ QString QAndroidPlatformTheme::standardButtonText(int button) const

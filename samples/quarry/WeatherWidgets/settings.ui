@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>SettingsForm</class>
+ <widget class="QWidget" name="SettingsForm">
+  <property name="geometry">
+   <rect>
+    <x>0</x>
+    <y>0</y>
+    <width>480</width>
+    <height>320</height>
+   </rect>
+  </property>
+  <layout class="QVBoxLayout" name="column">
+   <item>
+    <layout class="QFormLayout" name="fields">
+     <item row="0" column="0">
+      <widget class="QLabel" name="temperatureLabel">
+       <property name="text">
+        <string>Temperature</string>
+       </property>
+      </widget>
+     </item>
+     <item row="0" column="1">
+      <widget class="Segmented" name="temperature" native="true">
+      </widget>
+     </item>
+     <item row="1" column="0">
+      <widget class="QLabel" name="windLabel">
+       <property name="text">
+        <string>Wind</string>
+       </property>
+      </widget>
+     </item>
+     <item row="1" column="1">
+      <widget class="Segmented" name="wind" native="true">
+      </widget>
+     </item>
+     <item row="2" column="0">
+      <widget class="QLabel" name="pressureLabel">
+       <property name="text">
+        <string>Pressure</string>
+       </property>
+      </widget>
+     </item>
+     <item row="2" column="1">
+      <widget class="Segmented" name="pressure" native="true">
+      </widget>
+     </item>
+     <item row="3" column="0">
+      <widget class="QLabel" name="refreshLabel">
+       <property name="text">
+        <string>Refresh every</string>
+       </property>
+      </widget>
+     </item>
+     <item row="3" column="1">
+      <widget class="Segmented" name="refresh" native="true">
+      </widget>
+     </item>
+     <item row="4" column="0">
+      <widget class="QLabel" name="alertsLabel">
+       <property name="text">
+        <string>Official alerts (US)</string>
+       </property>
+      </widget>
+     </item>
+     <item row="4" column="1">
+      <widget class="Switch" name="alerts">
+       <property name="text">
+        <string/>
+       </property>
+      </widget>
+     </item>
+    </layout>
+   </item>
+   <item>
+    <widget class="QLabel" name="credits">
+     <property name="text">
+      <string>Forecasts, geocoding, air quality and history: Open-Meteo. Alerts: NOAA National Weather Service. Radar: RainViewer over OpenStreetMap. Airports: aviationweather.gov. No service needs a key. The Qt Widgets twin of the Qt Quick sample Weather.</string>
+     </property>
+     <property name="wordWrap">
+      <bool>true</bool>
+     </property>
+    </widget>
+   </item>
+  </layout>
+ </widget>
+ <customwidgets>
+  <customwidget>
+   <class>Segmented</class>
+   <extends>QWidget</extends>
+   <header>kit.h</header>
+   <container>1</container>
+  </customwidget>
+  <customwidget>
+   <class>Switch</class>
+   <extends>QCheckBox</extends>
+   <header>kit.h</header>
+  </customwidget>
+ </customwidgets>
+ <resources/>
+ <connections/>
+</ui>
