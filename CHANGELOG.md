@@ -1,5 +1,24 @@
 # Quarry's changes
 
+## 0.2.a0
+
+**Dark mode**
+- The form editor shows radio buttons, check boxes, input fields, frames, lists and group boxes
+  again. In dark mode they were drawn in the background's color.
+- Forms and their preview have the colors your app will have, and follow the system when it switches
+  between light and dark.
+- Apps you build are readable in dark mode: outlines you can see, selected text that isn't white on
+  white, and disabled controls that look disabled. Build an app again to get this.
+
+**Mouse, touchpad and pen**
+- Right click works with a touchpad, by click or by tap with two fingers. It counted as a left click
+  on Android 14 and later. Apps you build get this fix.
+- An S Pen's side button is a right click.
+
+**Fixed**
+- Quarry could freeze when a tooltip appeared, and crash on coming back from another app.
+- The preview of a large form opened with its title bar off the screen.
+
 ## 0.2
 
 The first full release. Every menu item and toolbar button was tried for it. Compared with 0.1.ay:

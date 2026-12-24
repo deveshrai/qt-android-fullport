@@ -1,0 +1,81 @@
+--- a/qtbase/src/plugins/platforms/android/qandroidplatformopenglcontext.cpp
++++ b/qtbase/src/plugins/platforms/android/qandroidplatformopenglcontext.cpp
+@@ -35,11 +35,16 @@
+     // by Android
+     window->lockSurface();
+ 
+-    if (window->ensureEglSurfaceCreated(eglConfig())) {
+-        // Call base class implementation directly since we are already locked
+-        QEGLPlatformContext::makeCurrent(surface);
+-    }
+-    QEGLPlatformContext::swapBuffers(surface);
++    window->ensureEglSurfaceCreated(eglConfig());
++    // qt-android-fullport: the EGLSurface may be another than the one the frame began with, made
++    // just now or while the app came back from the background. No context is current with it
++    // then, and swapping crashes some drivers. The window was exposed again for its content.
++    const EGLSurface eglSurface = window->eglSurface(eglConfig());
++    const bool current = eglGetCurrentContext() == eglContext()
++                         && eglGetCurrentSurface(EGL_DRAW) == eglSurface;
++    // Call base class implementations directly since we are already locked
++    if (eglSurface != EGL_NO_SURFACE && (current || QEGLPlatformContext::makeCurrent(surface)))
++        QEGLPlatformContext::swapBuffers(surface);
+ 
+     window->unlockSurface();
+ }
+--- a/qtbase/src/plugins/platforms/android/qandroidplatformopenglwindow.cpp
++++ b/qtbase/src/plugins/platforms/android/qandroidplatformopenglwindow.cpp
+@@ -83,7 +83,23 @@
+ 
+         createSurface();
+         qCDebug(lcQpaWindow) << "called createSurface(), waiting for Surface to be ready...";
+-        m_surfaceWaitCondition.wait(&m_surfaceMutex);
++        // qt-android-fullport: a small window (a tooltip) that appears as the app goes to the
++        // background, or while Android is laying out something else, may never get its Surface.
++        // Waiting for it without end froze the whole app. Give up on this frame instead, and
++        // ask for it again while the window is there to be seen.
++        if (!m_surfaceWaitCondition.wait(&m_surfaceMutex, 2000)
++            && !m_androidSurfaceObject.isValid()) {
++            qWarning("No Surface for a window after 2 s; skipping frame.");
++            destroySurface();
++            QPointer<QWindow> w = window();
++            QTimer::singleShot(100, w, [w] {
++                if (w && w->isVisible()
++                    && QGuiApplication::applicationState() > Qt::ApplicationHidden) {
++                    QWindowSystemInterface::handleExposeEvent(w, QRect(QPoint(0, 0), w->geometry().size()));
++                }
++            });
++            return m_eglSurface;
++        }
+     }
+ 
+     if (m_eglSurface == EGL_NO_SURFACE)
+--- a/qtbase/src/plugins/platforms/android/qandroidplatformvulkanwindow.cpp
++++ b/qtbase/src/plugins/platforms/android/qandroidplatformvulkanwindow.cpp
+@@ -101,7 +101,11 @@
+             if (!protector.acquire())
+                 return &m_vkSurface;
+             createSurface();
+-            m_surfaceWaitCondition.wait(&m_surfaceMutex);
++            // qt-android-fullport: not without end, see QAndroidPlatformOpenGLWindow::eglSurface().
++            if (!m_surfaceWaitCondition.wait(&m_surfaceMutex, 2000)
++                && !m_androidSurfaceObject.isValid()) {
++                destroySurface();
++            }
+         }
+ 
+         if (!m_androidSurfaceCreated || !m_androidSurfaceObject.isValid())
+--- a/qtbase/src/plugins/platforms/android/qandroidplatformwindow.cpp
++++ b/qtbase/src/plugins/platforms/android/qandroidplatformwindow.cpp
+@@ -292,9 +292,11 @@
+     const bool windowStaysOnTop = bool(window()->flags() & Qt::WindowStaysOnTopHint);
+     const bool isOpaque = !format().hasAlpha() && qFuzzyCompare(window()->opacity(), qreal(1.0));
+ 
++    // Before the call: setSurface() ignores Surfaces for windows that didn't ask for one, and
++    // the Android UI thread can be quicker to deliver it than this thread to return here.
++    m_androidSurfaceCreated = true;
+     m_nativeQtWindow.callMethod<void>("createSurface", windowStaysOnTop, 32, isOpaque,
+                                       m_surfaceContainerType);
+-    m_androidSurfaceCreated = true;
+ }
+ 
+ void QAndroidPlatformWindow::destroySurface()

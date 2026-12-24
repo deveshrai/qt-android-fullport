@@ -1,0 +1,344 @@
+--- a/qtbase/src/plugins/platforms/android/qandroidplatformtheme.cpp
++++ b/qtbase/src/plugins/platforms/android/qandroidplatformtheme.cpp
+@@ -25,6 +25,8 @@
+ #include <private/qhighdpiscaling_p.h>
+ #include <qandroidplatformintegration.h>
+ 
++#include <cmath>
++
+ QT_BEGIN_NAMESPACE
+ 
+ Q_LOGGING_CATEGORY(lcQpaMenus, "qt.qpa.menus")
+@@ -84,6 +86,76 @@
+     else if (androidControl == "spinnerStyle"_L1)
+         return QPlatformTheme::ComboBoxPalette;
+     return -1;
++}
++
++// How much of one color shows over another: 0 none of it, 1 nothing else.
++static QColor blended(const QColor &over, const QColor &under, qreal amount)
++{
++    const auto mix = [amount](int a, int b) { return qRound(a * amount + b * (1 - amount)); };
++    return QColor(mix(over.red(), under.red()), mix(over.green(), under.green()),
++                  mix(over.blue(), under.blue()));
++}
++
++// Android gives disabled and secondary text as see-through colors. A palette's text is painted
++// opaque: as it looks on the window, or disabled controls look like enabled ones.
++static QColor textColor(const QVariant &value, const QPalette &palette)
++{
++    const QColor color = QColor::fromRgba(QRgb(value.toInt()));
++    return color.alpha() == 255 ? color
++                                : blended(color, palette.color(QPalette::Window), color.alphaF());
++}
++
++static qreal contrast(const QColor &a, const QColor &b)
++{
++    const auto luminance = [](const QColor &c) {
++        const auto linear = [](qreal v) {
++            return v <= 0.03928 ? v / 12.92 : std::pow((v + 0.055) / 1.055, 2.4);
++        };
++        return 0.2126 * linear(c.redF()) + 0.7152 * linear(c.greenF()) + 0.0722 * linear(c.blueF());
++    };
++    const qreal la = luminance(a) + 0.05;
++    const qreal lb = luminance(b) + 0.05;
++    return qMax(la, lb) / qMin(la, lb);
++}
++
++// The palette mixes the device's own colors with fixed ones, which needn't go together: in dark
++// mode fields had the window's color, and selected text could be white on near white.
++static void ensureContrast(QPalette &palette)
++{
++    for (QPalette::ColorRole role : {QPalette::Text, QPalette::WindowText, QPalette::ButtonText}) {
++        const QColor enabled = palette.color(QPalette::Active, role);
++        if (palette.color(QPalette::Disabled, role) == enabled) {
++            palette.setColor(QPalette::Disabled, role,
++                             blended(enabled, palette.color(QPalette::Disabled, QPalette::Window), 0.4));
++        }
++    }
++    for (QPalette::ColorGroup group : {QPalette::Active, QPalette::Inactive, QPalette::Disabled}) {
++        const QColor window = palette.color(group, QPalette::Window);
++        const QColor text = palette.color(group, QPalette::Text);
++        const bool dark = qGray(window.rgb()) < qGray(palette.color(group, QPalette::WindowText).rgb());
++        if (dark) {
++            QColor base = palette.color(group, QPalette::Base);
++            if (qAbs(qGray(base.rgb()) - qGray(window.rgb())) < 10) {
++                base = qGray(window.rgb()) > 40 ? window.darker(150)
++                                                : blended(Qt::white, window, 0.1);
++                palette.setColor(group, QPalette::Base, base);
++            }
++            palette.setColor(group, QPalette::AlternateBase, blended(Qt::white, base, 0.04));
++            // The lit edge of lines and bevels.
++            if (qGray(palette.color(group, QPalette::Light).rgb()) < qGray(window.rgb()) + 20) {
++                palette.setColor(group, QPalette::Light, blended(Qt::white, window, 0.2));
++                palette.setColor(group, QPalette::Midlight, blended(Qt::white, window, 0.1));
++            }
++        }
++        const QColor highlight = palette.color(group, QPalette::Highlight);
++        if (contrast(palette.color(group, QPalette::HighlightedText), highlight) < 4.5) {
++            const bool black = contrast(Qt::black, highlight) > contrast(Qt::white, highlight);
++            palette.setColor(group, QPalette::HighlightedText, black ? Qt::black : Qt::white);
++        }
++        QColor placeholder = text;
++        placeholder.setAlpha(128);
++        palette.setColor(group, QPalette::PlaceholderText, placeholder);
++    }
+ }
+ 
+ static void setPaletteColor(const QVariantMap &object,
+@@ -93,17 +165,17 @@
+     // QPalette::Active -> ENABLED_FOCUSED_WINDOW_FOCUSED_STATE_SET
+     palette.setColor(QPalette::Active,
+                      role,
+-                     QRgb(object.value("ENABLED_FOCUSED_WINDOW_FOCUSED_STATE_SET"_L1).toInt()));
++                     textColor(object.value("ENABLED_FOCUSED_WINDOW_FOCUSED_STATE_SET"_L1), palette));
+ 
+     // QPalette::Inactive -> ENABLED_STATE_SET
+     palette.setColor(QPalette::Inactive,
+                      role,
+-                     QRgb(object.value("ENABLED_STATE_SET"_L1).toInt()));
++                     textColor(object.value("ENABLED_STATE_SET"_L1), palette));
+ 
+     // QPalette::Disabled -> EMPTY_STATE_SET
+     palette.setColor(QPalette::Disabled,
+                      role,
+-                     QRgb(object.value("EMPTY_STATE_SET"_L1).toInt()));
++                     textColor(object.value("EMPTY_STATE_SET"_L1), palette));
+ 
+     palette.setColor(QPalette::Current, role, palette.color(QPalette::Active, role));
+ 
+@@ -112,17 +184,17 @@
+         // QPalette::Active -> PRESSED_ENABLED_FOCUSED_WINDOW_FOCUSED_STATE_SET
+         palette.setColor(QPalette::Active,
+                          QPalette::BrightText,
+-                         QRgb(object.value("PRESSED_ENABLED_FOCUSED_WINDOW_FOCUSED_STATE_SET"_L1).toInt()));
++                         textColor(object.value("PRESSED_ENABLED_FOCUSED_WINDOW_FOCUSED_STATE_SET"_L1), palette));
+ 
+         // QPalette::Inactive -> PRESSED_ENABLED_STATE_SET
+         palette.setColor(QPalette::Inactive,
+                          QPalette::BrightText,
+-                         QRgb(object.value("PRESSED_ENABLED_STATE_SET"_L1).toInt()));
++                         textColor(object.value("PRESSED_ENABLED_STATE_SET"_L1), palette));
+ 
+         // QPalette::Disabled -> PRESSED_STATE_SET
+         palette.setColor(QPalette::Disabled,
+                          QPalette::BrightText,
+-                         QRgb(object.value("PRESSED_STATE_SET"_L1).toInt()));
++                         textColor(object.value("PRESSED_STATE_SET"_L1), palette));
+ 
+         palette.setColor(QPalette::Current, QPalette::BrightText, palette.color(QPalette::Active, QPalette::BrightText));
+ 
+@@ -130,17 +202,17 @@
+         // QPalette::Active -> ENABLED_SELECTED_WINDOW_FOCUSED_STATE_SET
+         palette.setColor(QPalette::Active,
+                          QPalette::HighlightedText,
+-                         QRgb(object.value("ENABLED_SELECTED_WINDOW_FOCUSED_STATE_SET"_L1).toInt()));
++                         textColor(object.value("ENABLED_SELECTED_WINDOW_FOCUSED_STATE_SET"_L1), palette));
+ 
+         // QPalette::Inactive -> ENABLED_SELECTED_STATE_SET
+         palette.setColor(QPalette::Inactive,
+                          QPalette::HighlightedText,
+-                         QRgb(object.value("ENABLED_SELECTED_STATE_SET"_L1).toInt()));
++                         textColor(object.value("ENABLED_SELECTED_STATE_SET"_L1), palette));
+ 
+         // QPalette::Disabled -> SELECTED_STATE_SET
+         palette.setColor(QPalette::Disabled,
+                          QPalette::HighlightedText,
+-                         QRgb(object.value("SELECTED_STATE_SET"_L1).toInt()));
++                         textColor(object.value("SELECTED_STATE_SET"_L1), palette));
+ 
+         palette.setColor(QPalette::Current,
+                          QPalette::HighlightedText,
+@@ -209,11 +281,12 @@
+         style->m_fonts.insert(QPlatformTheme::FixedFont, font);
+     }
+ 
+-    for (QJsonObject::const_iterator objectIterator = style->m_styleData.constBegin();
+-         objectIterator != style->m_styleData.constEnd();
+-         ++objectIterator) {
+-        QString key = objectIterator.key();
+-        QJsonValue value = objectIterator.value();
++    // The general style first: the others only add to it.
++    QStringList keys = style->m_styleData.keys();
++    if (keys.removeOne("defaultStyle"_L1))
++        keys.prepend("defaultStyle"_L1);
++    for (const QString &key : std::as_const(keys)) {
++        const QJsonValue value = style->m_styleData.value(key);
+         if (!value.isObject()) {
+             qWarning("Style.json structure is unrecognized.");
+             continue;
+@@ -395,6 +468,13 @@
+     m_defaultPalette.setBrush(QPalette::Disabled, QPalette::Highlight, highlight.lighter(150));
+ 
+     loadAndroidStyle(&m_defaultPalette, m_androidStyleData);
++
++    ensureContrast(m_defaultPalette);
++    if (m_androidStyleData) {
++        ensureContrast(m_androidStyleData->m_standardPalette);
++        for (QPalette &palette : m_androidStyleData->m_palettes)
++            ensureContrast(palette);
++    }
+ }
+ 
+ QPlatformMenuBar *QAndroidPlatformTheme::createPlatformMenuBar() const
+--- a/qtbase/src/widgets/styles/qfusionstyle.cpp
++++ b/qtbase/src/widgets/styles/qfusionstyle.cpp
+@@ -319,6 +319,9 @@
+ 
+     const QColor outline = d->outline(option->palette);
+     const QColor highlightedOutline = d->highlightedOutline(option->palette);
++    const QColor frameOutline = d->visibleOutline(option->palette, 25);
++    const QColor indicatorOutline = d->visibleOutline(option->palette, 45);
++    const bool lightLines = frameOutline != outline; // a dark window
+ 
+     switch (elem) {
+ 
+@@ -326,6 +329,13 @@
+     // No frame drawn
+     case PE_FrameGroupBox:
+     {
++        if (lightLines) { // the picture is a dark shade
++            QPainterStateGuard psg(painter);
++            painter->setRenderHint(QPainter::Antialiasing, true);
++            painter->setPen(frameOutline);
++            painter->drawRoundedRect(QRectF(option->rect).adjusted(0.5, 0.5, -0.5, -0.5), 2, 2);
++            break;
++        }
+         const auto strFrameGroupBox = QStringLiteral(u"fusion_groupbox");
+         QPixmap pixmap;
+         if (!QPixmapCache::find(strFrameGroupBox, &pixmap)) {
+@@ -479,7 +489,7 @@
+         QPainterStateGuard psg(painter);
+         painter->setRenderHint(QPainter::Antialiasing, true);
+         painter->translate(0.5, 0.5);
+-        painter->setPen(outline.lighter(108));
++        painter->setPen(lightLines ? frameOutline : outline.lighter(108));
+         painter->drawRect(option->rect.adjusted(0, 0, -1, -1));
+         break;
+     }
+@@ -550,7 +560,7 @@
+         painter->translate(0.5, 0.5);
+ 
+         // Draw Outline
+-        painter->setPen(hasFocus ? highlightedOutline : outline);
++        painter->setPen(hasFocus ? highlightedOutline : frameOutline);
+         painter->drawRoundedRect(r.adjusted(0, 0, -1, -1), 2, 2);
+ 
+         if (hasFocus) {
+@@ -588,7 +598,8 @@
+             if (option->state & State_HasFocus && option->state & State_KeyboardFocusChange)
+                 painter->setPen(highlightedOutline);
+             else
+-                painter->setPen(colorScheme() == Qt::ColorScheme::Dark ? outline.lighter(240)
++                painter->setPen(lightLines ? indicatorOutline
++                                : colorScheme() == Qt::ColorScheme::Dark ? outline.lighter(240)
+                                                                        : outline.lighter(110));
+             painter->drawRect(rect);
+ 
+@@ -642,6 +653,8 @@
+             painter->setPen(highlightedOutline);
+         else if (isHighContrast())
+             painter->setPen(outline);
++        else if (lightLines)
++            painter->setPen(indicatorOutline);
+         else
+             painter->setPen(option->palette.window().color().darker(150));
+         painter->drawPath(circle);
+@@ -1831,7 +1844,8 @@
+                             cp->fillRect(downRect.adjusted(0, 0, 0, 1), QFusionStylePrivate::innerContrastLine);
+                     }
+ 
+-                    cp->setPen(hasFocus ? d->highlightedOutline(option->palette) : d->outline(option->palette));
++                    cp->setPen(hasFocus ? d->highlightedOutline(option->palette)
++                                        : d->visibleOutline(option->palette, 25));
+                     cp->setBrush(Qt::NoBrush);
+                     cp->drawRoundedRect(r.adjusted(0, 0, -1, -1), 2, 2);
+                     if (hasFocus) {
+@@ -3337,7 +3351,30 @@
+     const auto icon = iconFromTheme(standardIcon);
+     if (!icon.availableSizes().isEmpty())
+         return icon;
+-    return QCommonStyle::standardIcon(standardIcon, option, widget);
++    const QIcon common = QCommonStyle::standardIcon(standardIcon, option, widget);
++    // These pictures are black arrows: on a dark window they need the text's color. The plain
++    // arrows stay as they are, a calendar shows them on its highlighted bar.
++    if (standardIcon == SP_CommandLink || standardIcon == SP_ArrowBack
++        || standardIcon == SP_ArrowForward) {
++        const QPalette pal = widget ? widget->palette()
++                                    : option ? option->palette : QGuiApplication::palette();
++        const QColor text = pal.color(QPalette::Active, QPalette::WindowText);
++        if (qGray(pal.color(QPalette::Active, QPalette::Window).rgb()) < 100
++            && qGray(text.rgb()) > 150) {
++            QIcon tinted;
++            const QList<QSize> sizes = common.availableSizes();
++            for (const QSize &size : sizes) {
++                QPixmap pixmap = common.pixmap(size, 1.0);
++                QPainter p(&pixmap);
++                p.setCompositionMode(QPainter::CompositionMode_SourceIn);
++                p.fillRect(pixmap.rect(), text);
++                p.end();
++                tinted.addPixmap(pixmap);
++            }
++            return tinted;
++        }
++    }
++    return common;
+ }
+ 
+ /*!
+--- a/qtbase/src/widgets/styles/qfusionstyle_p_p.h
++++ b/qtbase/src/widgets/styles/qfusionstyle_p_p.h
+@@ -77,6 +77,20 @@
+         return windowColor.darker(140);
+     }
+ 
++    // Lines that are all there is to see of a control: a field's or frame's border, the box of a
++    // check box. On a dark window a still darker line can't be seen, so there they are lighter:
++    // \a strength is the text color's share in percent.
++    QColor visibleOutline(const QPalette &pal, int strength) const {
++        const QColor window = pal.window().color();
++        const QColor text = pal.windowText().color();
++        if (isHighContrast() || pal.window().style() == Qt::TexturePattern
++            || qGray(window.rgb()) >= 100 || qGray(window.rgb()) >= qGray(text.rgb()))
++            return outline(pal);
++        const auto mix = [strength](int a, int b) { return (a * strength + b * (100 - strength)) / 100; };
++        return QColor(mix(text.red(), window.red()), mix(text.green(), window.green()),
++                      mix(text.blue(), window.blue()));
++    }
++
+     QColor highlightedOutline(const QPalette &pal) const {
+         QColor highlightedOutline = highlight(pal).darker(125);
+         if (highlightedOutline.value() > 160)
+--- a/qtbase/src/widgets/widgets/qcommandlinkbutton.cpp
++++ b/qtbase/src/widgets/widgets/qcommandlinkbutton.cpp
+@@ -86,6 +86,7 @@
+ 
+     QString description;
+     QColor currentColor;
++    qint64 styleIconKey = 0; // the icon set by the style, not by the application
+ };
+ 
+ // Mix colors a and b with a ratio in the range [0-255]
+@@ -192,6 +193,7 @@
+     QStyleOptionButton opt;
+     q->initStyleOption(&opt);
+     q->setIcon(q->style()->standardIcon(QStyle::SP_CommandLink, &opt, q));
++    styleIconKey = q->icon().cacheKey();
+ }
+ 
+ // Calculates the height of the description text based on widget width
+@@ -290,7 +292,14 @@
+             QStyleOptionButton opt;
+             initStyleOption(&opt);
+             setIcon(style()->standardIcon(QStyle::SP_CommandLink, &opt, this));
++            d_func()->styleIconKey = icon().cacheKey();
+         }
++    } else if (e->type() == QEvent::PaletteChange && icon().cacheKey() == d_func()->styleIconKey) {
++        // The style's own arrow goes with the palette: dark mode can come and go.
++        QStyleOptionButton opt;
++        initStyleOption(&opt);
++        setIcon(style()->standardIcon(QStyle::SP_CommandLink, &opt, this));
++        d_func()->styleIconKey = icon().cacheKey();
+     }
+ 
+     return QPushButton::event(e);

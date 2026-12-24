@@ -1,0 +1,63 @@
+--- a/qtbase/src/android/jar/src/org/qtproject/qt/android/QtInputDelegate.java
++++ b/qtbase/src/android/jar/src/org/qtproject/qt/android/QtInputDelegate.java
+@@ -713,7 +713,7 @@
+                 break;
+         }
+ 
+-        if (event.getToolType(0) == MotionEvent.TOOL_TYPE_MOUSE) {
++        if (isMouse(event)) {
+             sendMouseEvent(event, id);
+         } else if (m_tabletEventSupported && pointerType != 0) {
+             tabletEvent(id, event.getDeviceId(), event.getEventTime(), event.getActionMasked(),
+@@ -751,6 +751,16 @@
+                     touchEnd(id, 1);
+             }
+         }
++    }
++
++    // Mice, and touchpads moving the pointer: since Android 14 those say their events come from
++    // a mouse, made by a finger. Taken for touch, a right click became a tap.
++    private static boolean isMouse(MotionEvent event)
++    {
++        final int tool = event.getToolType(0);
++        return tool == MotionEvent.TOOL_TYPE_MOUSE
++                || (tool == MotionEvent.TOOL_TYPE_FINGER && event.getPointerCount() == 1
++                    && event.isFromSource(InputDevice.SOURCE_MOUSE));
+     }
+ 
+     static void sendTrackballEvent(MotionEvent event, int id)
+@@ -784,7 +794,7 @@
+                 break;
+             case MotionEvent.ACTION_HOVER_MOVE:
+             case MotionEvent.ACTION_MOVE:
+-                if (event.getToolType(0) == MotionEvent.TOOL_TYPE_MOUSE) {
++                if (isMouse(event)) {
+                     mouseMove(id, (int) event.getX(), (int) event.getY(), event.getButtonState());
+                 } else {
+                     int dx = (int) (event.getX() - m_oldX);
+--- a/qtbase/src/plugins/platforms/android/androidjniinput.cpp
++++ b/qtbase/src/plugins/platforms/android/androidjniinput.cpp
+@@ -391,7 +391,7 @@
+         const QPointF localPos(x, y);
+         QWindow *window = windowFromId(winId);
+         const QPointF globalPosF = window && window->handle() ?
+-                                    window->handle()->mapFromGlobalF(localPos) : localPos;
++                                    window->handle()->mapToGlobalF(localPos) : localPos;
+ 
+         // Galaxy Note with plain Android:
+         // 0 1 0    stylus press
+@@ -418,8 +418,12 @@
+         default:    // action is press or drag
+             if (buttonState == 0)
+                 buttons = Qt::LeftButton;
+-            else // 2 means RightButton
+-                buttons = Qt::MouseButtons(buttonState);
++            else if (buttonState & (BUTTON_SECONDARY | BUTTON_STYLUS_PRIMARY))
++                buttons = Qt::RightButton; // the side button, as for a pen on other platforms
++            else if (buttonState & (BUTTON_TERTIARY | BUTTON_STYLUS_SECONDARY))
++                buttons = Qt::MiddleButton;
++            else
++                buttons = Qt::LeftButton;
+             break;
+         }
+ 

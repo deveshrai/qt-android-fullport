@@ -85,6 +85,12 @@ Legend: ✅ verified (emulator; 📱 = also on a Galaxy Tab SM-X840, Android 17)
   drags still select
 - ✅📱 Touchpad: two-finger swipe scrolls (Qt patch 0012; Android 14+ sends it as a two-finger
   touch drag, which Qt treated as a drag-select); wheel events also work
+- ✅ Touchpad: right click, by click or tap with two fingers (Qt patch 0024; since Android 14 a
+  touchpad's events are a mouse's made by a finger, which Qt took for touch). Tested with a virtual
+  touchpad and mouse, `scripts/pointer.py`. The S Pen's side button is a right click (not tested)
+- ✅ Dark mode: forms and their previews are drawn in the system's colors by plain Fusion, not with the
+  theme's touches (`plainStyle`), and follow the system live; the Android palette and Fusion's
+  outlines have enough contrast (Qt patch 0026)
 - ✅ Text editor font defaults to 14 pt (was 9); a size set in Preferences is kept
 - ✅📱 Lists and trees: a finger drag scrolls without selecting the item it started on (the
   press is held back until the finger lifts or rests 0.3 s, so taps and long-press still work)

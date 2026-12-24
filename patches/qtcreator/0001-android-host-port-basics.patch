@@ -167,10 +167,10 @@ index 8b66cb09..6f640e3e 100644
      // Make sure we honor the system's proxy settings
 diff --git a/src/app/qtide_android.cpp b/src/app/qtide_android.cpp
 new file mode 100644
-index 00000000..4f0b92a7
+index 00000000..5acc0396
 --- /dev/null
 +++ b/src/app/qtide_android.cpp
-@@ -0,0 +1,1509 @@
+@@ -0,0 +1,1525 @@
 +// Copyright (C) 2026 Quarry contributors
 +// SPDX-License-Identifier: GPL-3.0-only WITH Qt-GPL-exception-1.0
 +
@@ -1295,6 +1295,20 @@ index 00000000..4f0b92a7
 +
 +class DialogFrameFilter final : public QObject
 +{
++    // A form's preview as wide as the screen opened with its title bar out of reach.
++    static void keepOnScreen(QWidget *window)
++    {
++        if (window->windowState() & (Qt::WindowMaximized | Qt::WindowFullScreen))
++            return;
++        const QRect area = window->screen()->availableGeometry();
++        QRect r = window->geometry();
++        r.setSize(r.size().boundedTo(area.size()));
++        r.moveLeft(qMax(area.left(), qMin(r.left(), area.right() + 1 - r.width())));
++        r.moveTop(qMax(area.top(), qMin(r.top(), area.bottom() + 1 - r.height())));
++        if (r != window->geometry())
++            window->setGeometry(r);
++    }
++
 +public:
 +    bool eventFilter(QObject *o, QEvent *e) override
 +    {
@@ -1324,6 +1338,8 @@ index 00000000..4f0b92a7
 +            bar->setGeometry(0, 0, dlg->width(), h);
 +            bar->show();
 +            bar->raise();
++            if (!qobject_cast<QDialog *>(dlg)) // DialogKeeper looks after those
++                QTimer::singleShot(0, dlg, [dlg] { keepOnScreen(dlg); });
 +        } else if (bar && t == QEvent::Resize) {
 +            bar->setGeometry(0, 0, dlg->width(), DialogTitleBar::barHeight(dlg));
 +            // Dialogs without a layout (QWizard) stretch a content widget over the whole window
@@ -3657,6 +3673,19 @@ index c139eb39..7edff549 100644
  namespace Utils {
  
  void dumpBacktrace(int maxdepth)
+diff --git a/src/libs/utils/stylehelper.h b/src/libs/utils/stylehelper.h
+index e2b31a50..6159b358 100644
+--- a/src/libs/utils/stylehelper.h
++++ b/src/libs/utils/stylehelper.h
+@@ -44,6 +44,8 @@ constexpr char C_TOP_BORDER[] = "topBorder";
+ constexpr char C_TOOLBAR_ACTIONWIDGET[] = "toolbar_actionWidget";
+ constexpr char C_TABBAR_WHEELSCROLLING[] = "tabBarWheelScrolling";
+ constexpr char C_TABBAR_PINNED_DOCUMENT[] = "pinnedTab";
++// On a form in the form editor: draw it as the application will, without the theme's touches.
++constexpr char C_PLAIN_STYLE[] = "plainStyle";
+ 
+ constexpr char C_QT_SCALE_FACTOR_ROUNDING_POLICY[] = "QT_SCALE_FACTOR_ROUNDING_POLICY";
+ 
 diff --git a/src/libs/utils/terminalinterface.cpp b/src/libs/utils/terminalinterface.cpp
 index 8b27ffe4..29f0133e 100644
 --- a/src/libs/utils/terminalinterface.cpp
@@ -8933,6 +8962,38 @@ index ad7b2eac..67c997c4 100644
      m_mainwindow->restoreState(settings->value(windowStateKey).toByteArray());
      settings->endGroup();
  
+diff --git a/src/plugins/coreplugin/manhattanstyle.cpp b/src/plugins/coreplugin/manhattanstyle.cpp
+index bea17b0a..31090eff 100644
+--- a/src/plugins/coreplugin/manhattanstyle.cpp
++++ b/src/plugins/coreplugin/manhattanstyle.cpp
+@@ -113,6 +113,17 @@ bool lightColored(const QWidget *widget)
+     return false;
+ }
+ 
++// What the theme does to controls matches its own palette, not that of a form being edited:
++// there it drew radio buttons, check boxes, fields and frames in the window's color.
++static bool isPlainStyled(const QWidget *widget)
++{
++    for (; widget; widget = widget->parentWidget()) {
++        if (widget->property(StyleHelper::C_PLAIN_STYLE).toBool())
++            return true;
++    }
++    return false;
++}
++
+ static bool isDarkFusionStyle(const QStyle *style)
+ {
+     return creatorTheme()->colorScheme() == Qt::ColorScheme::Dark
+@@ -674,7 +685,8 @@ void ManhattanStyle::drawPrimitive(PrimitiveElement element, const QStyleOption
+                  || element == PE_IndicatorCheckBox
+                  || element == PE_IndicatorTabClose
+                  || (element == PE_PanelButtonTool && (option->state & State_On)))
+-                && isDarkFusionStyle(baseStyle());
++                && isDarkFusionStyle(baseStyle())
++                && !isPlainStyled(widget);
+         if (tweakDarkTheme)
+             drawPrimitiveTweakedForDarkTheme(element, option, painter, widget);
+         else
 diff --git a/src/plugins/coreplugin/navigationwidget.cpp b/src/plugins/coreplugin/navigationwidget.cpp
 index 913c25bd..9311a4fe 100644
 --- a/src/plugins/coreplugin/navigationwidget.cpp
@@ -9329,6 +9390,87 @@ index d11ba508..8551bc0f 100644
      m_attachToLastCoreAction.setEnabled(Utils::HostOsInfo::isLinuxHost());
  
      m_attachToRemoteServerAction.setEnabled(true);
+diff --git a/src/plugins/designer/CMakeLists.txt b/src/plugins/designer/CMakeLists.txt
+index 6e382027..85ba859b 100644
+--- a/src/plugins/designer/CMakeLists.txt
++++ b/src/plugins/designer/CMakeLists.txt
+@@ -28,7 +28,7 @@ add_qtc_plugin(Designer
+   PLUGIN_CLASS DesignerPlugin
+   CONDITION TARGET Qt::DesignerComponentsPrivate AND TARGET Qt::Designer
+   DEPENDS designerintegrationv2
+-    Qt::Designer Qt::PrintSupport Qt::DesignerComponentsPrivate
++    Qt::Designer Qt::PrintSupport Qt::DesignerComponentsPrivate Qt::GuiPrivate
+   PLUGIN_DEPENDS Core CppEditor ProjectExplorer QtSupport ResourceEditor TextEditor
+   PLUGIN_TEST_DEPENDS CppEditor
+   SOURCES
+diff --git a/src/plugins/designer/formeditor.cpp b/src/plugins/designer/formeditor.cpp
+index ad97f177..34a1b463 100644
+--- a/src/plugins/designer/formeditor.cpp
++++ b/src/plugins/designer/formeditor.cpp
+@@ -30,6 +30,7 @@
+ #include <utils/qtcassert.h>
+ #include <utils/qtcsettings.h>
+ #include <utils/stringutils.h>
++#include <utils/stylehelper.h>
+ #include <utils/theme/theme.h>
+ 
+ #include <aggregation/aggregate.h>
+@@ -59,10 +60,16 @@
+ #include <QPrintDialog>
+ #include <QPrinter>
+ #include <QStyle>
++#include <QStyleHints>
+ #include <QTime>
+ #include <QToolBar>
+ #include <QVBoxLayout>
+ 
++#ifdef Q_OS_ANDROID
++#include <QtGui/private/qguiapplication_p.h>
++#include <QtGui/qpa/qplatformtheme.h>
++#endif
++
+ #include <algorithm>
+ 
+ static const char settingsGroupC[] = "Designer";
+@@ -778,6 +785,25 @@ Command *FormEditorData::addToolAction(QAction *a, const Context &context, Id id
+     return command;
+ }
+ 
++// A form shows the colors its application will have: the system's, not the theme's. On Android
++// that changes with the system's dark mode while Qt Creator runs.
++static QPalette formPalette()
++{
++#ifdef Q_OS_ANDROID
++    if (const QPalette *system = QGuiApplicationPrivate::platformTheme()->palette()) {
++        QPalette palette; // every color set, so that none is taken from the theme
++        for (int group = 0; group < QPalette::NColorGroups; ++group) {
++            for (int role = 0; role < QPalette::NColorRoles; ++role) {
++                palette.setBrush(QPalette::ColorGroup(group), QPalette::ColorRole(role),
++                                 system->brush(QPalette::ColorGroup(group), QPalette::ColorRole(role)));
++            }
++        }
++        return palette;
++    }
++#endif
++    return Theme::initialPalette();
++}
++
+ IEditor *FormEditorData::createEditor()
+ {
+     if (Designer::Constants::Internal::debug)
+@@ -786,7 +812,11 @@ IEditor *FormEditorData::createEditor()
+     m_fwm->closeAllPreviews();
+     QDesignerFormWindowInterface *form = m_fwm->createFormWindow(nullptr);
+     QTC_ASSERT(form, return nullptr);
+-    form->setPalette(Theme::initialPalette());
++    form->setProperty(StyleHelper::C_PLAIN_STYLE, true);
++    form->setPalette(formPalette());
++    connect(qGuiApp->styleHints(), &QStyleHints::colorSchemeChanged, form, [form] {
++        form->setPalette(formPalette());
++    });
+     connect(form, &QDesignerFormWindowInterface::toolChanged, this, [this, form](int index) {
+         toolChanged(form, index);
+     });
 diff --git a/src/plugins/git/gitclient.cpp b/src/plugins/git/gitclient.cpp
 index abc2f9fd..0d1df434 100644
 --- a/src/plugins/git/gitclient.cpp

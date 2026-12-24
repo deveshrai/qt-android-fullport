@@ -1,0 +1,29 @@
+--- a/qttools/src/designer/src/lib/shared/previewmanager.cpp
++++ b/qttools/src/designer/src/lib/shared/previewmanager.cpp
+@@ -656,6 +656,14 @@
+     if (!formWidget)
+         return nullptr;
+ 
++    // qt-android-fullport: Qt Creator shows forms in the colors of the application, not its own
++    // theme's. The preview as well.
++    if (fw->property("plainStyle").toBool()) {
++        formWidget->setProperty("plainStyle", true);
++        if (!formWidget->testAttribute(Qt::WA_SetPalette))
++            formWidget->setPalette(fw->palette());
++    }
++
+     const QString title = tr("%1 - [Preview]").arg(formWidget->windowTitle());
+     formWidget = fakeContainer(formWidget);
+     formWidget->setWindowTitle(title);
+@@ -845,6 +853,11 @@
+                  || (keyEvent->modifiers() == Qt::ControlModifier && key == Qt::Key_Period)
+ #endif
+                  )) {
++                // qt-android-fullport: take the key, or Qt Creator's own shortcut for Escape
++                // leaves the form editor as well.
++                event->accept();
++                if (event->type() == QEvent::ShortcutOverride)
++                    return true;
+                 previewWindow->close();
+                 return true;
+             }
