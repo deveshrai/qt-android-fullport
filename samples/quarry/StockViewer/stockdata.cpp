@@ -104,8 +104,9 @@ void StockData::load(const QString &tickerText, int range)
         ticker, [company, finish, ticker](const QJsonObject &v, const QString &) {
             for (const QJsonValue &q : v.value(QStringLiteral("quotes")).toArray()) {
                 if (q[QStringLiteral("symbol")].toString() == ticker) {
-                    (*company)[QStringLiteral("sector")] = q[QStringLiteral("sectorDisp")].toString();
-                    (*company)[QStringLiteral("industry")] = q[QStringLiteral("industryDisp")].toString();
+                    // Some of Yahoo's answers lack the display names.
+                    (*company)[QStringLiteral("sector")] = q[QStringLiteral("sectorDisp")].toString(q[QStringLiteral("sector")].toString());
+                    (*company)[QStringLiteral("industry")] = q[QStringLiteral("industryDisp")].toString(q[QStringLiteral("industry")].toString());
                 }
             }
             finish();

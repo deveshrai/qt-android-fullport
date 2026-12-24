@@ -254,6 +254,7 @@ ApplicationWindow {
                                         readonly property string url: window.data ? window.data.links[modelData[1]] : ""
                                         text: modelData[0]
                                         enabled: url !== ""
+                                        opacity: enabled ? 1 : 0.5
                                         onClicked: Qt.openUrlExternally(url)
                                     }
                                 }

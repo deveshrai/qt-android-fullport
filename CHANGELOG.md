@@ -31,8 +31,12 @@
   black until something else in the window changed.
 
 **Fixed**
+- Opening a project for the first time no longer brings up the screen keyboard, which covered part of the
+  *Configure Project* page.
 - *Run* on a device that hasn't allowed debugging from Quarry says so and opens *Devices…*. It used to
   say that the device didn't support the architecture.
+- *Stock Dashboard* and *Stock Viewer* always show the sector and industry. Some of Yahoo's answers lack
+  the names they looked for.
 - *Photo Organizer* says "1 copy", not "1 copies".
 
 ## 0.2.a3
