@@ -14,7 +14,7 @@ macx {
 QMAKE_CFLAGS_DEBUG += -O3
 QMAKE_CXXFLAGS_DEBUG += -O3
 QMAKE_CFLAGS_WARN_ON =
-!msvc: QMAKE_CXXFLAGS += -Wno-unused-function -Wno-unused-parameter
+!msvc: QMAKE_CXXFLAGS_WARN_ON += -Wno-unused-function -Wno-unused-parameter -Wno-deprecated-declarations
 
 SOURCES += \
     $$GGML/src/ggml.c \

@@ -96,8 +96,10 @@ public:
 protected:
     void paintEvent(QPaintEvent *event) override;
     bool hitButton(const QPoint &pos) const override { return rect().contains(pos); }
+    void checkStateSet() override;
 
 private:
+    void slide();
     QVariantAnimation *m_slide;
     qreal m_at = 0;
 };

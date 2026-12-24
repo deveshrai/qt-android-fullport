@@ -407,16 +407,28 @@ Switch::Switch(QWidget *parent)
     setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
     m_slide->setDuration(140);
     connect(m_slide, &QVariantAnimation::valueChanged, this, [this](const QVariant &v) { m_at = v.toReal(); update(); });
-    connect(this, &QCheckBox::toggled, this, [this](bool on) {
-        m_slide->stop();
-        if (isVisible()) {
-            m_slide->setStartValue(m_at);
-            m_slide->setEndValue(on ? 1.0 : 0.0);
-            m_slide->start();
-        } else {
-            m_at = on;
-        }
-    });
+    connect(this, &QCheckBox::toggled, this, &Switch::slide);
+}
+
+// Also when the app sets it with its signals blocked.
+void Switch::checkStateSet()
+{
+    QCheckBox::checkStateSet();
+    slide();
+}
+
+void Switch::slide()
+{
+    const qreal to = isChecked() ? 1 : 0;
+    m_slide->stop();
+    if (isVisible() && m_at != to) {
+        m_slide->setStartValue(m_at);
+        m_slide->setEndValue(to);
+        m_slide->start();
+    } else {
+        m_at = to;
+        update();
+    }
 }
 
 QSize Switch::sizeHint() const { return {em(2.9), em(1.6)}; }

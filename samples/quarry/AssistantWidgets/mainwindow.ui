@@ -1,0 +1,97 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>MainWindow</class>
+ <widget class="QMainWindow" name="MainWindow">
+  <property name="geometry">
+   <rect>
+    <x>0</x>
+    <y>0</y>
+    <width>1280</width>
+    <height>820</height>
+   </rect>
+  </property>
+  <property name="windowTitle">
+   <string>Assistant</string>
+  </property>
+  <widget class="QWidget" name="centralwidget">
+   <layout class="QVBoxLayout" name="outer">
+    <item>
+     <layout class="QHBoxLayout" name="row">
+      <property name="spacing">
+       <number>8</number>
+      </property>
+      <item>
+       <widget class="SessionsPage" name="sessions" native="true">
+       </widget>
+      </item>
+      <item>
+       <widget class="ChatPage" name="chat" native="true">
+       </widget>
+      </item>
+      <item>
+       <widget class="QFrame" name="panel">
+        <layout class="QVBoxLayout" name="panelColumn">
+         <item>
+          <widget class="QTabBar" name="tabs">
+          </widget>
+         </item>
+         <item>
+          <widget class="QStackedWidget" name="pages">
+           <widget class="ModelPage" name="model">
+           </widget>
+           <widget class="ToolsPage" name="tools">
+           </widget>
+           <widget class="ProjectPage" name="project">
+           </widget>
+          </widget>
+         </item>
+        </layout>
+       </widget>
+      </item>
+     </layout>
+    </item>
+    <item>
+     <widget class="NavPane" name="nav" native="true">
+     </widget>
+    </item>
+   </layout>
+  </widget>
+ </widget>
+ <customwidgets>
+  <customwidget>
+   <class>ChatPage</class>
+   <extends>QWidget</extends>
+   <header>chatpage.h</header>
+   <container>1</container>
+  </customwidget>
+  <customwidget>
+   <class>ModelPage</class>
+   <extends>QScrollArea</extends>
+   <header>modelpage.h</header>
+  </customwidget>
+  <customwidget>
+   <class>NavPane</class>
+   <extends>QWidget</extends>
+   <header>kit.h</header>
+   <container>1</container>
+  </customwidget>
+  <customwidget>
+   <class>ProjectPage</class>
+   <extends>QScrollArea</extends>
+   <header>projectpage.h</header>
+  </customwidget>
+  <customwidget>
+   <class>SessionsPage</class>
+   <extends>QWidget</extends>
+   <header>sessionspage.h</header>
+   <container>1</container>
+  </customwidget>
+  <customwidget>
+   <class>ToolsPage</class>
+   <extends>QScrollArea</extends>
+   <header>toolspage.h</header>
+  </customwidget>
+ </customwidgets>
+ <resources/>
+ <connections/>
+</ui>

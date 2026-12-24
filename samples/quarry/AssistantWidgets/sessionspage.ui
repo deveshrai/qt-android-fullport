@@ -1,0 +1,126 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>SessionsPage</class>
+ <widget class="QWidget" name="SessionsPage">
+  <property name="geometry">
+   <rect>
+    <x>0</x>
+    <y>0</y>
+    <width>300</width>
+    <height>720</height>
+   </rect>
+  </property>
+  <layout class="QVBoxLayout" name="column">
+   <item>
+    <layout class="QHBoxLayout" name="brandRow">
+     <property name="spacing">
+      <number>8</number>
+     </property>
+     <item>
+      <widget class="QLabel" name="logo">
+       <property name="text">
+        <string/>
+       </property>
+       <property name="alignment">
+        <set>Qt::AlignmentFlag::AlignCenter</set>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <layout class="QVBoxLayout" name="brandNames">
+       <item>
+        <widget class="QLabel" name="brand">
+         <property name="text">
+          <string>Assistant</string>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="QLabel" name="brandNote">
+         <property name="text">
+          <string>runs on this device</string>
+         </property>
+        </widget>
+       </item>
+      </layout>
+     </item>
+    </layout>
+   </item>
+   <item>
+    <widget class="QPushButton" name="newChat">
+     <property name="text">
+      <string>New chat</string>
+     </property>
+     <property name="icon">
+      <iconset resource="resources.qrc">
+<normaloff>:/icons/square-pen.svg</normaloff>:/icons/square-pen.svg</iconset>
+     </property>
+     <property name="primary" stdset="0">
+      <bool>true</bool>
+     </property>
+    </widget>
+   </item>
+   <item>
+    <widget class="QLabel" name="chatsTitle">
+     <property name="text">
+      <string>CHATS</string>
+     </property>
+     <property name="section" stdset="0">
+      <bool>true</bool>
+     </property>
+    </widget>
+   </item>
+   <item>
+    <widget class="QLabel" name="empty">
+     <property name="text">
+      <string>Your chats are kept here.</string>
+     </property>
+     <property name="wordWrap">
+      <bool>true</bool>
+     </property>
+    </widget>
+   </item>
+   <item>
+    <widget class="QListView" name="list">
+    </widget>
+   </item>
+   <item>
+    <widget class="QFrame" name="statusBox">
+     <layout class="QHBoxLayout" name="statusRow">
+      <property name="spacing">
+       <number>8</number>
+      </property>
+      <item>
+       <widget class="Dot" name="statusDot" native="true">
+       </widget>
+      </item>
+      <item>
+       <widget class="ElideLabel" name="status">
+        <property name="text">
+         <string>Qwen2.5 1.5B · built in</string>
+        </property>
+       </widget>
+      </item>
+     </layout>
+    </widget>
+   </item>
+  </layout>
+ </widget>
+ <customwidgets>
+  <customwidget>
+   <class>Dot</class>
+   <extends>QWidget</extends>
+   <header>kit.h</header>
+   <container>1</container>
+  </customwidget>
+  <customwidget>
+   <class>ElideLabel</class>
+   <extends>QLabel</extends>
+   <header>kit.h</header>
+  </customwidget>
+ </customwidgets>
+ <resources>
+  <include location="resources.qrc"/>
+ </resources>
+ <connections/>
+</ui>
