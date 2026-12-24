@@ -39,3 +39,7 @@ Android the console scrolls with a finger (`QScroller`); the editor keeps drag-t
 
 Font: [JetBrains Mono](https://www.jetbrains.com/lp/mono/) (no-ligatures cut), SIL Open Font
 License (`fonts/OFL.txt`).
+
+## License
+
+MIT or Apache-2.0, as you like: see `LICENSE.txt`.

@@ -97,7 +97,9 @@ MainWindow::MainWindow(QWidget *parent)
                            tr("<b>JS Pad</b><p>A small JavaScript editor with a console, built "
                               "with Qt Widgets; scripts run in Qt's QJSEngine.</p>"
                               "<p>A port of the PeroxIDE sample of the same name. Font: "
-                              "JetBrains Mono (SIL Open Font License).</p>"));
+                              "JetBrains Mono (SIL Open Font License 1.1).</p>"
+                              "<p>Free to use in your own apps: MIT or Apache-2.0 license. "
+                              "Made with Qt, under the LGPL version 3.</p>"));
     });
 
     // The console's input line, with history.

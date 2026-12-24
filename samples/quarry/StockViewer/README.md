@@ -16,3 +16,7 @@ with Qt Network and gives plain maps; the same file is in the Qt Quick
 
 Wide: the chart beside the day's numbers and the company, the history under them. Narrow:
 everything in one column, and the history drops High and Low.
+
+## License
+
+MIT or Apache-2.0, as you like: see `LICENSE.txt`.

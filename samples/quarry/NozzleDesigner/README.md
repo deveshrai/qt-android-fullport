@@ -29,3 +29,7 @@ Export are tabs below; wider, the inputs go in a sidebar, and wider still the re
 their own column.
 
     --view 0|1|2   --cluster N   --altitude KM   --export DIR (writes STL, STEP, CSV; quits)
+
+## License
+
+MIT or Apache-2.0, as you like: see `LICENSE.txt`.

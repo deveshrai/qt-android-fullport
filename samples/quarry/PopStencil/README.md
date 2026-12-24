@@ -35,3 +35,7 @@ runs along the bottom. On a wider screen the settings go in a sidebar.
   and the CPU backend; the GPU backends were left out.
 - `sample/flower.jpg`: from Qt's composition example, BSD-3-Clause.
 - The model: U²-Net (Qin et al., Apache-2.0), as published by rembg.
+
+## License
+
+MIT or Apache-2.0, as you like: see `LICENSE.txt`.

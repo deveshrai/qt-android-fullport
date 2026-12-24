@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Package QtIDE (io.qtide): Qt Creator for Android plus everything it needs on the device.
 
-    scripts/package-ide-apk.py [--skip-gradle]
+    scripts/package-ide-apk.py [--dev] [--skip-gradle]
+
+Writes dist/Quarry-<VERSION>.apk. --dev makes a debuggable one, so that `adb shell run-as
+io.qtide` works (scripts/qtide-shell.sh, scripts/uitest.py).
 
 Inputs (built earlier):
   dist/qt/6.12.0/android_arm64_v8a   scripts/build-qt-android.sh
@@ -69,6 +72,19 @@ def write(p, text, mode=0o644):
     os.chmod(p, mode)
 
 
+def version():
+    """VERSION ("0.2", then "0.2.a0" ... "0.2.a9", "0.2.aa" ... "0.2.az", "0.2.b0" ...) and the
+    number Android compares to tell an update from a downgrade."""
+    with open(f"{ROOT}/VERSION") as f:
+        name = f.read().strip()
+    major, minor, *build = name.split(".")
+    n = 0
+    if build:
+        digits = "0123456789abcdefghijklmnopqrstuvwxyz"
+        n = 1 + (ord(build[0][0]) - ord("a")) * 36 + digits.index(build[0][1])
+    return name, int(major) * 1000000 + int(minor) * 10000 + n
+
+
 def link(target, p):
     os.makedirs(os.path.dirname(p), exist_ok=True)
     if os.path.lexists(p):
@@ -100,6 +116,13 @@ def rewrite_text_tree(root, pairs):
 def stage_toolchain(dst):
     shutil.copytree(f"{ROOT}/dist/toolchain-set/usr", f"{dst}/usr", symlinks=True)
     os.makedirs(f"{dst}/usr/tmp", exist_ok=True)
+    # The license texts the packages' share/doc/*/copyright link to (package termux-licenses).
+    os.makedirs(f"{dst}/usr/share/LICENSES")
+    git = ["git", "-C", f"{ROOT}/build/termux-packages"]
+    for path in subprocess.run([*git, "ls-tree", "-r", "--name-only", "origin/HEAD", "packages/termux-licenses/LICENSES/"],
+                               capture_output=True, text=True, check=True).stdout.splitlines():
+        with open(f"{dst}/usr/share/LICENSES/{os.path.basename(path)}", "wb") as f:
+            f.write(subprocess.run([*git, "show", f"origin/HEAD:{path}"], capture_output=True, check=True).stdout)
     # What Termux's openjdk-17 postinst does (update-alternatives): put the JDK tools on PATH.
     jbin = f"{dst}/usr/lib/jvm/java-17-openjdk/bin"
     for t in sorted(os.listdir(jbin)):
@@ -212,7 +235,9 @@ def stage_sdk(dst):
     s = f"{dst}/opt/sdk"
     src = f"{ROOT}/dist/payload/sdk"
     shutil.copytree(f"{src}/platforms", f"{s}/platforms", symlinks=True)
-    shutil.copytree(f"{src}/licenses", f"{s}/licenses")
+    # Not Google's licenses/ folder: its files record that someone accepted the SDK license, and
+    # that is for each user to do when Quarry's SDK manager or Gradle downloads something.
+    write(f"{s}/.quarry", "Installed by Quarry. Packages added here with the SDK manager survive updates.\n")
     b = f"{s}/build-tools/{BT}"
     shutil.copytree(f"{src}/build-tools/lib", f"{b}/lib")
     for f in ("source.properties", "package.xml", "core-lambda-stubs.jar"):
@@ -256,6 +281,10 @@ def stage_qtcreator(dst):
     for lp in ("luals", "rustls", "luatests", "tellajoke"):
         shutil.rmtree(f"{q}/share/qtcreator/lua-plugins/{lp}", ignore_errors=True)
     shutil.copytree(f"{src}/libexec", f"{q}/libexec", symlinks=True)
+    # Tools > External: a QML viewer without a window to show it in, and vi, which isn't here.
+    for tool in ("qml", "qmlscene", "vi"):
+        os.remove(f"{q}/share/qtcreator/externaltools/{tool}.xml")
+    shutil.copy2(f"{ROOT}/CHANGELOG.md", f"{q}/share/qtcreator/changelog/quarry.md")
     os.makedirs(f"{q}/bin", exist_ok=True)           # applicationDirPath() on Android
     os.makedirs(f"{q}/lib/qtcreator/plugins", exist_ok=True)  # links made at runtime
     # Install settings: defaults for the user settings (Android SDK/NDK/JDK locations).
@@ -324,6 +353,12 @@ def stage_fonts(dst):
     shutil.copytree(f"{ROOT}/assets/fonts", f"{dst}/opt/fonts")
 
 
+def stage_licenses(dst):
+    # Help > Licenses: what everything in the APK is, and its license texts.
+    subprocess.run([sys.executable, f"{ROOT}/scripts/collect-licenses.py"], check=True)
+    shutil.copytree(f"{ROOT}/build/licenses", f"{dst}/opt/licenses")
+
+
 def stage_samples(dst):
     # Quarry's own samples (ports of PeroxIDE's), copied to ~/projects on first start. Each gets
     # a version (a hash of its files): Quarry replaces an unchanged copy when it changes.
@@ -387,6 +422,7 @@ COMPONENTS = [  # name, root (relative to files/), stage function
     ("docs", "opt/qt-docs", stage_docs),
     ("samples", "opt/quarry-samples", stage_samples),
     ("fonts", "opt/fonts", stage_fonts),
+    ("licenses", "opt/licenses", stage_licenses),
 ]
 
 
@@ -426,6 +462,7 @@ def pack(args):
 
 def main():
     ap = argparse.ArgumentParser()
+    ap.add_argument("--dev", action="store_true", help="debuggable, for run-as and the test scripts")
     ap.add_argument("--skip-gradle", action="store_true", help="only stage and pack assets")
     args = ap.parse_args()
 
@@ -462,6 +499,12 @@ def main():
     for d in ("res", "src"):  # resources, and Quarry's own Java (io.qtide.*)
         if os.path.isdir(f"{ROOT}/android-ide/{d}"):
             shutil.copytree(f"{ROOT}/android-ide/{d}", f"{APKSRC}/{d}", dirs_exist_ok=True)
+    if args.dev:
+        p = f"{APKSRC}/build.gradle"
+        with open(p) as f:
+            s = f.read()
+        assert s.count("debuggable false") == 1
+        write(p, s.replace("debuggable false", "debuggable true"))
     if args.skip_gradle:
         return
 
@@ -497,8 +540,8 @@ def main():
     s["android-app-name"] = "Quarry"
     s["android-min-sdk-version"] = "28"
     s["android-target-sdk-version"] = "28"
-    s["android-version-code"] = "1"
-    s["android-version-name"] = "0.1.0"
+    s["android-version-name"], code = version()
+    s["android-version-code"] = str(code)
     s["android-legacy-packaging"] = True
     s["extraLibraryDirs"] = [libdir, f"{libdir}/plugins"]
     settings = f"{ROOT}/build/ide-apk/deployment-settings.json"
@@ -581,7 +624,7 @@ def main():
                         "-keyalg", "RSA", "-keysize", "3072", "-validity", "10000"], check=True)
     bt = f"{MAC_SDK}/build-tools/{BT}"
     aligned = f"{ROOT}/build/ide-apk/qtide-aligned.apk"
-    final = f"{ROOT}/dist/QtIDE-0.1.0-arm64-v8a.apk"
+    final = f"{ROOT}/dist/Quarry-{version()[0]}{'-dev' if args.dev else ''}.apk"
     subprocess.run([f"{bt}/zipalign", "-f", "-p", "4", unsigned, aligned], check=True)
     subprocess.run([f"{JAVA_HOME}/bin/java", "-jar", f"{bt}/lib/apksigner.jar", "sign", "--ks", ks,
                     "--ks-pass", "pass:qtide-dev", "--out", final, aligned], check=True)

@@ -29,3 +29,7 @@ Wide: the activities in a sidebar, the map, profile and numbers side by side. Na
 
     appTrackExplorer --page map --open 3 --cursor 0.4   # the third activity, cursor 40 % along
     appTrackExplorer --offline                          # fetch no tiles this time
+
+## License
+
+MIT or Apache-2.0, as you like: see `LICENSE.txt`.

@@ -39,3 +39,7 @@ font (`FontMetrics`), not pixels.
 | `BoardsPage.qml`, `BoardPage.qml`, `WorkPage.qml`, `SettingsPage.qml` | the pages |
 | `KanbanColumn.qml`, `CardItem.qml`, `CardPanel.qml`, `Chip.qml` | a column, a card (and dragging it), the card's panel, a label |
 | `Theme.qml` | colours (a singleton) |
+
+## License
+
+MIT or Apache-2.0, as you like: see `LICENSE.txt`.

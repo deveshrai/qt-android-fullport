@@ -20,3 +20,7 @@ graph of up to three functions, and a 3D surface you turn with a finger or the m
 
 Made in Quarry: File → New Project → Qt Quick Application (with Git), then these files;
 built, deployed and run with Ctrl+R on a Galaxy Tab in DeX.
+
+## License
+
+MIT or Apache-2.0, as you like: see `LICENSE.txt`.

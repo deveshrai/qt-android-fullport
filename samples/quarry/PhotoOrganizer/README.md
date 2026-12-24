@@ -30,7 +30,7 @@ and a wide grid. Phone: the navigation bar along the bottom and three columns.
   (`sample.cpp`, `exif.cpp`): cameras, exposures, some with places, a few favourites and an album.
 
 `exif.cpp` reads the few EXIF tags shown (and writes them for the samples): no library needed.
-The icons are Lucide's (ISC licence), coloured by a small image provider (`icons.cpp`).
+The icons are Lucide's (ISC license), coloured by a small image provider (`icons.cpp`).
 
     appPhotoOrganizer --page albums|duplicates|settings
     appPhotoOrganizer --album 2        # an album (1 is Favourites)
@@ -38,3 +38,7 @@ The icons are Lucide's (ISC licence), coloured by a small image provider (`icons
     appPhotoOrganizer --dups 1         # look for copies
 
 Not done: HEIC (Qt has no reader for it everywhere), videos, place names.
+
+## License
+
+MIT or Apache-2.0, as you like: see `LICENSE.txt`.

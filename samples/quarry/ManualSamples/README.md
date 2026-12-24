@@ -26,3 +26,7 @@ Wide, the topics sit in a list beside the page; on a phone the list is a page of
 and a topic opens over it with a back arrow.
 
     --topic N    open on the Nth topic
+
+## License
+
+MIT or Apache-2.0, as you like: see `LICENSE.txt`.

@@ -374,3 +374,21 @@ turned off (`ADB_LOCAL_TRANSPORT_MAX_PORT=5553`), so only Wireless debugging was
   shortcuts, with the on-screen keyboard showing or not. Input methods that compose characters
   (Chinese, Japanese, Korean, Vietnamese, Amharic) keep the old route. 🔧 Those not checked.
 - ✅📱 Escape closes dialogs like Devices. It used to go to the editor and leave them open behind.
+
+## Every menu item and button (0.2, 2026-12-24)
+
+Done with `scripts/uitest.py` on the tablet emulator (Android 17), with a CMake Widgets project in Git.
+It triggers each item, records and photographs what opens, watches the log for crashes and failed
+checks, and closes it again. Items that act on text, files or processes were checked by their result.
+
+- ✅ File, Edit, View, Build, Debug, Tools, Window and Help. The text actions were checked by what they
+  did to a file (22 of them), the Build items by running each to its end.
+- ✅ Debugging: break on main, step over, into and out, by instruction, continue, interrupt, detach,
+  stop, abort.
+- ✅ Buttons of the mode bar, editors, output panes, sidebar views, form editor, Projects, Help and
+  Extensions, and every Preferences page.
+- ✅ Leaving Quarry during a build: it finishes (QuarryWork.java, a foreground service).
+- 🔧 Known: *View › Output › Maximize* logs a failed check when every mode is hidden; *Rewrap Paragraph*
+  loses the `//` of a comment that is a single long line. Both are Qt Creator's own.
+- Not tried: Gerrit and SSH (there is no ssh program), GitHub pull requests, extensions from the online
+  store, FASTBuild, and actually accepting Google's license to install a platform.

@@ -46,7 +46,7 @@ Flickable {
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
                 color: Theme.muted
-                text: qsTr("A music and podcast player made with Qt Quick and Qt Multimedia: a port of PeroxIDE's music-player sample. The sample albums and podcast are made by the app itself.")
+                text: qsTr("A music and podcast player made with Qt Quick and Qt Multimedia: a port of PeroxIDE's music-player sample. The sample albums and podcast are made by the app itself.\n\nFree to use in your own apps: MIT or Apache-2.0 license (LICENSE.txt). Icons: Lucide, ISC and MIT licenses. Made with Qt, under the LGPL version 3.")
             }
         }
     }

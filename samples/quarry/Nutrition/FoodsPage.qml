@@ -29,6 +29,7 @@ Item {
                 Button { text: qsTr("Look up"); onClicked: Nutrition.lookUpBarcode(code.text) }
             }
             Text { visible: page.barcodeNote !== ""; text: page.barcodeNote; color: "#b45309"; wrapMode: Text.Wrap; Layout.fillWidth: true }
+            Text { text: qsTr("Data: Open Food Facts, under the Open Database License."); color: "#64748b"; font.pixelSize: page.em * 0.8; wrapMode: Text.Wrap; Layout.fillWidth: true }
             RowLayout {
                 visible: page.found !== null
                 Layout.fillWidth: true

@@ -84,10 +84,10 @@ android {
         }
     }
 
-    // qtide (dev builds): debuggable so tests can use `adb shell run-as io.qtide`.
+    // qtide: scripts/package-ide-apk.py --dev turns this on, for `adb shell run-as io.qtide`.
     buildTypes {
         release {
-            debuggable true
+            debuggable false
         }
     }
 

@@ -1,4 +1,6 @@
-# QtIDE: Qt Creator on Android, architecture
+# Quarry: Qt Creator on Android, architecture
+
+Quarry was first called QtIDE; the package name `io.qtide` and some file names still say so.
 
 Goal: Qt Creator runs natively on arm64 Android 12+ tablets and builds, deploys and runs
 Qt 6 Android apps on the device. Done means every Qt example for the shipped modules that
@@ -34,7 +36,8 @@ files/
   usr/                                 Toolchain Set (bin, lib, lib/jvm/java-17-openjdk, share …)
   opt/qt/6.12.0/android_arm64_v8a/    Qt for Android, own host tools
   opt/ndk/27.3.13750724/               shim NDK
-  opt/sdk/                             android.jar, build-tools, platform-tools (adb)
+  opt/sdk/                             android.jar, build-tools, platform-tools (adb), and what the user installs
+  opt/licenses/                        licenses.json and texts/, for Help > Licenses (scripts/collect-licenses.py)
   home/                                $HOME: projects, .gradle, .android/debug.keystore
 ```
 

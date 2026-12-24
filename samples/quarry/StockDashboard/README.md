@@ -13,3 +13,7 @@ registered for QML as `Stocks.StockData`. The watchlist refreshes every minute.
 
 Wide: the watchlist is a sidebar. Narrow (a phone): it becomes a strip of chips under the
 search, and the cards stack.
+
+## License
+
+MIT or Apache-2.0, as you like: see `LICENSE.txt`.

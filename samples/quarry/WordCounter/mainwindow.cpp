@@ -50,5 +50,7 @@ void MainWindow::on_about_clicked()
 {
     QMessageBox::about(this, tr("About Word Counter"),
                        tr("<b>Word Counter</b><p>An example app made with Quarry, "
-                          "ported from PeroxIDE's word-counter sample.</p>"));
+                          "ported from PeroxIDE's word-counter sample.</p>"
+                          "<p>Free to use in your own apps: MIT or Apache-2.0 license. "
+                          "Made with Qt, under the LGPL version 3.</p>"));
 }

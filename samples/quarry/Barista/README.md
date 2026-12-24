@@ -27,3 +27,7 @@ run with Quarry on Android; the same source runs on desktop Qt (CMake).
 | `DrinkTile.qml`, `Gauge.qml`, `Segmented.qml` | a drink on the menu, a gauge, a row of choices |
 
 Wide screens show the machine beside the menu; narrow ones put it on top and scroll.
+
+## License
+
+MIT or Apache-2.0, as you like: see `LICENSE.txt`.

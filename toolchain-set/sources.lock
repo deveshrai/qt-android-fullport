@@ -1,0 +1,1180 @@
+{
+ "aapt": {
+  "version": "16.0.0.4-4",
+  "recipe": "aapt",
+  "commit": "a7e14ba66fae1c2f54149fa633dba8988e987d98",
+  "license": "Apache-2.0",
+  "homepage": "https://github.com/termux/android-build-tools",
+  "source": [
+   {
+    "url": "git+https://github.com/termux/android-build-tools",
+    "sha256": "SKIP_CHECKSUM"
+   }
+  ]
+ },
+ "aapt2": {
+  "version": "16.0.0.4-4",
+  "recipe": "aapt",
+  "commit": "a7e14ba66fae1c2f54149fa633dba8988e987d98",
+  "license": "Apache-2.0",
+  "homepage": "https://github.com/termux/android-build-tools",
+  "source": [
+   {
+    "url": "git+https://github.com/termux/android-build-tools",
+    "sha256": "SKIP_CHECKSUM"
+   }
+  ]
+ },
+ "abseil-cpp": {
+  "version": "20260817.0",
+  "recipe": "abseil-cpp",
+  "commit": "e97a9479c533ae5c45b426399d2a3cdbfab0806d",
+  "license": "Apache-2.0",
+  "homepage": "https://abseil.io/",
+  "source": [
+   {
+    "url": "https://github.com/abseil/abseil-cpp/archive/refs/tags/20260817.0.tar.gz",
+    "sha256": "f7e05179df39c45434cad433f5783840bb3788ef322976f9138bc6b72b3a107d"
+   }
+  ]
+ },
+ "aidl": {
+  "version": "16.0.0.4-4",
+  "recipe": "aapt",
+  "commit": "a7e14ba66fae1c2f54149fa633dba8988e987d98",
+  "license": "Apache-2.0",
+  "homepage": "https://github.com/termux/android-build-tools",
+  "source": [
+   {
+    "url": "git+https://github.com/termux/android-build-tools",
+    "sha256": "SKIP_CHECKSUM"
+   }
+  ]
+ },
+ "android-tools": {
+  "version": "37.0.1",
+  "recipe": "android-tools",
+  "commit": "d58945fc9804bfdc9e9fd937e5c35bf659c654d1",
+  "license": "Apache-2.0, BSD 2-Clause",
+  "homepage": "https://developer.android.com/",
+  "source": [
+   {
+    "url": "https://github.com/nmeum/android-tools/releases/download/37.0.1/android-tools-37.0.1.tar.xz",
+    "sha256": "bf9647dd9cdfebf9540765c075c002b4a562bae911d226ef47be4db38a37cc03"
+   }
+  ]
+ },
+ "attr": {
+  "version": "2.6.0",
+  "recipe": "attr",
+  "commit": "dd63eaf5842f7420cfebde7231d71eb729a3fa76",
+  "license": "GPL-2.0",
+  "homepage": "http://savannah.nongnu.org/projects/attr/",
+  "source": [
+   {
+    "url": "http://download.savannah.gnu.org/releases/attr/attr-2.6.0.tar.gz",
+    "sha256": "d42fa374513180bb48cb11a46696f488240e5124ff1e6ad88b0abff706985612"
+   }
+  ]
+ },
+ "bash": {
+  "version": "5.3.20",
+  "recipe": "bash",
+  "commit": "26d76d4f562998a7abfeba1513347c2256afc5c8",
+  "license": "GPL-3.0",
+  "homepage": "https://www.gnu.org/software/bash/",
+  "source": [
+   {
+    "url": "https://mirrors.kernel.org/gnu/bash/bash-5.3.tar.gz",
+    "sha256": "0d5cd86965f869a26cf64f4b71be7b96f90a3ba8b3d74e27e8e9d9d5550f31ba"
+   }
+  ]
+ },
+ "brotli": {
+  "version": "1.2.1",
+  "recipe": "brotli",
+  "commit": "e97a9479c533ae5c45b426399d2a3cdbfab0806d",
+  "license": "MIT",
+  "homepage": "https://github.com/google/brotli",
+  "source": [
+   {
+    "url": "https://github.com/google/brotli/archive/refs/tags/v1.2.1.tar.gz",
+    "sha256": "98d35d11a78dc453aebb7d10c3748f3f73ff78c8267c0dc697b8631f67bf7e8f"
+   }
+  ]
+ },
+ "ca-certificates": {
+  "version": "1:2026.12.03",
+  "recipe": "ca-certificates",
+  "commit": "e8f03043ef0199f36cb5d3f39f64be75497d3ae3",
+  "license": "MPL-2.0",
+  "homepage": "https://curl.se/docs/caextract.html",
+  "source": [
+   {
+    "url": "https://curl.se/ca/cacert-2026-12-03.pem",
+    "sha256": "e356a5219f234da64b8589947e3a6f1ed9fc0906358c8d354d804bf3c0ff2f12"
+   }
+  ]
+ },
+ "ca-certificates-java": {
+  "version": "1:2026.12.03",
+  "recipe": "ca-certificates",
+  "commit": "e8f03043ef0199f36cb5d3f39f64be75497d3ae3",
+  "license": "MPL-2.0",
+  "homepage": "https://curl.se/docs/caextract.html",
+  "source": [
+   {
+    "url": "https://curl.se/ca/cacert-2026-12-03.pem",
+    "sha256": "e356a5219f234da64b8589947e3a6f1ed9fc0906358c8d354d804bf3c0ff2f12"
+   }
+  ]
+ },
+ "clang": {
+  "version": "21.1.8-3",
+  "recipe": "libllvm",
+  "commit": "983a24a5a4c99d1626bbccf29dd86ab4cd804405",
+  "license": "Apache-2.0, NCSA",
+  "homepage": "https://clang.llvm.org/",
+  "source": [
+   {
+    "url": "https://github.com/llvm/llvm-project/releases/download/llvmorg-21.1.8/llvm-project-21.1.8.src.tar.xz",
+    "sha256": "4633a23617fa31a3ea51242586ea7fb1da7140e426bd62fc164261fe036aa142"
+   }
+  ]
+ },
+ "cmake": {
+  "version": "4.5.2",
+  "recipe": "cmake",
+  "commit": "336b00e8f19fba9de5ea135d53b2e9e1ba123103",
+  "license": "BSD 3-Clause",
+  "homepage": "https://cmake.org/",
+  "source": [
+   {
+    "url": "https://www.cmake.org/files/v4.5/cmake-4.5.2.tar.gz",
+    "sha256": "643d30d1e939eaf827a9a8c4f1ec3ff67c2f6df9f8b90dc523f2c37eb545a2a7"
+   }
+  ]
+ },
+ "coreutils": {
+  "version": "9.12-1",
+  "recipe": "coreutils",
+  "commit": "1cc170ba842a72389eadd041a46060fd5ac20e05",
+  "license": "GPL-3.0",
+  "homepage": "https://www.gnu.org/software/coreutils/",
+  "source": [
+   {
+    "url": "https://mirrors.kernel.org/gnu/coreutils/coreutils-9.12.tar.xz",
+    "sha256": "a480198559733e9b3da999e90543ac6f888a2caa544d8d664c5a1f17e528e210"
+   }
+  ]
+ },
+ "curl": {
+  "version": "8.24.0-1",
+  "recipe": "libcurl",
+  "commit": "6f5df241d6c7982a5f13748e2ac192ca5d73dcb6",
+  "license": "MIT",
+  "homepage": "https://curl.se/",
+  "source": [
+   {
+    "url": "https://github.com/curl/curl/releases/download/curl-8_24_0/curl-8.24.0.tar.xz",
+    "sha256": "fc2186817a3966cc99567da5d7284bcd5ed0538d654a634f666ebeeeebe4b174"
+   }
+  ]
+ },
+ "dash": {
+  "version": "0.5.13.6",
+  "recipe": "dash",
+  "commit": "b1c46f140397143fd7ce021e26b50545908c1b0a",
+  "license": "BSD 3-Clause",
+  "homepage": "http://gondor.apana.org.au/~herbert/dash/",
+  "source": [
+   {
+    "url": "https://git.kernel.org/pub/scm/utils/dash/dash.git/snapshot/dash-0.5.13.6.tar.gz",
+    "sha256": "7cf031480d46e0dd45a42a7c951e482dc850ae63106dc39821350e133d9fe73e"
+   }
+  ]
+ },
+ "diffutils": {
+  "version": "3.12-2",
+  "recipe": "diffutils",
+  "commit": "e97a9479c533ae5c45b426399d2a3cdbfab0806d",
+  "license": "GPL-3.0",
+  "homepage": "https://www.gnu.org/software/diffutils/",
+  "source": [
+   {
+    "url": "https://mirrors.kernel.org/gnu/diffutils/diffutils-3.12.tar.xz",
+    "sha256": "7c8b7f9fc8609141fdea9cece85249d308624391ff61dedaf528fcb337727dfd"
+   }
+  ]
+ },
+ "file": {
+  "version": "5.48-3",
+  "recipe": "libmagic",
+  "commit": "d9a2298a23c54eb188392b2613a4b0cab9aeac9c",
+  "license": "BSD 2-Clause",
+  "homepage": "https://darwinsys.com/file/",
+  "source": [
+   {
+    "url": "https://astron.com/pub/file/file-5.48.tar.gz",
+    "sha256": "ed14656883b23a364b4057c05595d93252da9bc473d30106519519d0da141283"
+   }
+  ]
+ },
+ "findutils": {
+  "version": "4.11.0",
+  "recipe": "findutils",
+  "commit": "26506504d2a8f18357b2ff34509a154a37ced042",
+  "license": "GPL-3.0",
+  "homepage": "https://www.gnu.org/software/findutils/",
+  "source": [
+   {
+    "url": "https://mirrors.kernel.org/gnu/findutils/findutils-4.11.0.tar.xz",
+    "sha256": "bfd19cb06cc71f3352d567e90284d8cdac02ac89774bbeadf0b533b0c11432fd"
+   }
+  ]
+ },
+ "fmt": {
+  "version": "1:12.2.1",
+  "recipe": "fmt",
+  "commit": "b8845019509125f9b67f6b5802de2a4a53dbebbe",
+  "license": "BSD",
+  "homepage": "https://fmt.dev/latest/index.html",
+  "source": [
+   {
+    "url": "https://github.com/fmtlib/fmt/archive/refs/tags/12.2.1.tar.gz",
+    "sha256": "449374d74f31b67796dece454d59b93e6f1538efcce0e9ac78000c98142c139e"
+   }
+  ]
+ },
+ "gawk": {
+  "version": "5.4.2",
+  "recipe": "gawk",
+  "commit": "4009e1fe25bca401d274600935a5f9dc1dfcec36",
+  "license": "GPL-3.0",
+  "homepage": "https://www.gnu.org/software/gawk/",
+  "source": [
+   {
+    "url": "https://mirrors.kernel.org/gnu/gawk/gawk-5.4.2.tar.xz",
+    "sha256": "b95e4909533b5f988c6b5e5539b3b3ddf76e7d7df02ca2e5b5b7d6f62db78e6a"
+   }
+  ]
+ },
+ "gdbm": {
+  "version": "1.26-1",
+  "recipe": "gdbm",
+  "commit": "26506504d2a8f18357b2ff34509a154a37ced042",
+  "license": "GPL-3.0",
+  "homepage": "https://www.gnu.org.ua/software/gdbm/",
+  "source": [
+   {
+    "url": "https://mirrors.kernel.org/gnu/gdbm/gdbm-1.26.tar.gz",
+    "sha256": "6a24504a14de4a744103dcb936be976df6fbe88ccff26065e54c1c47946f4a5e"
+   }
+  ]
+ },
+ "git": {
+  "version": "2.56.1-2",
+  "recipe": "git",
+  "commit": "2f5bbfb2beb72b04c4441729ff8d4ebd944ad130",
+  "license": "GPL-2.0",
+  "homepage": "https://git-scm.com/",
+  "source": [
+   {
+    "url": "https://mirrors.kernel.org/pub/software/scm/git/git-2.56.1.tar.xz",
+    "sha256": "f0b0bf89264b9bd2e1c640363e7529643989da76281600473c50745cd34a607f"
+   }
+  ]
+ },
+ "glib": {
+  "version": "2.90.3",
+  "recipe": "glib",
+  "commit": "b15809c279cb0a751e67afb34df9bb4315bae5ba",
+  "license": "LGPL-2.1",
+  "homepage": "https://developer.gnome.org/glib/",
+  "source": [
+   {
+    "url": "https://download.gnome.org/sources/glib/2.90/glib-2.90.3.tar.xz",
+    "sha256": "03210c169b2e5f122fd7e12070c7423f4fbf9139cecdeb9c6a11ef4d46773574"
+   }
+  ]
+ },
+ "googletest": {
+  "version": "1.18.0",
+  "recipe": "googletest",
+  "commit": "26506504d2a8f18357b2ff34509a154a37ced042",
+  "license": "BSD 3-Clause",
+  "homepage": "https://github.com/google/googletest",
+  "source": [
+   {
+    "url": "https://github.com/google/googletest/archive/refs/tags/v1.18.0.tar.gz",
+    "sha256": "6e3191c1455468b3fc35a417fb565c1c5071aee1b7e7f85e30cf48a98d37d8b5"
+   }
+  ]
+ },
+ "grep": {
+  "version": "3.12-3",
+  "recipe": "grep",
+  "commit": "14d66a8af27fcbf6340156254bb92286d4bfb5fd",
+  "license": "GPL-3.0",
+  "homepage": "https://www.gnu.org/software/grep/",
+  "source": [
+   {
+    "url": "https://mirrors.kernel.org/gnu/grep/grep-3.12.tar.xz",
+    "sha256": "2649b27c0e90e632eadcd757be06c6e9a4f48d941de51e7c0f83ff76408a07b9"
+   }
+  ]
+ },
+ "gzip": {
+  "version": "1.15",
+  "recipe": "gzip",
+  "commit": "eaed25095d9d51a833cc53add5dcfd7ca2302ff0",
+  "license": "GPL-3.0",
+  "homepage": "https://www.gnu.org/software/gzip/",
+  "source": [
+   {
+    "url": "https://mirrors.kernel.org/gnu/gzip/gzip-1.15.tar.xz",
+    "sha256": "9aa0cc780dec156b8282844833b342ab7cb08c25d2cd9a1869cdd0df31deff48"
+   }
+  ]
+ },
+ "jsoncpp": {
+  "version": "1.9.8",
+  "recipe": "jsoncpp",
+  "commit": "26506504d2a8f18357b2ff34509a154a37ced042",
+  "license": "MIT",
+  "homepage": "https://github.com/open-source-parsers/jsoncpp",
+  "source": [
+   {
+    "url": "https://github.com/open-source-parsers/jsoncpp/archive/refs/tags/1.9.8.tar.gz",
+    "sha256": "51828cf3574281d2b79ec2a1c56a9e4c20cc1103711321ea96384cffb8d2d904"
+   }
+  ]
+ },
+ "less": {
+  "version": "710",
+  "recipe": "less",
+  "commit": "007f93e7fa0c8820c8bd73a6fb105f63e83feafe",
+  "license": "GPL-3.0, custom",
+  "homepage": "https://www.greenwoodsoftware.com/less/",
+  "source": [
+   {
+    "url": "https://www.greenwoodsoftware.com/less/less-710.tar.gz",
+    "sha256": "d1008fb78dcae1323ddab664bcb352a61f022b1b131bd8018548e021d975ec7a"
+   }
+  ]
+ },
+ "libacl": {
+  "version": "2.4.0",
+  "recipe": "libacl",
+  "commit": "26506504d2a8f18357b2ff34509a154a37ced042",
+  "license": "LGPL-2.1, GPL-2.0",
+  "homepage": "http://savannah.nongnu.org/projects/acl",
+  "source": [
+   {
+    "url": "https://download.savannah.gnu.org/releases/acl/acl-2.4.0.tar.gz",
+    "sha256": "73c853c3d44e1f693e5a96a986f1bd19d3d0dac2c7d453e796177774bc4e5f6a"
+   }
+  ]
+ },
+ "libandroid-glob": {
+  "version": "0.6-3",
+  "recipe": "libandroid-glob",
+  "commit": "18e1ade601f424b7b2690607c50f5ca1fc6de0de",
+  "license": "BSD 3-Clause",
+  "homepage": "https://man7.org/linux/man-pages/man3/glob.3.html",
+  "source": []
+ },
+ "libandroid-posix-semaphore": {
+  "version": "0.1-4",
+  "recipe": "libandroid-posix-semaphore",
+  "commit": "18e1ade601f424b7b2690607c50f5ca1fc6de0de",
+  "license": "MIT",
+  "homepage": "https://man7.org/linux/man-pages/man7/sem_overview.7.html",
+  "source": []
+ },
+ "libandroid-selinux": {
+  "version": "14.0.0.11-2",
+  "recipe": "libandroid-selinux",
+  "commit": "e3325446daf8a9c807a91b063a20e1f5dc0bf327",
+  "license": "Public Domain",
+  "homepage": "https://selinuxproject.org",
+  "source": [
+   {
+    "url": "git+https://android.googlesource.com/platform/external/selinux",
+    "sha256": "SKIP_CHECKSUM"
+   }
+  ]
+ },
+ "libandroid-shmem": {
+  "version": "0.7",
+  "recipe": "libandroid-shmem",
+  "commit": "26506504d2a8f18357b2ff34509a154a37ced042",
+  "license": "BSD 3-Clause",
+  "homepage": "https://github.com/termux/libandroid-shmem",
+  "source": [
+   {
+    "url": "https://github.com/termux/libandroid-shmem/archive/refs/tags/v0.7.tar.gz",
+    "sha256": "1e5ff8459bc0a8c229dd8a94b27d119987e09ef3414331c2b5ebfff20b98e867"
+   }
+  ]
+ },
+ "libandroid-spawn": {
+  "version": "0.3",
+  "recipe": "libandroid-spawn",
+  "commit": "18e1ade601f424b7b2690607c50f5ca1fc6de0de",
+  "license": "BSD 2-Clause",
+  "homepage": "https://man7.org/linux/man-pages/man3/posix_spawn.3.html",
+  "source": []
+ },
+ "libandroid-support": {
+  "version": "29-1",
+  "recipe": "libandroid-support",
+  "commit": "91fad586ce5408b89711f478cc5e16598403e653",
+  "license": "Apache-2.0, MIT",
+  "homepage": "https://github.com/termux/libandroid-support",
+  "source": [
+   {
+    "url": "https://github.com/termux/libandroid-support/archive/refs/tags/v29.tar.gz",
+    "sha256": "8f74ce0f9cf70ec29f548696c248cac0ba560a2d8916a0fe1cf9316d5f167a80"
+   },
+   {
+    "url": "https://github.com/termux/wcwidth/archive/refs/tags/v4.tar.gz",
+    "sha256": "08489e00f797ffb3b71f9c1894c83e5ebe12c90a2ee0e1f9dc7c6eb29a2ff1a8"
+   }
+  ]
+ },
+ "libarchive": {
+  "version": "3.8.11-1",
+  "recipe": "libarchive",
+  "commit": "cc6ed57276e4447d2f3d89b90082cc2419c9cf1b",
+  "license": "BSD 2-Clause",
+  "homepage": "https://www.libarchive.org/",
+  "source": [
+   {
+    "url": "https://github.com/libarchive/libarchive/releases/download/v3.8.11/libarchive-3.8.11.tar.gz",
+    "sha256": "900fe9fc7237c2b04f090f3c3648de8fe597525771f5035016537ce2d667d12b"
+   }
+  ]
+ },
+ "libbz2": {
+  "version": "1.0.8-8",
+  "recipe": "libbz2",
+  "commit": "26506504d2a8f18357b2ff34509a154a37ced042",
+  "license": "BSD",
+  "homepage": "http://www.bzip.org/",
+  "source": [
+   {
+    "url": "https://fossies.org/linux/misc/bzip2-1.0.8.tar.xz",
+    "sha256": "47fd74b2ff83effad0ddf62074e6fad1f6b4a77a96e121ab421c20a216371a1f"
+   }
+  ]
+ },
+ "libc++": {
+  "version": "30",
+  "recipe": "libc++",
+  "commit": "26506504d2a8f18357b2ff34509a154a37ced042",
+  "license": "NCSA",
+  "homepage": "https://libcxx.llvm.org/",
+  "source": [
+   {
+    "url": "https://dl.google.com/android/repository/android-ndk-r30-linux.zip",
+    "sha256": "753611f410d002cfcd3f3dc2ef49aad532089d3180b436c060a90bf0fcb64df2"
+   }
+  ]
+ },
+ "libcompiler-rt": {
+  "version": "21.1.8-3",
+  "recipe": "libllvm",
+  "commit": "983a24a5a4c99d1626bbccf29dd86ab4cd804405",
+  "license": "Apache-2.0, NCSA",
+  "homepage": "https://clang.llvm.org/",
+  "source": [
+   {
+    "url": "https://github.com/llvm/llvm-project/releases/download/llvmorg-21.1.8/llvm-project-21.1.8.src.tar.xz",
+    "sha256": "4633a23617fa31a3ea51242586ea7fb1da7140e426bd62fc164261fe036aa142"
+   }
+  ]
+ },
+ "libcrypt": {
+  "version": "0.2-7",
+  "recipe": "libcrypt",
+  "commit": "e9ccdfc683858304532455b0757dd354dd50468a",
+  "license": "BSD 2-Clause",
+  "homepage": "http://michael.dipperstein.com/crypt/",
+  "source": []
+ },
+ "libcurl": {
+  "version": "8.24.0-1",
+  "recipe": "libcurl",
+  "commit": "6f5df241d6c7982a5f13748e2ac192ca5d73dcb6",
+  "license": "MIT",
+  "homepage": "https://curl.se/",
+  "source": [
+   {
+    "url": "https://github.com/curl/curl/releases/download/curl-8_24_0/curl-8.24.0.tar.xz",
+    "sha256": "fc2186817a3966cc99567da5d7284bcd5ed0538d654a634f666ebeeeebe4b174"
+   }
+  ]
+ },
+ "libedit": {
+  "version": "20260512-3.1-0",
+  "recipe": "libedit",
+  "commit": "26506504d2a8f18357b2ff34509a154a37ced042",
+  "license": "BSD 3-Clause",
+  "homepage": "https://thrysoee.dk/editline/",
+  "source": [
+   {
+    "url": "https://thrysoee.dk/editline/libedit-20260512-3.1.tar.gz",
+    "sha256": "432d5e7ea8b0116dd39f2eca7bc11d0eed77faa6b77ea526ace89907c23ea4a0"
+   }
+  ]
+ },
+ "libexpat": {
+  "version": "2.11.0",
+  "recipe": "libexpat",
+  "commit": "30c43971516a076725bedcc3d553b397f90a3a77",
+  "license": "MIT",
+  "homepage": "https://libexpat.github.io/",
+  "source": [
+   {
+    "url": "https://github.com/libexpat/libexpat/releases/download/R_2_11_0/expat-2.11.0.tar.bz2",
+    "sha256": "e4fad0deffe151dbb4ba23226211a4c607765bebfbe02772db3644a928482777"
+   }
+  ]
+ },
+ "libffi": {
+  "version": "3.8.3",
+  "recipe": "libffi",
+  "commit": "30c43971516a076725bedcc3d553b397f90a3a77",
+  "license": "MIT",
+  "homepage": "https://sourceware.org/libffi/",
+  "source": [
+   {
+    "url": "https://github.com/libffi/libffi/releases/download/v3.8.3/libffi-3.8.3.tar.gz",
+    "sha256": "ec4eced49619165c5a18a66b00a0a501250e74eb1b0e7b6547c8beabf95a98e2"
+   }
+  ]
+ },
+ "libgmp": {
+  "version": "6.3.0-2",
+  "recipe": "libgmp",
+  "commit": "30c43971516a076725bedcc3d553b397f90a3a77",
+  "license": "LGPL-3.0",
+  "homepage": "https://gmplib.org/",
+  "source": [
+   {
+    "url": "https://mirrors.kernel.org/gnu/gmp/gmp-6.3.0.tar.xz",
+    "sha256": "a3c2b80201b89e68616f4ad30bc66aee4927c3ce50e33929ca819d5c43538898"
+   }
+  ]
+ },
+ "libiconv": {
+  "version": "1.19.1",
+  "recipe": "libiconv",
+  "commit": "30c43971516a076725bedcc3d553b397f90a3a77",
+  "license": "LGPL-2.1, GPL-3.0",
+  "homepage": "https://www.gnu.org/software/libiconv/",
+  "source": [
+   {
+    "url": "https://mirrors.kernel.org/gnu/libiconv/libiconv-1.19.1.tar.gz",
+    "sha256": "9a06844846d664d7122161700c10a64480d7c7bcead3091925a785b38c91edab"
+   }
+  ]
+ },
+ "libjpeg-turbo": {
+  "version": "3.2.2",
+  "recipe": "libjpeg-turbo",
+  "commit": "c7b4b52ce163ad57fbddad322bef13a5313e8a44",
+  "license": "IJG, BSD 3-Clause, ZLIB",
+  "homepage": "https://libjpeg-turbo.virtualgl.org",
+  "source": [
+   {
+    "url": "https://github.com/libjpeg-turbo/libjpeg-turbo/releases/download/3.2.2/libjpeg-turbo-3.2.2.tar.gz",
+    "sha256": "6d47c2b56790451c118a7a5d6a905c7a0f0ca51ba7adeaf5321f576d95ed385a"
+   }
+  ]
+ },
+ "libllvm": {
+  "version": "21.1.8-3",
+  "recipe": "libllvm",
+  "commit": "983a24a5a4c99d1626bbccf29dd86ab4cd804405",
+  "license": "Apache-2.0, NCSA",
+  "homepage": "https://clang.llvm.org/",
+  "source": [
+   {
+    "url": "https://github.com/llvm/llvm-project/releases/download/llvmorg-21.1.8/llvm-project-21.1.8.src.tar.xz",
+    "sha256": "4633a23617fa31a3ea51242586ea7fb1da7140e426bd62fc164261fe036aa142"
+   }
+  ]
+ },
+ "liblz4": {
+  "version": "1.11.1",
+  "recipe": "liblz4",
+  "commit": "30c43971516a076725bedcc3d553b397f90a3a77",
+  "license": "GPL-2.0",
+  "homepage": "https://lz4.github.io/lz4/",
+  "source": [
+   {
+    "url": "https://github.com/lz4/lz4/archive/refs/tags/v1.11.1.tar.gz",
+    "sha256": "683fed08a844ad012196381e40badf80c0bbe4962959761416d41c9e67d77ec7"
+   }
+  ]
+ },
+ "liblzma": {
+  "version": "5.8.5",
+  "recipe": "liblzma",
+  "commit": "30c43971516a076725bedcc3d553b397f90a3a77",
+  "license": "LGPL-2.1, GPL-2.0, GPL-3.0",
+  "homepage": "https://tukaani.org/xz/",
+  "source": [
+   {
+    "url": "https://github.com/tukaani-project/xz/releases/download/v5.8.5/xz-5.8.5.tar.xz",
+    "sha256": "753b33d20371fc0765e202763ef7771000b255fcb0b73951cf8c2baa86be47d2"
+   }
+  ]
+ },
+ "libmagic": {
+  "version": "5.48-3",
+  "recipe": "libmagic",
+  "commit": "d9a2298a23c54eb188392b2613a4b0cab9aeac9c",
+  "license": "BSD 2-Clause",
+  "homepage": "https://darwinsys.com/file/",
+  "source": [
+   {
+    "url": "https://astron.com/pub/file/file-5.48.tar.gz",
+    "sha256": "ed14656883b23a364b4057c05595d93252da9bc473d30106519519d0da141283"
+   }
+  ]
+ },
+ "libmpfr": {
+  "version": "4.2.2",
+  "recipe": "libmpfr",
+  "commit": "30c43971516a076725bedcc3d553b397f90a3a77",
+  "license": "LGPL-3.0",
+  "homepage": "https://www.mpfr.org/",
+  "source": [
+   {
+    "url": "https://mirrors.kernel.org/gnu/mpfr/mpfr-4.2.2.tar.xz",
+    "sha256": "b67ba0383ef7e8a8563734e2e889ef5ec3c3b898a01d00fa0a6869ad81c6ce01"
+   }
+  ]
+ },
+ "libnghttp2": {
+  "version": "1.71.0",
+  "recipe": "libnghttp2",
+  "commit": "30c43971516a076725bedcc3d553b397f90a3a77",
+  "license": "MIT",
+  "homepage": "https://nghttp2.org/",
+  "source": [
+   {
+    "url": "https://github.com/nghttp2/nghttp2/releases/download/v1.71.0/nghttp2-1.71.0.tar.xz",
+    "sha256": "c0f55121d88650e4b9227aec28cebaf664d2417ca60fe70be0f8d38829f52116"
+   }
+  ]
+ },
+ "libnghttp3": {
+  "version": "1.20.0",
+  "recipe": "libnghttp3",
+  "commit": "13b505e1ff44c4f0386f09a73aa83f79bf88bbd6",
+  "license": "MIT",
+  "homepage": "https://nghttp2.org/nghttp3/",
+  "source": [
+   {
+    "url": "https://github.com/ngtcp2/nghttp3/releases/download/v1.20.0/nghttp3-1.20.0.tar.xz",
+    "sha256": "f1a1e398cf4351e9f9949165cb8e5051888762e1c69dc0b0d47deb348d1d7864"
+   }
+  ]
+ },
+ "libngtcp2": {
+  "version": "1.27.0",
+  "recipe": "libngtcp2",
+  "commit": "dad8daf88d61d8ed172ce1a162a38aa39b21a079",
+  "license": "MIT",
+  "homepage": "https://github.com/ngtcp2/ngtcp2",
+  "source": [
+   {
+    "url": "https://github.com/ngtcp2/ngtcp2/releases/download/v1.27.0/ngtcp2-1.27.0.tar.gz",
+    "sha256": "de9ca2a5b23715d465af6345272155a629fff0c4cd61e2cf4d60d1605dd22f77"
+   }
+  ]
+ },
+ "libpng": {
+  "version": "1.6.59",
+  "recipe": "libpng",
+  "commit": "47c575f1e30a3dcbbab9f6f2beed508a67498e59",
+  "license": "Libpng",
+  "homepage": "http://www.libpng.org/pub/png/libpng.html",
+  "source": [
+   {
+    "url": "https://github.com/pnggroup/libpng/archive/refs/tags/v1.6.59.tar.gz",
+    "sha256": "2540302a1844ad2b2b501977abecfa850f265f97b78f065a712ab4074a89f5b5"
+   }
+  ]
+ },
+ "libprotobuf": {
+  "version": "2:36.2-1",
+  "recipe": "libprotobuf",
+  "commit": "a7e14ba66fae1c2f54149fa633dba8988e987d98",
+  "license": "BSD 3-Clause, MIT",
+  "homepage": "https://github.com/protocolbuffers/protobuf",
+  "source": [
+   {
+    "url": "https://github.com/protocolbuffers/protobuf/archive/refs/tags/v36.2.tar.gz",
+    "sha256": "7e7eaf580ec77f1a392ff1ab1013c13d3b04a6716f002f697f67f3c1113f0530"
+   }
+  ]
+ },
+ "libsqlite": {
+  "version": "3.55.0",
+  "recipe": "libsqlite",
+  "commit": "e8f03043ef0199f36cb5d3f39f64be75497d3ae3",
+  "license": "Public Domain",
+  "homepage": "https://www.sqlite.org",
+  "source": [
+   {
+    "url": "https://www.sqlite.org/2026/sqlite-src-3550000.zip",
+    "sha256": "253298b330bb5c78035db3334610b7aad3f03f92f6079a667ab22d58e3c91a8f"
+   }
+  ]
+ },
+ "libssh2": {
+  "version": "1.11.1-3",
+  "recipe": "libssh2",
+  "commit": "c1160fe64ee4597211cb6d17e0f99e5fd039ecb4",
+  "license": "BSD 3-Clause",
+  "homepage": "https://www.libssh2.org",
+  "source": [
+   {
+    "url": "https://www.libssh2.org/download/libssh2-1.11.1.tar.gz",
+    "sha256": "d9ec76cbe34db98eec3539fe2c899d26b0c837cb3eb466a56b0f109cabf658f7"
+   }
+  ]
+ },
+ "libuv": {
+  "version": "1.53.0",
+  "recipe": "libuv",
+  "commit": "30c43971516a076725bedcc3d553b397f90a3a77",
+  "license": "MIT, BSD 2-Clause, ISC, BSD 3-Clause",
+  "homepage": "https://libuv.org",
+  "source": [
+   {
+    "url": "https://dist.libuv.org/dist/v1.53.0/libuv-v1.53.0.tar.gz",
+    "sha256": "cb0d6dd2128d5a95bd242c6cc982a24fe608fa93da57b6b4ec763b0018c53e64"
+   }
+  ]
+ },
+ "libxml2": {
+  "version": "2.15.4-1",
+  "recipe": "libxml2",
+  "commit": "29d0b1b11429167703b080258cbb21119f6bf5a7",
+  "license": "MIT",
+  "homepage": "https://gitlab.gnome.org/GNOME/libxml2/-/wikis/home",
+  "source": [
+   {
+    "url": "https://download.gnome.org/sources/libxml2/2.15/libxml2-2.15.4.tar.xz",
+    "sha256": "98087fd181d9070724f3fbc65c7377db03038eb92bd882374daff44940138821"
+   }
+  ]
+ },
+ "libzopfli": {
+  "version": "1.0.3-5",
+  "recipe": "libzopfli",
+  "commit": "30c43971516a076725bedcc3d553b397f90a3a77",
+  "license": "Apache-2.0",
+  "homepage": "https://github.com/google/zopfli",
+  "source": [
+   {
+    "url": "https://github.com/google/zopfli/archive/refs/tags/zopfli-1.0.3.tar.gz",
+    "sha256": "e955a7739f71af37ef3349c4fa141c648e8775bceb2195be07e86f8e638814bd"
+   }
+  ]
+ },
+ "littlecms": {
+  "version": "2.20",
+  "recipe": "littlecms",
+  "commit": "30c43971516a076725bedcc3d553b397f90a3a77",
+  "license": "MIT",
+  "homepage": "http://www.littlecms.com/",
+  "source": [
+   {
+    "url": "https://github.com/mm2/Little-CMS/archive/refs/tags/lcms2.20.tar.gz",
+    "sha256": "49908a4492fe7fc886517d636474bd953ebe698d38ecd3ee5862dfa308dd43ae"
+   }
+  ]
+ },
+ "lld": {
+  "version": "21.1.8-3",
+  "recipe": "libllvm",
+  "commit": "983a24a5a4c99d1626bbccf29dd86ab4cd804405",
+  "license": "Apache-2.0, NCSA",
+  "homepage": "https://clang.llvm.org/",
+  "source": [
+   {
+    "url": "https://github.com/llvm/llvm-project/releases/download/llvmorg-21.1.8/llvm-project-21.1.8.src.tar.xz",
+    "sha256": "4633a23617fa31a3ea51242586ea7fb1da7140e426bd62fc164261fe036aa142"
+   }
+  ]
+ },
+ "lldb": {
+  "version": "21.1.8-3",
+  "recipe": "libllvm",
+  "commit": "983a24a5a4c99d1626bbccf29dd86ab4cd804405",
+  "license": "Apache-2.0, NCSA",
+  "homepage": "https://clang.llvm.org/",
+  "source": [
+   {
+    "url": "https://github.com/llvm/llvm-project/releases/download/llvmorg-21.1.8/llvm-project-21.1.8.src.tar.xz",
+    "sha256": "4633a23617fa31a3ea51242586ea7fb1da7140e426bd62fc164261fe036aa142"
+   }
+  ]
+ },
+ "llvm": {
+  "version": "21.1.8-3",
+  "recipe": "libllvm",
+  "commit": "983a24a5a4c99d1626bbccf29dd86ab4cd804405",
+  "license": "Apache-2.0, NCSA",
+  "homepage": "https://clang.llvm.org/",
+  "source": [
+   {
+    "url": "https://github.com/llvm/llvm-project/releases/download/llvmorg-21.1.8/llvm-project-21.1.8.src.tar.xz",
+    "sha256": "4633a23617fa31a3ea51242586ea7fb1da7140e426bd62fc164261fe036aa142"
+   }
+  ]
+ },
+ "make": {
+  "version": "4.4.1-1",
+  "recipe": "make",
+  "commit": "30c43971516a076725bedcc3d553b397f90a3a77",
+  "license": "GPL-3.0",
+  "homepage": "https://www.gnu.org/software/make/",
+  "source": [
+   {
+    "url": "https://mirrors.kernel.org/gnu/make/make-4.4.1.tar.gz",
+    "sha256": "dd16fb1d67bfab79a72f5e8390735c49e3e8e70b4945a15ab1f81ddb78658fb3"
+   }
+  ]
+ },
+ "ncurses": {
+  "version": "6.6.20260307+really6.5.20250830",
+  "recipe": "ncurses",
+  "commit": "d29b295df936a1867fde79a45be5b236cefb0d55",
+  "license": "MIT",
+  "homepage": "https://invisible-island.net/ncurses/",
+  "source": [
+   {
+    "url": "https://github.com/ThomasDickey/ncurses-snapshots/archive/5f58399b2de47ed14bdfe3a0cb149293b27893d5.tar.gz",
+    "sha256": "28cd102efe6a2610e830cc79cf270da6ff0427b2022900a9a36d2761522f9576"
+   },
+   {
+    "url": "https://dist.schmorp.de/rxvt-unicode/Attic/rxvt-unicode-9.31.tar.bz2",
+    "sha256": "aaa13fcbc149fe0f3f391f933279580f74a96fd312d6ed06b8ff03c2d46672e8"
+   }
+  ]
+ },
+ "ncurses-ui-libs": {
+  "version": "6.6.20260307+really6.5.20250830",
+  "recipe": "ncurses",
+  "commit": "d29b295df936a1867fde79a45be5b236cefb0d55",
+  "license": "MIT",
+  "homepage": "https://invisible-island.net/ncurses/",
+  "source": [
+   {
+    "url": "https://github.com/ThomasDickey/ncurses-snapshots/archive/5f58399b2de47ed14bdfe3a0cb149293b27893d5.tar.gz",
+    "sha256": "28cd102efe6a2610e830cc79cf270da6ff0427b2022900a9a36d2761522f9576"
+   },
+   {
+    "url": "https://dist.schmorp.de/rxvt-unicode/Attic/rxvt-unicode-9.31.tar.bz2",
+    "sha256": "aaa13fcbc149fe0f3f391f933279580f74a96fd312d6ed06b8ff03c2d46672e8"
+   }
+  ]
+ },
+ "ncurses-utils": {
+  "version": "6.6.20260307+really6.5.20250830",
+  "recipe": "ncurses",
+  "commit": "d29b295df936a1867fde79a45be5b236cefb0d55",
+  "license": "MIT",
+  "homepage": "https://invisible-island.net/ncurses/",
+  "source": [
+   {
+    "url": "https://github.com/ThomasDickey/ncurses-snapshots/archive/5f58399b2de47ed14bdfe3a0cb149293b27893d5.tar.gz",
+    "sha256": "28cd102efe6a2610e830cc79cf270da6ff0427b2022900a9a36d2761522f9576"
+   },
+   {
+    "url": "https://dist.schmorp.de/rxvt-unicode/Attic/rxvt-unicode-9.31.tar.bz2",
+    "sha256": "aaa13fcbc149fe0f3f391f933279580f74a96fd312d6ed06b8ff03c2d46672e8"
+   }
+  ]
+ },
+ "ndk-sysroot": {
+  "version": "30",
+  "recipe": "ndk-sysroot",
+  "commit": "30c43971516a076725bedcc3d553b397f90a3a77",
+  "license": "NCSA",
+  "homepage": "https://developer.android.com/tools/sdk/ndk/index.html",
+  "source": [
+   {
+    "url": "https://dl.google.com/android/repository/android-ndk-r30-linux.zip",
+    "sha256": "753611f410d002cfcd3f3dc2ef49aad532089d3180b436c060a90bf0fcb64df2"
+   }
+  ]
+ },
+ "ninja": {
+  "version": "1.13.2",
+  "recipe": "ninja",
+  "commit": "30c43971516a076725bedcc3d553b397f90a3a77",
+  "license": "Apache-2.0",
+  "homepage": "https://ninja-build.org",
+  "source": [
+   {
+    "url": "https://github.com/ninja-build/ninja/archive/refs/tags/v1.13.2.tar.gz",
+    "sha256": "974d6b2f4eeefa25625d34da3cb36bdcebe7fbce40f4c16ac0835fd1c0cbae17"
+   }
+  ]
+ },
+ "openjdk-17": {
+  "version": "17.0.21.1",
+  "recipe": "openjdk-17",
+  "commit": "30c43971516a076725bedcc3d553b397f90a3a77",
+  "license": "GPL-2.0",
+  "homepage": "https://openjdk.java.net",
+  "source": [
+   {
+    "url": "https://github.com/openjdk/jdk17u/archive/refs/tags/jdk-17.0.21.1-ga.tar.gz",
+    "sha256": "e25ed894ac1c20173e52435d56bc3d44030e7a468a9fd12d184a097e3ebde752"
+   }
+  ]
+ },
+ "openssl": {
+  "version": "1:4.1.1",
+  "recipe": "openssl",
+  "commit": "3d41315cf01a15ccfd1fe66ad156b6c644043daf",
+  "license": "Apache-2.0",
+  "homepage": "https://www.openssl.org/",
+  "source": [
+   {
+    "url": "https://github.com/openssl/openssl/releases/download/openssl-4.1.1/openssl-4.1.1.tar.gz",
+    "sha256": "cb6a1080edd2f71fd0cf785d57df479fe67998aa166151f407cb50e50db8fc62"
+   }
+  ]
+ },
+ "openssl3": {
+  "version": "3.6.5",
+  "recipe": "openssl3",
+  "commit": "bcfb6498ce41b88c99ba81edc51fee3308acdbae",
+  "license": "Apache-2.0",
+  "homepage": "https://www.openssl.org/",
+  "source": [
+   {
+    "url": "https://github.com/openssl/openssl/releases/download/openssl-3.6.5/openssl-3.6.5.tar.gz",
+    "sha256": "a2157c2830efdec3788939b00c9b0638306d3f0bbb76dc4832ee503bb397df98"
+   }
+  ]
+ },
+ "pcre2": {
+  "version": "10.50",
+  "recipe": "pcre2",
+  "commit": "ae063e0becf961b411a15c97763ad2dcd24dd347",
+  "license": "BSD 3-Clause",
+  "homepage": "https://pcre2project.github.io/pcre2/",
+  "source": [
+   {
+    "url": "https://github.com/PCRE2Project/pcre2/releases/download/pcre2-10.50/pcre2-10.50.tar.bz2",
+    "sha256": "7fab184d17d8f24f52deb4eb3782af7484541913cbc75295c5d292b1cf9e1a1d"
+   }
+  ]
+ },
+ "pkg-config": {
+  "version": "0.29.2-3",
+  "recipe": "pkg-config",
+  "commit": "30c43971516a076725bedcc3d553b397f90a3a77",
+  "license": "GPL-2.0",
+  "homepage": "https://www.freedesktop.org/wiki/Software/pkg-config/",
+  "source": [
+   {
+    "url": "https://pkgconfig.freedesktop.org/releases/pkg-config-0.29.2.tar.gz",
+    "sha256": "6fc69c01688c9458a57eb9a1664c9aba372ccda420a02bf4429fe610e7e7d591"
+   }
+  ]
+ },
+ "procps": {
+  "version": "4.0.7-2",
+  "recipe": "procps",
+  "commit": "282f155d0ad92a218aedc87b2580d3913b7fc819",
+  "license": "LGPL-2.0",
+  "homepage": "https://gitlab.com/procps-ng/procps",
+  "source": [
+   {
+    "url": "https://sourceforge.net/projects/procps-ng/files/Production/procps-ng-4.0.7.tar.xz",
+    "sha256": "9d2021f47a4501c667862c9942a92d1953694b21d11bcd1702e83eb594e3d67d"
+   }
+  ]
+ },
+ "python": {
+  "version": "3.14.11",
+  "recipe": "python",
+  "commit": "61a2033fcced1c4b4d630eb4f1df9124abbb2b11",
+  "license": "custom",
+  "homepage": "https://python.org/",
+  "source": [
+   {
+    "url": "https://www.python.org/ftp/python/3.14.11/Python-3.14.11.tar.xz",
+    "sha256": "700b6544c39dab58dcde2d9358e77a3408995aa1bf9fa6eb51105432fe4e6335"
+   },
+   {
+    "url": "https://salsa.debian.org/cpython-team/python3-defaults/-/archive/f358ab52bf2932ad55b1a72a29c9762169e6ac47/python3-defaults-f358ab52bf2932ad55b1a72a29c9762169e6ac47.tar.gz",
+    "sha256": "3b7a76c144d39f5c4a2c7789fd4beb3266980c2e667ad36167e1e7a357c684b0"
+   }
+  ]
+ },
+ "readline": {
+  "version": "8.3.6",
+  "recipe": "readline",
+  "commit": "d005fcc8961ca61cd3715555526c324e3d0e68e4",
+  "license": "GPL-3.0",
+  "homepage": "https://tiswww.case.edu/php/chet/readline/rltop.html",
+  "source": [
+   {
+    "url": "https://mirrors.kernel.org/gnu/readline/readline-8.3.tar.gz",
+    "sha256": "fe5383204467828cd495ee8d1d3c037a7eba1389c22bc6a041f627976f9061cc"
+   }
+  ]
+ },
+ "resolv-conf": {
+  "version": "1.3-1",
+  "recipe": "resolv-conf",
+  "commit": "f73e4eecb26e4cb928a3c4cde264e21739eaeac2",
+  "license": "Public Domain",
+  "homepage": "https://man7.org/linux/man-pages/man5/resolv.conf.5.html",
+  "source": []
+ },
+ "rhash": {
+  "version": "1.4.7",
+  "recipe": "rhash",
+  "commit": "20fe21c165a5761145bf8c53a478e9b64a4c5886",
+  "license": "MIT",
+  "homepage": "https://github.com/rhash/RHash",
+  "source": [
+   {
+    "url": "https://github.com/rhash/RHash/archive/refs/tags/v1.4.7.tar.gz",
+    "sha256": "fd0c9a540a542dfbdd3474edc2e15f4f77bc91db778e2581f6a2a80f1f5c82c6"
+   }
+  ]
+ },
+ "sed": {
+  "version": "4.10",
+  "recipe": "sed",
+  "commit": "c8b94e29aad31796a902d96a05e510b019db7e7c",
+  "license": "GPL-3.0",
+  "homepage": "https://www.gnu.org/software/sed/",
+  "source": [
+   {
+    "url": "https://mirrors.kernel.org/gnu/sed/sed-4.10.tar.xz",
+    "sha256": "b8e72182b2ec96a3574e2998c47b7aaa64cc20ce000d8e9ac313cc07cecf28c7"
+   }
+  ]
+ },
+ "tar": {
+  "version": "1.35-3",
+  "recipe": "tar",
+  "commit": "dd35c13e8265a6194620caf6485a157efd59e69f",
+  "license": "GPL-3.0",
+  "homepage": "https://www.gnu.org/software/tar/",
+  "source": [
+   {
+    "url": "https://mirrors.kernel.org/gnu/tar/tar-1.35.tar.xz",
+    "sha256": "4d62ff37342ec7aed748535323930c7cf94acf71c3591882b26a7ea50f3edc16"
+   }
+  ]
+ },
+ "termux-exec": {
+  "version": "1:2.5.0-1",
+  "recipe": "termux-exec",
+  "commit": "0a9997e8bc5955c2a3a441fb222836c26b6faa2f",
+  "license": "Apache-2.0",
+  "homepage": "https://github.com/termux/termux-exec-package",
+  "source": [
+   {
+    "url": "https://github.com/termux/termux-exec-package/archive/refs/tags/v2.5.0.tar.gz",
+    "sha256": "5c5eeb1565ad4379ce227ee3017f9fe88611c03ca91f00b8a3fadcf6f7396f51"
+   }
+  ]
+ },
+ "unzip": {
+  "version": "6.0-11",
+  "recipe": "unzip",
+  "commit": "9d3532ec452917b9e86a582f58ed00a1c51f5cb5",
+  "license": "BSD",
+  "homepage": "https://sourceforge.net/projects/infozip/",
+  "source": [
+   {
+    "url": "https://downloads.sourceforge.net/infozip/unzip60.tar.gz",
+    "sha256": "036d96991646d0449ed0aa952e4fbe21b476ce994abc276e49d30e686708bd37"
+   }
+  ]
+ },
+ "which": {
+  "version": "2.26",
+  "recipe": "which",
+  "commit": "1212476142582c5d466b4165bbc6f3a955da5317",
+  "license": "GPL-2.0-or-later",
+  "homepage": "https://savannah.gnu.org/projects/which/",
+  "source": [
+   {
+    "url": "https://mirrors.kernel.org/gnu/which/which-2.26.tar.gz",
+    "sha256": "758dc7d6fb44b9a2812a2884cacc6d19227dd3258d165357381a752cfa94f4b2"
+   }
+  ]
+ },
+ "xz-utils": {
+  "version": "5.8.5",
+  "recipe": "liblzma",
+  "commit": "30c43971516a076725bedcc3d553b397f90a3a77",
+  "license": "LGPL-2.1, GPL-2.0, GPL-3.0",
+  "homepage": "https://tukaani.org/xz/",
+  "source": [
+   {
+    "url": "https://github.com/tukaani-project/xz/releases/download/v5.8.5/xz-5.8.5.tar.xz",
+    "sha256": "753b33d20371fc0765e202763ef7771000b255fcb0b73951cf8c2baa86be47d2"
+   }
+  ]
+ },
+ "zip": {
+  "version": "3.0-7",
+  "recipe": "zip",
+  "commit": "4004e9a80da65e277d08a1a04356bd1f3af9f1dd",
+  "license": "BSD",
+  "homepage": "https://sourceforge.net/projects/infozip/",
+  "source": [
+   {
+    "url": "https://downloads.sourceforge.net/infozip/zip30.tar.gz",
+    "sha256": "f0e8bb1f9b7eb0b01285495a2699df3a4b766784c1765a8f1aeedf63c0806369"
+   }
+  ]
+ },
+ "zlib": {
+  "version": "1.4",
+  "recipe": "zlib",
+  "commit": "0a9997e8bc5955c2a3a441fb222836c26b6faa2f",
+  "license": "ZLIB",
+  "homepage": "https://www.zlib.net/",
+  "source": [
+   {
+    "url": "https://github.com/madler/zlib/releases/download/v1.4/zlib-1.4.tar.xz",
+    "sha256": "4f11c512053d7bab8d9e9b89bde3575add3e4c50a383b42ef6cb837035fc5a7c"
+   }
+  ]
+ },
+ "zstd": {
+  "version": "1.6.0",
+  "recipe": "zstd",
+  "commit": "0a9997e8bc5955c2a3a441fb222836c26b6faa2f",
+  "license": "GPL-2.0",
+  "homepage": "https://github.com/facebook/zstd",
+  "source": [
+   {
+    "url": "https://github.com/facebook/zstd/archive/refs/tags/v1.6.0.tar.gz",
+    "sha256": "289bb207935e5b4f241239f9832e665fa6b9636c3f87f479e125371e13842b8e"
+   }
+  ]
+ }
+}

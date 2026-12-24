@@ -39,3 +39,7 @@ the font (`FontMetrics`).
 HTTPS needs OpenSSL in the app's package. Quarry provides it; elsewhere, Qt Creator's
 Android settings can download Qt's prebuilt OpenSSL (`android_openssl`), which
 `CMakeLists.txt` picks up.
+
+## License
+
+MIT or Apache-2.0, as you like: see `LICENSE.txt`.

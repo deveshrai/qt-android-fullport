@@ -43,5 +43,9 @@ three are side by side.
   `assistant.cpp`: the app as QML sees it, and model downloads.
 - QML: `Main.qml` (the three layouts), `ChatView`, `MessageView`, `Sessions`, `Panel`.
 
-Models: Qwen2.5 by Alibaba Cloud (Apache 2.0, Qwen licence for 3B), from Hugging Face.
+Models: Qwen2.5 by Alibaba Cloud (Apache 2.0, Qwen Research License for 3B: not for commercial use), from Hugging Face.
 Icons: [Lucide](https://lucide.dev) (ISC). llama.cpp: MIT (`3rdparty/llama.cpp/LICENSE`).
+
+## License
+
+MIT or Apache-2.0, as you like: see `LICENSE.txt`.

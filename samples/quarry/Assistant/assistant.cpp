@@ -29,7 +29,7 @@ const Model kModels[] = {
      "qwen2.5-1.5b-instruct-q4_k_m.gguf", 1'117'320'736},
     {"Qwen2.5 Coder 1.5B Instruct", "Tuned for code: explaining it, writing it, fixing it", "Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF",
      "qwen2.5-coder-1.5b-instruct-q4_k_m.gguf", 1'117'320'768},
-    {"Qwen2.5 3B Instruct", "Smarter answers, about half the speed of 1.5B", "Qwen/Qwen2.5-3B-Instruct-GGUF",
+    {"Qwen2.5 3B Instruct", "Smarter answers, about half the speed of 1.5B. For research only: its license rules out commercial use", "Qwen/Qwen2.5-3B-Instruct-GGUF",
      "qwen2.5-3b-instruct-q4_k_m.gguf", 2'104'932'768},
 };
 constexpr int kModelCount = int(std::size(kModels));

@@ -21,8 +21,9 @@ One sideloaded APK (`io.qtide`) carries everything. On first launch it unpacks a
   documentation, an integrated terminal, Git, Android deploy and run.
 - **Qt 6.12.0 for Android arm64**, with its build tools (moc, rcc, qmlcachegen,
   androiddeployqt and so on) built to run on Android.
-- **A pinned toolchain**: clang/lld 21, CMake, Ninja, JDK 17, Gradle, Python, lldb, Git
-  and bash. They are Termux packages relocated into the app, with no Termux app needed.
+- **A pinned toolchain**: clang/lld 21, CMake, Ninja, JDK 17, Python, lldb, Git and bash.
+  They are Termux packages relocated into the app, with no Termux app needed. Gradle is
+  downloaded by the first build, so that one needs an internet connection.
 - **The parts of the Android NDK and SDK** needed to build APKs: sysroot, platform 37,
   build-tools jars and sdkmanager.
 
@@ -38,7 +39,8 @@ such as Documents, or in Quarry's own storage.
 
 ## Status
 
-This is early. Builds are numbered `0.1.aN` and published as pre-releases.
+Version 0.2 is the first full release. Builds in between are numbered `0.2.a0`, `0.2.a1` and so on,
+and published as pre-releases. [CHANGELOG.md](CHANGELOG.md) says what changed.
 
 | | |
 |---|---|
@@ -83,6 +85,7 @@ copies it there first.
     scripts/build-qtcreator-android.sh    # Qt Creator cross-built for Android
     scripts/build-toolchain-set.py        # pinned, relocated toolchain
     scripts/stage-device-payload.sh       # NDK/SDK subset
+    scripts/collect-sources.py            # where each tool's source is, for its license
     scripts/package-ide-apk.py            # the APK, into dist/
 
 Changes to Qt and Qt Creator are kept as patches in `patches/`. `scripts/qtide-dev-cycle.sh`
@@ -92,8 +95,6 @@ arm64 tablet emulator that's used for testing. The design is described in
 
 ## Known issues
 
-- Android 15+ shows an "app compatibility / 16 KB" notice for this debuggable build.
-  The libraries are 16 KB-aligned but stored compressed. Tap *Don't show again*.
 - In the project tree, files open with a double tap.
 - The IDE's scale on small screens can be set with a number (e.g. `0.8`) in
   `files/.qtide/scale_factor`.
@@ -102,9 +103,21 @@ arm64 tablet emulator that's used for testing. The design is described in
   is torn down; the app exits normally (code 0).
 - Credentials are stored in app-private settings, not yet in the Android Keystore.
 
-## Licenses and trademarks
+## License
 
-Quarry is built from Qt Creator (GPL-3.0 with exceptions), Qt (LGPL-3.0/GPL), LLVM, CMake,
-OpenJDK, Gradle and Termux packages, each under its own license. The patches and scripts
-here produce it from those sources. Qt and Qt Creator are trademarks of The Qt Company.
-Quarry is an independent project, not affiliated with or endorsed by The Qt Company.
+| | |
+|---|---|
+| Quarry, the IDE | [GPL-3.0](LICENSE), like the Qt Creator it's made from |
+| The [samples](samples/quarry) | MIT or Apache-2.0: use their code in anything |
+| Changes to Qt (`patches/qtbase`) | LGPL-3.0 or GPL, like the files they change |
+| Apps you make with Quarry | Yours, under any license. They contain Qt's libraries, so follow the [LGPL](https://doc.qt.io/qt-6/lgpl.html) when you pass them on |
+
+The APK also carries about 200 parts by others, from Clang to fonts. They're listed in
+[docs/THIRD-PARTY.md](docs/THIRD-PARTY.md), and in the app under **Help › Licenses…** with their full
+texts. [docs/LICENSING.md](docs/LICENSING.md) explains the choices, and `REUSE.toml` covers every file.
+The source of the GPL and LGPL programs is attached to each release.
+
+Quarry is an independent project, not made or endorsed by The Qt Company or Google. Qt and Qt Creator
+are trademarks of The Qt Company Ltd. Android is a trademark of Google LLC.
+
+Changes are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md).

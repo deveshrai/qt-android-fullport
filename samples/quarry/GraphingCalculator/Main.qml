@@ -314,7 +314,8 @@ ApplicationWindow {
         Label {
             text: qsTr("<b>Graphing Calculator</b> 0.1.0<br>A scientific calculator, a 2D graph "
                        + "and a 3D surface.<br>Ported to Qt from the PeroxIDE sample, and built "
-                       + "with Quarry on Android.")
+                       + "with Quarry on Android.<br><br>Free to use in your own apps: MIT or "
+                       + "Apache-2.0 license (LICENSE.txt).<br>Made with Qt, under the LGPL version 3.")
             wrapMode: Text.WordWrap
         }
     }

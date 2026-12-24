@@ -38,3 +38,7 @@ it; wider, the steps go in a sidebar, and wider still the readouts get their own
 
     --sample 0–3 | --file PATH    start with a scan     --mesh   and mesh it
     --color 0–3   --look 0–4 (fit, top, front, side, 3D)
+
+## License
+
+MIT or Apache-2.0, as you like: see `LICENSE.txt`.

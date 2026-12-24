@@ -1,0 +1,21 @@
+--- a/qtbase/src/printsupport/dialogs/qprintdialog_unix.cpp
++++ b/qtbase/src/printsupport/dialogs/qprintdialog_unix.cpp
+@@ -1365,7 +1365,8 @@
+             cur = home;
+         else if (!cur.endsWith(u'/'))
+             cur += u'/';
+-        if (QGuiApplication::platformName() == "xcb"_L1) {
++        if (QGuiApplication::platformName() == "xcb"_L1
++            || QGuiApplication::platformName() == "android"_L1) {
+             if (printer->docName().isEmpty()) {
+                 cur += "print.pdf"_L1;
+             } else {
+@@ -1379,7 +1380,7 @@
+                     cur += printer->docName();
+                 cur += ".pdf"_L1;
+             }
+-        } // xcb
++        } // xcb, android
+ 
+         d->widget.filename->setText(cur);
+     }

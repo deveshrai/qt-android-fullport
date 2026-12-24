@@ -417,7 +417,8 @@ QWidget *MainWindow::buildSettingsPage()
     });
     auto about = new QLabel(tr("Notes are plain Markdown files: open them in any editor and sync the "
                                "folder with any service. A Qt Widgets port of the PeroxIDE sample "
-                               "Notes Vault."));
+                               "Notes Vault. Free to use in your own apps: MIT or Apache-2.0 "
+                               "license. Made with Qt, under the LGPL version 3."));
     about->setWordWrap(true);
     about->setStyleSheet(QStringLiteral("color: #8a8478;"));
     for (QWidget *w : {static_cast<QWidget *>(choose), static_cast<QWidget *>(m_emptyTrash)})

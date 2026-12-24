@@ -179,7 +179,9 @@ void loadPeople(const Ui &ui)
 void about(const Ui &ui)
 {
     QMessageBox::about(ui.window, QObject::tr("About Manual Samples"),
-                       QObject::tr("Every sample of the PeroxIDE manual, done in plain Qt."));
+                       QObject::tr("Every sample of the PeroxIDE manual, done in plain Qt.\n\n"
+                                   "Free to use in your own apps: MIT or Apache-2.0 license. "
+                                   "Made with Qt, under the LGPL version 3."));
 }
 // ANCHOR_END: about
 

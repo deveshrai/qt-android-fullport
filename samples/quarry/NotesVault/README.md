@@ -35,3 +35,7 @@ The window is built in code (`mainwindow.cpp`), unlike the other samples' Design
 | `markdown.cpp` | titles, tags and links of a note; the Markdown the reading view shows (links, tags and tasks as clickable anchors) |
 | `samples.h` | the sample notes a new vault starts with |
 | `mainwindow.cpp` | the rail, list (an HTML item delegate), note, Tags and Settings pages, and the responsive layout |
+
+## License
+
+MIT or Apache-2.0, as you like: see `LICENSE.txt`.

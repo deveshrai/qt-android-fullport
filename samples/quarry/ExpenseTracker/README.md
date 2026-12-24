@@ -37,3 +37,7 @@ A qmake project (`ExpenseTracker.pro`): Qt Widgets + Qt SQL (the SQLite driver).
 - `store.cpp`: the schema, queries, recurring rules, CSV export and the sample data.
 - `money.cpp`: amounts as people read and type them.
 - `charts.cpp`: the cash-flow bars and the donut, painted with QPainter.
+
+## License
+
+MIT or Apache-2.0, as you like: see `LICENSE.txt`.

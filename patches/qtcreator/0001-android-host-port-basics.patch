@@ -40,8 +40,22 @@ index a5eaa16b..918f4aed 100644
  
    if (WITH_SANITIZE)
      qtc_enable_sanitize("${name}" ${SANITIZE_FLAGS})
+diff --git a/share/qtcreator/debugger/lldbbridge.py b/share/qtcreator/debugger/lldbbridge.py
+index e8faf107..6c3f14d8 100644
+--- a/share/qtcreator/debugger/lldbbridge.py
++++ b/share/qtcreator/debugger/lldbbridge.py
+@@ -1039,6 +1039,9 @@ class Dumper(DumperBase):
+                 return
+ 
+             attach_info = lldb.SBAttachInfo(self.attachPid_)
++            if self.breakOnMain_:
++                # The app's main() is in one of its libraries; the executable is Android's own.
++                self.target.BreakpointCreateByName('main')
+             self.process = self.target.Attach(attach_info, error)
+             if not error.Success():
+                 self.report(self.describeError(error))
 diff --git a/src/app/CMakeLists.txt b/src/app/CMakeLists.txt
-index c9c1b327..170f8a85 100644
+index c9c1b327..d878210d 100644
 --- a/src/app/CMakeLists.txt
 +++ b/src/app/CMakeLists.txt
 @@ -19,6 +19,7 @@ if(WIN32)
@@ -52,7 +66,7 @@ index c9c1b327..170f8a85 100644
    DEFINES
      IDE_LIBRARY_BASENAME=\"${IDE_LIBRARY_BASE_PATH}\"
      IDE_APP_ID=\"${IDE_APP_ID}\"
-@@ -34,6 +35,13 @@ add_qtc_executable(qtcreator
+@@ -34,6 +35,21 @@ add_qtc_executable(qtcreator
    QTC_RUNNABLE
  )
  
@@ -61,6 +75,14 @@ index c9c1b327..170f8a85 100644
 +  DEPENDS log Qt::GuiPrivate
 +  SOURCES
 +    qtide_android.cpp qtide_android.h
++)
++
++# qt-android-fullport: lets scripts/uitest.py drive the IDE. Test builds only.
++option(QUARRY_UITEST "Build Quarry's interface test driver" OFF)
++extend_qtc_executable(qtcreator
++  CONDITION ANDROID AND QUARRY_UITEST
++  DEFINES QUARRY_UITEST
++  SOURCES quarry_uitest.cpp
 +)
 +
  extend_qtc_executable(qtcreator
@@ -145,11 +167,11 @@ index 8b66cb09..6f640e3e 100644
      // Make sure we honor the system's proxy settings
 diff --git a/src/app/qtide_android.cpp b/src/app/qtide_android.cpp
 new file mode 100644
-index 00000000..348c14c3
+index 00000000..4f0b92a7
 --- /dev/null
 +++ b/src/app/qtide_android.cpp
-@@ -0,0 +1,1461 @@
-+// Copyright (C) 2026 qt-android-fullport contributors
+@@ -0,0 +1,1509 @@
++// Copyright (C) 2026 Quarry contributors
 +// SPDX-License-Identifier: GPL-3.0-only WITH Qt-GPL-exception-1.0
 +
 +#include "qtide_android.h"
@@ -218,6 +240,10 @@ index 00000000..348c14c3
 +using namespace Utils;
 +
 +namespace QtIde {
++
++#ifdef QUARRY_UITEST
++void startUiTest(); // quarry_uitest.cpp
++#endif
 +
 +// Must match the prefix the Toolchain Set was relocated to (toolchain-set/set.toml).
 +static const char kFiles[] = "/data/data/io.qtide/files";
@@ -434,6 +460,29 @@ index 00000000..348c14c3
 +        apply(root, true);
 +}
 +
++// An update replaces the Android SDK folder, where the SDK manager also puts what the user
++// installs (other platforms, build tools, NDKs, and the record of the licenses they accepted).
++// Move those over from the old folder.
++static void keepInstalledSdkPackages(const QString &oldRoot, const QString &newRoot)
++{
++    const auto dirs = QDir::Dirs | QDir::NoDotAndDotDot;
++    // Quarry before 0.2 came with a licenses folder nobody had been asked about: leave that one.
++    const bool ownLicenses = QFileInfo::exists(oldRoot + "/.quarry");
++    for (const QFileInfo &kind : QDir(oldRoot).entryInfoList(dirs)) {
++        const QString target = newRoot + '/' + kind.fileName();
++        if (kind.fileName() == "licenses" && !ownLicenses)
++            continue;
++        if (!QFileInfo::exists(target)) {
++            QDir().rename(kind.filePath(), target);
++            continue;
++        }
++        for (const QFileInfo &package : QDir(kind.filePath()).entryInfoList(dirs)) {
++            if (!QFileInfo::exists(target + '/' + package.fileName()))
++                QDir().rename(package.filePath(), target + '/' + package.fileName());
++        }
++    }
++}
++
 +static bool unpack(const Component &c, QProgressDialog &dialog, QString *error)
 +{
 +    dialog.setLabelText(QCoreApplication::translate("QtIde", "Installing %1…").arg(c.name));
@@ -449,6 +498,9 @@ index 00000000..348c14c3
 +    }
 +
 +    setTreeWritable(files(c.root), true);
++    const QString oldSdk = files("opt/sdk.old");
++    if (c.name == "sdk" && !QFileInfo::exists(oldSdk)) // still there: the last update was cut short
++        QDir().rename(files(c.root), oldSdk);
 +    QDir(files(c.root)).removeRecursively();
 +    QFile::remove(files(".qtide/" + c.name + ".version"));
 +
@@ -473,6 +525,10 @@ index 00000000..348c14c3
 +    if (!res) {
 +        *error = QString("Unpacking %1 failed: %2").arg(c.name, res.error());
 +        return false;
++    }
++    if (c.name == "sdk" && QFileInfo::exists(oldSdk)) {
++        keepInstalledSdkPackages(oldSdk, files(c.root));
++        QDir(oldSdk).removeRecursively();
 +    }
 +    QDir().mkpath(files(".qtide"));
 +    QFile v(files(".qtide/" + c.name + ".version"));
@@ -1162,8 +1218,9 @@ index 00000000..348c14c3
 +
 +// Android has no window manager drawing frames: Qt's dialogs appear as bare panels that can't
 +// be moved and close only through their own buttons. Give every dialog a title bar: its title,
-+// a close button (same as Escape: reject) and a strip that moves the dialog when dragged with
-+// a finger, mouse or touchpad.
++// a close button (same as Escape) and a strip that moves the dialog when dragged with
++// a finger, mouse or touchpad. Windows beside the main one (Window > Open in New Window, a Help
++// window, a form's preview) get the bar too: there was no visible way back from them.
 +class DialogTitleBar final : public QWidget
 +{
 +public:
@@ -1192,12 +1249,9 @@ index 00000000..348c14c3
 +        const int h = barHeight(dialog);
 +        close->setFixedSize(h, h);
 +        close->setIconSize(QSize(h * 3 / 5, h * 3 / 5));
-+        connect(close, &QToolButton::clicked, dialog, [dialog] {
-+            if (auto d = qobject_cast<QDialog *>(dialog))
-+                d->reject();
-+            else
-+                dialog->close();
-+        });
++        // close(), not reject(): a message box then answers with its "No" or "Cancel". Rejected, it
++        // gives no answer, and code asking "was it No?" goes ahead (Git's "revert it?" did).
++        connect(close, &QToolButton::clicked, dialog, [dialog] { dialog->close(); });
 +        row->addWidget(close);
 +        updateTitle();
 +    }
@@ -1247,8 +1301,12 @@ index 00000000..348c14c3
 +        const QEvent::Type t = e->type();
 +        if (t != QEvent::Show && t != QEvent::Resize && t != QEvent::WindowTitleChange)
 +            return false;
-+        auto dlg = qobject_cast<QDialog *>(o);
++        auto dlg = qobject_cast<QWidget *>(o);
 +        if (!dlg || !dlg->isWindow())
++            return false;
++        if (!qobject_cast<QDialog *>(dlg)
++            && ((dlg->windowType() != Qt::Window && dlg->windowType() != Qt::Dialog)
++                || dlg->inherits("Core::Internal::MainWindow")))
 +            return false;
 +        auto bar = static_cast<DialogTitleBar *>(
 +            dlg->findChild<QWidget *>("QuarryDialogTitleBar", Qt::FindDirectChildrenOnly));
@@ -1499,27 +1557,36 @@ index 00000000..348c14c3
 +}
 +
 +// The places in the sidebar of Qt's file dialogs: Quarry's projects and the shared folders
-+// people know from Files. Once, so that changing them sticks.
++// people know from Files. Once, so that changing them sticks; but Qt drops places it can't see,
++// and the shared folders can't be seen until storage access is granted. So until it is, and
++// when all of them are gone, put them back.
 +static void addFileDialogPlaces()
 +{
++    const QString shared = "/storage/emulated/0/";
 +    QSettings s(QSettings::UserScope, "QtProject");
 +    s.beginGroup("FileDialog");
-+    if (s.value("quarryPlaces").toInt() >= 3)
-+        return;
 +    QStringList places = s.value("shortcuts").toStringList();
++    const bool gone = std::none_of(places.cbegin(), places.cend(), [&shared](const QString &place) {
++        const QString path = QUrl(place).toLocalFile();
++        return path.startsWith(shared) || path == files("home/projects");
++    });
++    if (s.value("quarryPlaces").toInt() >= 4 && !gone)
++        return;
 +    // Qt's own first entries: "Computer" and / can't be listed on Android; home comes last.
 +    places.removeIf([](const QString &place) {
 +        const QString path = QDir::cleanPath(QUrl(place).toLocalFile());
 +        return path.isEmpty() || path == "." || path == "/" || path == files("home");
 +    });
-+    for (const QString &dir : {files("home/projects"), QString("/storage/emulated/0/Documents"),
-+                               QString("/storage/emulated/0/Download"), files("home")}) {
++    const QStringList wanted{files("home/projects"), QString(shared + "Documents"),
++                             QString(shared + "Download"), files("home")};
++    for (const QString &dir : wanted) {
 +        const QString url = QUrl::fromLocalFile(dir).toString(QUrl::FullyEncoded);
 +        if (!places.contains(url))
 +            places << url;
 +    }
 +    s.setValue("shortcuts", places);
-+    s.setValue("quarryPlaces", 3);
++    if (!QDir(shared).entryList(QDir::Dirs | QDir::NoDotAndDotDot).isEmpty())
++        s.setValue("quarryPlaces", 4);
 +}
 +
 +bool ensureInstalled()
@@ -1606,17 +1673,20 @@ index 00000000..348c14c3
 +    addFileDialogPlaces();
 +    loadFonts();
 +    setupTouchSupport();
++#ifdef QUARRY_UITEST
++    startUiTest();
++#endif
 +    return true;
 +}
 +
 +} // namespace QtIde
 diff --git a/src/app/qtide_android.h b/src/app/qtide_android.h
 new file mode 100644
-index 00000000..65408d12
+index 00000000..901f8db9
 --- /dev/null
 +++ b/src/app/qtide_android.h
 @@ -0,0 +1,25 @@
-+// Copyright (C) 2026 qt-android-fullport contributors
++// Copyright (C) 2026 Quarry contributors
 +// SPDX-License-Identifier: GPL-3.0-only WITH Qt-GPL-exception-1.0
 +
 +#pragma once
@@ -1639,6 +1709,302 @@ index 00000000..65408d12
 +// version changed (with a progress dialog), links the plugins and writes default settings.
 +// Returns false if the installation is unusable (an error has been shown).
 +bool ensureInstalled();
++
++} // namespace QtIde
+diff --git a/src/app/quarry_uitest.cpp b/src/app/quarry_uitest.cpp
+new file mode 100644
+index 00000000..476aea1e
+--- /dev/null
++++ b/src/app/quarry_uitest.cpp
+@@ -0,0 +1,290 @@
++// Copyright (C) 2026 Quarry contributors
++// SPDX-License-Identifier: GPL-3.0-only WITH Qt-GPL-exception-1.0
++
++// A test driver inside Quarry, for scripts/uitest.py: only in builds with -DQUARRY_UITEST=ON.
++// It reads one command per line from files/.qtide/uitest/in and writes JSON to out.
++//
++//   menus                 every item of the menu bar, with submenus as their code fills them
++//   trigger <path>        the menu item with this path ("File>New Project..."), as a tap would
++//   buttons               every visible tool button, with a number to press it by
++//   press <n>             the tool button with that number from the last "buttons"
++//   windows               open dialogs, menus and other windows, and what they say
++//   answer <text>         the button with this text in the topmost dialog
++//   log <rules>           Qt logging rules, for logcat; events: log every tap
++//   close                 everything that is open on top of the main window
++
++#include <QAbstractButton>
++#include <QAbstractItemView>
++#include <QAction>
++#include <QApplication>
++#include <QDialog>
++#include <QFile>
++#include <QGroupBox>
++#include <QHash>
++#include <QJsonArray>
++#include <QJsonDocument>
++#include <QJsonObject>
++#include <QLabel>
++#include <QLoggingCategory>
++#include <QMainWindow>
++#include <QMenu>
++#include <QMenuBar>
++#include <QPointer>
++#include <QRegularExpression>
++#include <QScreen>
++#include <QTimer>
++#include <QToolBar>
++#include <QToolButton>
++
++namespace QtIde {
++
++static const char kDir[] = "/data/data/io.qtide/files/.qtide/uitest/";
++
++static QString plain(QString s)
++{
++    return s.remove(QRegularExpression("&(?!&)")).section('\t', 0, 0);
++}
++
++static QMainWindow *mainWindow()
++{
++    for (QWidget *w : QApplication::topLevelWidgets()) {
++        auto mw = qobject_cast<QMainWindow *>(w);
++        if (mw && mw->isVisible() && mw->menuBar() && !mw->menuBar()->actions().isEmpty())
++            return mw;
++    }
++    return nullptr;
++}
++
++static QHash<QString, int> s_seen; // paths can repeat ("Build>Rebuild"): the second gets " #2"
++
++static void walk(QMenu *menu, const QString &path, QJsonArray &out, const QString &want, QAction **found)
++{
++    if (path.count('>') > 6)
++        return;
++    emit menu->aboutToShow();
++    for (QAction *a : menu->actions()) {
++        if (a->isSeparator() || !a->isVisible())
++            continue;
++        QString p = path + '>' + plain(a->text());
++        if (const int n = ++s_seen[p]; n > 1)
++            p += QString(" #%1").arg(n);
++        if (found && !*found && p == want)
++            *found = a;
++        out.append(QJsonObject{{"path", p}, {"enabled", a->isEnabled()}, {"menu", a->menu() != nullptr},
++                               {"checkable", a->isCheckable()}, {"checked", a->isChecked()},
++                               {"shortcut", a->shortcut().toString()}, {"tip", a->toolTip()}});
++        if (a->menu() && a->isEnabled())
++            walk(a->menu(), p, out, want, found);
++    }
++    emit menu->aboutToHide();
++}
++
++static QJsonArray menus(const QString &want = {}, QAction **found = nullptr)
++{
++    QJsonArray out;
++    s_seen.clear();
++    if (QMainWindow *mw = mainWindow()) {
++        for (QAction *a : mw->menuBar()->actions()) {
++            if (a->menu() && a->isVisible())
++                walk(a->menu(), plain(a->text()), out, want, found);
++        }
++    }
++    return out;
++}
++
++static QList<QPointer<QAbstractButton>> s_buttons;
++
++static QJsonArray buttons()
++{
++    QJsonArray out;
++    s_buttons.clear();
++    for (QWidget *top : QApplication::topLevelWidgets()) {
++        if (!top->isVisible())
++            continue;
++        for (QAbstractButton *b : top->findChildren<QAbstractButton *>()) {
++            if (!b->isVisible() || b->visibleRegion().isEmpty())
++                continue;
++            const auto tool = qobject_cast<QToolButton *>(b);
++            QStringList parents;
++            for (QWidget *w = b->parentWidget(); w && parents.size() < 3; w = w->parentWidget())
++                parents << (w->objectName().isEmpty() ? QString::fromLatin1(w->metaObject()->className()) : w->objectName());
++            const QPoint c = b->mapToGlobal(b->rect().center());
++            QAction *a = tool ? tool->defaultAction() : nullptr;
++            out.append(QJsonObject{{"n", s_buttons.size()}, {"text", b->text()}, {"tip", b->toolTip()},
++                                   {"action", a ? plain(a->text()) : QString()}, {"name", b->objectName()},
++                                   {"class", b->metaObject()->className()}, {"enabled", b->isEnabled()},
++                                   {"checked", b->isChecked()}, {"menu", tool && tool->menu()},
++                                   {"in", parents.join(" < ")}, {"x", c.x()}, {"y", c.y()},
++                                   {"w", b->width()}, {"h", b->height()}});
++            s_buttons << b;
++        }
++    }
++    return out;
++}
++
++static QJsonArray windows()
++{
++    QJsonArray out;
++    for (QWidget *w : QApplication::topLevelWidgets()) {
++        if (!w->isVisible() || w == mainWindow())
++            continue;
++        QStringList texts, controls;
++        for (QLabel *l : w->findChildren<QLabel *>()) {
++            if (l->isVisible() && !l->text().isEmpty())
++                texts << l->text();
++        }
++        for (QAbstractButton *b : w->findChildren<QAbstractButton *>()) {
++            if (b->isVisible() && !b->text().isEmpty())
++                controls << b->text() + (b->isEnabled() ? "" : " (off)");
++        }
++        // Text that doesn't fit its label or button.
++        QStringList cut;
++        for (QAbstractButton *b : w->findChildren<QAbstractButton *>()) {
++            if (b->isVisible() && !b->text().isEmpty() && b->width() < b->minimumSizeHint().width())
++                cut << b->text();
++        }
++        const QRect g = w->frameGeometry(), screen = w->screen()->availableGeometry();
++        const auto menu = qobject_cast<QMenu *>(w);
++        if (menu) {
++            for (QAction *a : menu->actions())
++                if (!a->isSeparator() && a->isVisible())
++                    controls << plain(a->text()) + (a->isEnabled() ? "" : " (off)");
++        }
++        out.append(QJsonObject{{"class", w->metaObject()->className()}, {"title", w->windowTitle()},
++                               {"name", w->objectName()}, {"modal", w->isModal()},
++                               {"rect", QString("%1,%2 %3x%4").arg(g.x()).arg(g.y()).arg(g.width()).arg(g.height())},
++                               {"onscreen", screen.adjusted(-2, -2, 2, 2).contains(g)},
++                               {"texts", QJsonArray::fromStringList(texts.mid(0, 12))},
++                               {"controls", QJsonArray::fromStringList(controls.mid(0, 40))},
++                               {"cut", QJsonArray::fromStringList(cut)}});
++    }
++    return out;
++}
++
++static int closeAll()
++{
++    int n = 0;
++    for (int i = 0; i < 20; ++i) {
++        QWidget *w = QApplication::activePopupWidget();
++        if (!w)
++            w = QApplication::activeModalWidget();
++        if (!w) {
++            for (QWidget *t : QApplication::topLevelWidgets())
++                if (t->isVisible() && t != mainWindow() && (t->isWindow() && !qobject_cast<QMenu *>(t)))
++                    w = t;
++        }
++        if (!w)
++            break;
++        ++n;
++        w->close(); // like its title bar's button
++        if (auto d = qobject_cast<QDialog *>(w); d && d->isVisible())
++            d->reject();
++        if (w->isVisible())
++            w->hide();
++    }
++    return n;
++}
++
++static QJsonValue run(const QString &line)
++{
++    const QString cmd = line.section(' ', 0, 0), arg = line.section(' ', 1);
++    if (cmd == "menus")
++        return menus();
++    if (cmd == "buttons")
++        return buttons();
++    if (cmd == "windows")
++        return windows();
++    if (cmd == "close")
++        return closeAll();
++    if (cmd == "log") { // e.g. "log qt.pointer*=true;qt.widgets.popup*=true", to logcat
++        QLoggingCategory::setFilterRules(QString(arg).replace(';', '\n'));
++        return "ok";
++    }
++    if (cmd == "events") { // every mouse and touch event a widget or window gets, to logcat
++        static QObject *filter = nullptr;
++        class Log final : public QObject
++        {
++            bool eventFilter(QObject *o, QEvent *e) override
++            {
++                switch (e->type()) {
++                case QEvent::MouseButtonPress: case QEvent::MouseButtonRelease: case QEvent::MouseButtonDblClick:
++                case QEvent::TouchBegin: case QEvent::TouchEnd: case QEvent::TouchCancel: case QEvent::Show:
++                case QEvent::Hide:
++                    if (e->type() != QEvent::Show || (o->isWindowType()))
++                        qWarning() << "EV" << e->type() << o->metaObject()->className() << o->objectName();
++                    break;
++                default: break;
++                }
++                return false;
++            }
++        };
++        if (filter)
++            delete std::exchange(filter, nullptr);
++        else
++            qApp->installEventFilter(filter = new Log);
++        return "ok";
++    }
++    if (cmd == "trigger") {
++        QAction *a = nullptr;
++        menus(arg, &a);
++        if (!a)
++            return "not found";
++        if (!a->isEnabled())
++            return "disabled";
++        // From the event loop: many items run a dialog and return only when it closes.
++        QTimer::singleShot(0, a, [a] { a->trigger(); });
++        return "ok";
++    }
++    if (cmd == "press") {
++        QPointer<QAbstractButton> b = s_buttons.value(arg.toInt());
++        if (!b)
++            return "gone";
++        if (!b->isEnabled())
++            return "disabled";
++        QTimer::singleShot(0, b, [b] {
++            const auto tool = qobject_cast<QToolButton *>(b.data());
++            if (tool && tool->menu() && tool->popupMode() == QToolButton::InstantPopup)
++                tool->showMenu();
++            else
++                b->click();
++        });
++        return "ok";
++    }
++    if (cmd == "answer") {
++        QWidget *w = QApplication::activeModalWidget();
++        if (!w)
++            w = QApplication::activeWindow();
++        for (QAbstractButton *b : w ? w->findChildren<QAbstractButton *>() : QList<QAbstractButton *>()) {
++            if (b->isVisible() && b->isEnabled() && plain(b->text()) == arg) {
++                QTimer::singleShot(0, b, [b] { b->click(); });
++                return "ok";
++            }
++        }
++        return "not found";
++    }
++    return "unknown command";
++}
++
++void startUiTest()
++{
++    auto timer = new QTimer(qApp);
++    QObject::connect(timer, &QTimer::timeout, qApp, [] {
++        QFile in(QString(kDir) + "in");
++        if (!in.exists() || !in.open(QIODevice::ReadOnly))
++            return;
++        const QString line = QString::fromUtf8(in.readAll()).trimmed();
++        in.close();
++        in.remove();
++        const QJsonObject reply{{"command", line}, {"result", run(line)}};
++        QFile out(QString(kDir) + "out.part");
++        if (out.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
++            out.write(QJsonDocument(reply).toJson(QJsonDocument::Compact));
++            out.close();
++            QFile::remove(QString(kDir) + "out");
++            out.rename(QString(kDir) + "out");
++        }
++    });
++    timer->start(50);
++}
 +
 +} // namespace QtIde
 diff --git a/src/libs/3rdparty/libarchive/CMakeLists.txt b/src/libs/3rdparty/libarchive/CMakeLists.txt
@@ -3107,10 +3473,11 @@ index 00000000..737f1df9
 +/* #undef uintptr_t */
 diff --git a/src/libs/3rdparty/libarchive/libarchive/android_lf.h b/src/libs/3rdparty/libarchive/libarchive/android_lf.h
 new file mode 100644
-index 00000000..31574784
+index 00000000..8e20cf0a
 --- /dev/null
 +++ b/src/libs/3rdparty/libarchive/libarchive/android_lf.h
-@@ -0,0 +1,11 @@
+@@ -0,0 +1,12 @@
++/* SPDX-License-Identifier: BSD-2-Clause */
 +/*
 + * qt-android-fullport: minimal replacement for libarchive's contrib/android/include/android_lf.h.
 + * On LP64 Android (arm64-v8a, x86_64) off_t/stat/fstat are already 64-bit, so the
@@ -3144,10 +3511,12 @@ index 6a9e9317..d2ca1d44 100644
      option(LIBSECRET_SUPPORT "Build with libsecret support if available" ON)
 diff --git a/src/libs/3rdparty/qtkeychain/qtkeychain/keychain_android_plaintext.cpp b/src/libs/3rdparty/qtkeychain/qtkeychain/keychain_android_plaintext.cpp
 new file mode 100644
-index 00000000..11492585
+index 00000000..17f205e7
 --- /dev/null
 +++ b/src/libs/3rdparty/qtkeychain/qtkeychain/keychain_android_plaintext.cpp
-@@ -0,0 +1,43 @@
+@@ -0,0 +1,45 @@
++// Copyright (C) 2026 Quarry contributors
++// SPDX-License-Identifier: BSD-3-Clause
 +// qt-android-fullport: Qt 6 Android backend for qtkeychain.
 +// Stores credentials with PlainTextStore in the IDE's private settings (app-private storage
 +// on Android). The upstream keychain_android.cpp targets Qt 5 QtAndroidExtras and is unusable.
@@ -3430,6 +3799,22 @@ index e7a62829..c57ae8b9 100644
      void setSignPackage(bool b);
  
      Utils::BoolAspect buildAAB{this};
+diff --git a/src/plugins/android/androidconfigurations.cpp b/src/plugins/android/androidconfigurations.cpp
+index acede56b..61500d3f 100644
+--- a/src/plugins/android/androidconfigurations.cpp
++++ b/src/plugins/android/androidconfigurations.cpp
+@@ -960,6 +960,11 @@ static QStringList essentialsFromQtVersion(const QtVersion &version)
+ 
+ QStringList allEssentials()
+ {
++#ifdef Q_OS_ANDROID
++    // qt-android-fullport: Quarry comes with all of them, built for Android. Google's packages are
++    // for desktop computers: installing the "missing" ones would break building.
++    return {};
++#endif
+     const QtVersions installedVersions = QtVersionManager::versions(&QtVersion::isAndroidQtVersion);
+ 
+     QStringList allPackages(commonEssentials());
 diff --git a/src/plugins/android/androiddeployqtstep.cpp b/src/plugins/android/androiddeployqtstep.cpp
 index 50d69273..ac8a4525 100644
 --- a/src/plugins/android/androiddeployqtstep.cpp
@@ -3643,7 +4028,7 @@ index 36185318..ab3f62d9 100644
          AndroidConfigurations::registerNewToolchains();
          AndroidConfigurations::updateAutomaticKitList();
 diff --git a/src/plugins/android/androidrunnerworker.cpp b/src/plugins/android/androidrunnerworker.cpp
-index e228b075..5010c830 100644
+index e228b075..d5b12eb8 100644
 --- a/src/plugins/android/androidrunnerworker.cpp
 +++ b/src/plugins/android/androidrunnerworker.cpp
 @@ -108,6 +108,16 @@ static FilePath debugServer(const BuildConfiguration *bc)
@@ -3663,6 +4048,107 @@ index e228b075..5010c830 100644
      return lldbServer;
  }
  
+@@ -337,9 +347,22 @@ static ExecutableItem jdbRecipe(const Storage<RunnerStorage> &storage,
+             qCCritical(androidRunWorkerLog) << "Terminating JDB due to timeout";
+     };
+ 
++    // qt-android-fullport: the app waits for a Java debugger, and goes on when JDB attaches. Let it
++    // wait until LLDB has attached too, has set the breakpoints and lets the process run: on a
++    // device LLDB takes seconds to start, and main() and everything early in it was over by then.
++    const auto onLldbAwaiterSetup = [storage](Process &process) {
++        const QString script = QString(
++            "n=0; while [ $n -lt 2 ]; do "
++            "if grep -q 'TracerPid:.*[1-9]' /proc/%1/status && ! grep -q 'State:.*tracing' /proc/%1/status; "
++            "then n=$((n+1)); else n=0; fi; [ -d /proc/%1 ] || break; sleep 0.3; done")
++            .arg(storage->m_processPID);
++        process.setCommand(storage->adbCommand({"shell", script}));
++    };
++
+     return Group {
+         onGroupSetup(onSetup),
+         barrierAwaiterTask(startBarrier),
++        ProcessTask(onLldbAwaiterSetup).withTimeout(60s) || successItem,
+         QTaskTreeTask(onTaskTreeSetup),
+         ProcessTask(onJdbSetup, onJdbDone).withTimeout(60s)
+     };
+diff --git a/src/plugins/android/androidsdkmanager.cpp b/src/plugins/android/androidsdkmanager.cpp
+index b99ec96e..a6af68e6 100644
+--- a/src/plugins/android/androidsdkmanager.cpp
++++ b/src/plugins/android/androidsdkmanager.cpp
+@@ -590,9 +590,35 @@ void AndroidSdkManagerPrivate::runDialogRecipe(const Storage<DialogStorage> &dia
+     });
+ }
+ 
+-void AndroidSdkManager::runInstallationChange(const InstallationChange &change,
++#ifdef Q_OS_ANDROID
++// qt-android-fullport: packages of programs. Google makes them for desktop computers, and here
++// they would take the place of Quarry's own (adb, aapt2, clang ...).
++static bool isDesktopProgram(const QString &package)
++{
++    static const QStringList kinds{"platform-tools", "build-tools", "cmdline-tools", "tools", "emulator",
++                                   "ndk", "ndk-bundle", "cmake", "lldb", "patcher"};
++    return kinds.contains(package.section(';', 0, 0));
++}
++
++static void tellAboutDesktopPrograms()
++{
++    QMessageBox::information(Core::ICore::dialogParent(), Tr::tr("Android SDK Changes"),
++                             Tr::tr("Google makes the SDK's tools for desktop computers only. Quarry has "
++                                    "its own, made for Android, and updates them with the app.\n\n"
++                                    "You can install platforms and sources here."));
++}
++#endif
++
++void AndroidSdkManager::runInstallationChange(const InstallationChange &wantedChange,
+                                               const QString &extraMessage)
+ {
++    InstallationChange change = wantedChange;
++#ifdef Q_OS_ANDROID
++    change.toInstall.removeIf(isDesktopProgram);
++    change.toUninstall.removeIf(isDesktopProgram);
++    if (change.count() != wantedChange.count())
++        tellAboutDesktopPrograms();
++#endif
+     if (change.count() == 0)
+         return;
+ 
+@@ -629,6 +655,10 @@ void AndroidSdkManager::runInstallationChange(const InstallationChange &change,
+ 
+ void AndroidSdkManager::runUpdate()
+ {
++#ifdef Q_OS_ANDROID
++    tellAboutDesktopPrograms(); // "sdkmanager --update" updates everything at once
++    return;
++#endif
+     const Storage<DialogStorage> dialogStorage;
+     m_d->runDialogRecipe(dialogStorage, licensesRecipe(dialogStorage), updateRecipe(dialogStorage));
+ }
+diff --git a/src/plugins/android/androidsettingswidget.cpp b/src/plugins/android/androidsettingswidget.cpp
+index c155a422..1aff158f 100644
+--- a/src/plugins/android/androidsettingswidget.cpp
++++ b/src/plugins/android/androidsettingswidget.cpp
+@@ -215,6 +215,11 @@ AndroidSettingsWidget::AndroidSettingsWidget()
+                        "packages required for Qt to build for Android.")
+                 .arg(AndroidConfig::sdkToolsUrl().toString()));
+ 
++#ifdef Q_OS_ANDROID // qt-android-fullport: Quarry has it, made for Android
++    sdkToolsAutoDownloadButton->setEnabled(false);
++    sdkToolsAutoDownloadButton->setToolTip(Tr::tr("The SDK that comes with Quarry is set up already."));
++#endif
++
+     auto sdkManagerToolButton = new QPushButton(Tr::tr("SDK Manager"));
+ 
+     auto downloadNdkToolButton = new QToolButton;
+@@ -344,6 +349,9 @@ AndroidSettingsWidget::AndroidSettingsWidget()
+         },
+         st,
+     }.attachTo(this);
++#ifdef Q_OS_ANDROID // qt-android-fullport: OpenSSL comes with Quarry's Qt; the errors here confused
++    openSslDetailsWidget->parentWidget()->hide();
++#endif
+ 
+     connect(m_sdkLocationPathChooser, &PathChooser::rawPathChanged,
+             this, &AndroidSettingsWidget::onSdkPathChanged);
 diff --git a/src/plugins/android/androidtoolmenu.cpp b/src/plugins/android/androidtoolmenu.cpp
 index c761b588..06aba934 100644
 --- a/src/plugins/android/androidtoolmenu.cpp
@@ -5150,12 +5636,12 @@ index 00000000..91354bbb
 +}
 diff --git a/src/plugins/android/quarryprojects.cpp b/src/plugins/android/quarryprojects.cpp
 new file mode 100644
-index 00000000..fb32440e
+index 00000000..b203b2ac
 --- /dev/null
 +++ b/src/plugins/android/quarryprojects.cpp
-@@ -0,0 +1,826 @@
-+// Copyright (C) 2026 qt-android-fullport
-+// SPDX-License-Identifier: LicenseRef-Qt-Commercial OR GPL-3.0-only WITH Qt-GPL-exception-1.0
+@@ -0,0 +1,834 @@
++// Copyright (C) 2026 Quarry contributors
++// SPDX-License-Identifier: GPL-3.0-only WITH Qt-GPL-exception-1.0
 +#include "quarryprojects.h"
 +
 +#include <QRegularExpression>
@@ -5391,6 +5877,13 @@ index 00000000..fb32440e
 +        level = next;
 +    }
 +    return {};
++}
++
++static QPointer<QProcess> s_git; // the clone that is running
++
++bool quarryIsCloning()
++{
++    return s_git && s_git->state() != QProcess::NotRunning;
 +}
 +
 +class GitLinkDialog : public QDialog
@@ -5779,6 +6272,7 @@ index 00000000..fb32440e
 +    {
 +        m_out.clear();
 +        m_git = new QProcess(this);
++        s_git = m_git;
 +        m_git->setProcessEnvironment(gitEnvironment());
 +        m_git->setProcessChannelMode(QProcess::MergedChannels);
 +        connect(m_git, &QProcess::readyRead, this, [this] {
@@ -5982,12 +6476,12 @@ index 00000000..fb32440e
 +#endif
 diff --git a/src/plugins/android/quarryprojects.h b/src/plugins/android/quarryprojects.h
 new file mode 100644
-index 00000000..51c2cc89
+index 00000000..5b57a834
 --- /dev/null
 +++ b/src/plugins/android/quarryprojects.h
-@@ -0,0 +1,32 @@
-+// Copyright (C) 2026 qt-android-fullport
-+// SPDX-License-Identifier: LicenseRef-Qt-Commercial OR GPL-3.0-only WITH Qt-GPL-exception-1.0
+@@ -0,0 +1,33 @@
++// Copyright (C) 2026 Quarry contributors
++// SPDX-License-Identifier: GPL-3.0-only WITH Qt-GPL-exception-1.0
 +#pragma once
 +
 +#include <QString>
@@ -6015,17 +6509,18 @@ index 00000000..51c2cc89
 +GitLink parseGitLink(const QString &text);
 +
 +void setupQuarryProjects();
++bool quarryIsCloning(); // Open from Git Link is at work
 +void fitToScreen(QWidget *dialog, int width, int height); // quarrytools.cpp
 +
 +} // namespace Android::Internal
 diff --git a/src/plugins/android/quarrytools.cpp b/src/plugins/android/quarrytools.cpp
 new file mode 100644
-index 00000000..44b5a4e5
+index 00000000..3c925adb
 --- /dev/null
 +++ b/src/plugins/android/quarrytools.cpp
-@@ -0,0 +1,2190 @@
-+// Copyright (C) 2026 qt-android-fullport
-+// SPDX-License-Identifier: LicenseRef-Qt-Commercial OR GPL-3.0-only WITH Qt-GPL-exception-1.0
+@@ -0,0 +1,2253 @@
++// Copyright (C) 2026 Quarry contributors
++// SPDX-License-Identifier: GPL-3.0-only WITH Qt-GPL-exception-1.0
 +#include "quarrytools.h"
 +
 +#include <QtGlobal> // Q_OS_ANDROID
@@ -6055,7 +6550,9 @@ index 00000000..44b5a4e5
 +#include <projectexplorer/kitmanager.h>
 +#include <projectexplorer/project.h>
 +#include <projectexplorer/projectexplorerconstants.h>
++#include <projectexplorer/projectexplorer.h>
 +#include <projectexplorer/projectmanager.h>
++#include <projectexplorer/runcontrol.h>
 +#include <projectexplorer/target.h>
 +
 +#include <utils/algorithm.h>
@@ -8154,8 +8651,69 @@ index 00000000..44b5a4e5
 +    return out;
 +}
 +
++// --- Working out of sight --------------------------------------------------------------------
++
++// Android freezes an app soon after it leaves the screen: see QuarryWork.java, the service that
++// prevents it. It runs only while there is work and Quarry isn't in front.
++class BackgroundWork final : public QObject
++{
++public:
++    explicit BackgroundWork(QObject *parent)
++        : QObject(parent)
++    {
++        m_timer.setInterval(2000);
++        connect(&m_timer, &QTimer::timeout, this, &BackgroundWork::update);
++        connect(qApp, &QGuiApplication::applicationStateChanged, this, [this](Qt::ApplicationState s) {
++            if (s == Qt::ApplicationActive)
++                m_timer.stop();
++            else
++                m_timer.start();
++            update();
++        });
++    }
++
++private:
++    void update()
++    {
++        QString text;
++        bool awake = false;
++        if (QGuiApplication::applicationState() != Qt::ApplicationActive) {
++            const QList<RunControl *> runs = ProjectExplorerPlugin::allRunControls();
++            const auto running = std::find_if(runs.cbegin(), runs.cend(),
++                                              [](const RunControl *r) { return r->isRunning(); });
++            if (BuildManager::isBuilding()) {
++                const Project *project = ProjectManager::startupProject();
++                text = Tr::tr("Building %1").arg(project ? project->displayName() : QString());
++                awake = true;
++            } else if (quarryIsCloning()) {
++                text = Tr::tr("Getting a project with Git");
++                awake = true;
++            } else if (running != runs.cend()) {
++                text = ((*running)->runMode() == ProjectExplorer::Constants::DEBUG_RUN_MODE
++                            ? Tr::tr("Debugging %1") : Tr::tr("Running %1")).arg((*running)->displayName());
++            }
++        }
++        if (text == m_text)
++            return;
++        m_text = text;
++        const QJniObject context = QNativeInterface::QAndroidApplication::context();
++        if (text.isEmpty()) {
++            QJniObject::callStaticMethod<void>("io/qtide/QuarryWork", "stop", "(Landroid/content/Context;)V",
++                                               context.object());
++        } else {
++            QJniObject::callStaticMethod<void>("io/qtide/QuarryWork", "start",
++                                               "(Landroid/content/Context;Ljava/lang/String;Z)V", context.object(),
++                                               QJniObject::fromString(text).object<jstring>(), jboolean(awake));
++        }
++    }
++
++    QTimer m_timer;
++    QString m_text;
++};
++
 +void setupQuarryTools()
 +{
++    new BackgroundWork(Core::ICore::instance());
 +    static Reconnector *reconnector = nullptr;
 +    if (!reconnector)
 +        reconnector = new Reconnector;
@@ -8216,12 +8774,12 @@ index 00000000..44b5a4e5
 +#endif
 diff --git a/src/plugins/android/quarrytools.h b/src/plugins/android/quarrytools.h
 new file mode 100644
-index 00000000..cbf464b4
+index 00000000..cc4fa6db
 --- /dev/null
 +++ b/src/plugins/android/quarrytools.h
 @@ -0,0 +1,20 @@
-+// Copyright (C) 2026 qt-android-fullport
-+// SPDX-License-Identifier: LicenseRef-Qt-Commercial OR GPL-3.0-only WITH Qt-GPL-exception-1.0
++// Copyright (C) 2026 Quarry contributors
++// SPDX-License-Identifier: GPL-3.0-only WITH Qt-GPL-exception-1.0
 +#pragma once
 +
 +// qt-android-fullport (Quarry): what building on an Android device needs beyond Qt Creator's
@@ -8240,11 +8798,55 @@ index 00000000..cbf464b4
 +void showQuarryAppSettings();
 +
 +} // namespace Android::Internal
+diff --git a/src/plugins/coreplugin/CMakeLists.txt b/src/plugins/coreplugin/CMakeLists.txt
+index 1787797b..820726fa 100644
+--- a/src/plugins/coreplugin/CMakeLists.txt
++++ b/src/plugins/coreplugin/CMakeLists.txt
+@@ -295,6 +295,8 @@ add_qtc_plugin(Core
+     vcsmanager.cpp
+     vcsmanager.h
+     vcsfilestate.h
++    quarryabout.cpp
++    quarryabout.h
+     versiondialog.cpp
+     versiondialog.h
+     welcomepagehelper.cpp
 diff --git a/src/plugins/coreplugin/icore.cpp b/src/plugins/coreplugin/icore.cpp
-index ad7b2eac..689ca89b 100644
+index ad7b2eac..67c997c4 100644
 --- a/src/plugins/coreplugin/icore.cpp
 +++ b/src/plugins/coreplugin/icore.cpp
-@@ -1338,6 +1338,22 @@ void ICorePrivate::init()
+@@ -41,6 +41,7 @@
+ #include "plugindialog.h"
+ #include "plugininstallwizard.h"
+ #include "progressmanager/progressmanager_p.h"
++#include "quarryabout.h"
+ #include "progressmanager/progressview.h"
+ #include "rightpane.h"
+ #include "settingsmode.h"
+@@ -724,6 +725,11 @@ QString ICore::versionString()
+     QString ideVersionDescription;
+     if (QCoreApplication::applicationVersion() != appInfo().displayVersion)
+         ideVersionDescription = QString(" (%1)").arg(QCoreApplication::applicationVersion());
++#ifdef Q_OS_ANDROID
++    return QString("%1 %2 (Qt Creator %3)").arg(QGuiApplication::applicationDisplayName(),
++                                                appInfo().displayVersion,
++                                                QCoreApplication::applicationVersion());
++#endif
+     return QString("%1 %2%3").arg(QGuiApplication::applicationDisplayName(),
+                                   appInfo().displayVersion,
+                                   ideVersionDescription);
+@@ -1278,6 +1284,10 @@ QString ICore::aboutInformationHtml()
+                       QSysInfo::buildCpuArchitecture());
+     }
+ 
++#ifdef Q_OS_ANDROID
++    return Internal::quarryAboutHtml(buildInfo);
++#endif
++
+     static const QString br = QLatin1String("<br/>");
+     const auto wrapBr = [](const QString &s) { return s.isEmpty() ? QString() : br + s + br; };
+     const QStringList additionalInfoLines = ICore::additionalAboutInformation();
+@@ -1338,6 +1348,22 @@ void ICorePrivate::init()
  
      m_mainwindow = new MainWindow;
  
@@ -8267,7 +8869,7 @@ index ad7b2eac..689ca89b 100644
      m_progressManager = new ProgressManagerPrivate;
      m_jsExpander = JsExpander::createGlobalJsExpander();
      m_vcsManager = new VcsManager;
-@@ -1430,7 +1446,10 @@ void ICorePrivate::init()
+@@ -1430,7 +1456,10 @@ void ICorePrivate::init()
          using namespace std::chrono_literals;
          m_trimTimer.setInterval(60s);
          // glibc may not actually free memory in free().
@@ -8279,7 +8881,44 @@ index ad7b2eac..689ca89b 100644
          connect(&m_trimTimer, &QTimer::timeout, this, [] { malloc_trim(0); });
  #endif
      }
-@@ -2667,8 +2686,14 @@ void ICorePrivate::restoreWindowState()
+@@ -2130,7 +2159,18 @@ void ICorePrivate::registerDefaultActions()
+     contactAction.setText(Tr::tr("Contact..."));
+     contactAction.addToContainer(Constants::M_HELP, Constants::G_HELP_ABOUT);
+     contactAction.setEnabled(true);
++#ifdef Q_OS_ANDROID
++    contactAction.addOnTriggered(this, &showQuarryContact);
++
++    // Licenses
++    ActionBuilder licensesAction(this, "Quarry.Licenses");
++    licensesAction.setText(Tr::tr("&Licenses..."));
++    licensesAction.addToContainer(Constants::M_HELP, Constants::G_HELP_ABOUT);
++    licensesAction.setEnabled(true);
++    licensesAction.addOnTriggered(this, &showQuarryLicenses);
++#else
+     contactAction.addOnTriggered(this, [this] { contact(); });
++#endif
+ 
+     // About sep
+     if (!HostOsInfo::isMacHost()) { // doesn't have the "About" actions in the Help menu
+@@ -2563,8 +2603,17 @@ void ICorePrivate::changeLog()
+ 
+     auto versionCombo = new QComboBox;
+     versionCombo->setMinimumWidth(80);
++#ifdef Q_OS_ANDROID
++    // Quarry's own changes first, then those of the Qt Creator it's made from.
++    for (const VersionFilePair &f : std::as_const(versionedFiles))
++        versionCombo->addItem("Qt Creator " + f.first.toString());
++    versionedFiles.prepend({{}, ICore::resourcePath("changelog/quarry.md")});
++    versionCombo->insertItem(0, QGuiApplication::applicationDisplayName());
++    versionCombo->setCurrentIndex(0);
++#else
+     for (const VersionFilePair &f : std::as_const(versionedFiles))
+         versionCombo->addItem(f.first.toString());
++#endif
+     dialog = new LogDialog(ICore::dialogParent());
+     auto showInExplorer = new QPushButton(FileUtils::msgGraphicalShellAction());
+     auto textEdit = new MarkdownView();
+@@ -2667,8 +2716,14 @@ void ICorePrivate::restoreWindowState()
      NANOTRACE_SCOPE("Core", "MainWindow::restoreWindowState");
      QtcSettings *settings = &userSettings();
      settings->beginGroup(settingsGroup);
@@ -8322,6 +8961,339 @@ index 1d49a546..d268f66c 100644
  
      int storedWidth();
  
+diff --git a/src/plugins/coreplugin/quarryabout.cpp b/src/plugins/coreplugin/quarryabout.cpp
+new file mode 100644
+index 00000000..d78709fc
+--- /dev/null
++++ b/src/plugins/coreplugin/quarryabout.cpp
+@@ -0,0 +1,280 @@
++// Copyright (C) 2026 Quarry contributors
++// SPDX-License-Identifier: GPL-3.0-only WITH Qt-GPL-exception-1.0
++
++// What Quarry says about itself: the About text, and the licenses of everything in the APK.
++// The records come from scripts/collect-licenses.py, unpacked to files/opt/licenses.
++
++#include "quarryabout.h"
++
++#include "coreplugintr.h"
++#include "icore.h"
++
++#include <utils/appinfo.h>
++#include <utils/environment.h>
++#include <utils/fancylineedit.h>
++#include <utils/filepath.h>
++#include <utils/stringutils.h>
++
++#include <QCoreApplication>
++#include <QDesktopServices>
++#include <QDialog>
++#include <QDialogButtonBox>
++#include <QHeaderView>
++#include <QJsonArray>
++#include <QJsonDocument>
++#include <QJsonObject>
++#include <QLabel>
++#include <QMessageBox>
++#include <QPlainTextEdit>
++#include <QPointer>
++#include <QPushButton>
++#include <QResizeEvent>
++#include <QScreen>
++#include <QSplitter>
++#include <QTextBrowser>
++#include <QTreeWidget>
++#include <QUrl>
++#include <QVBoxLayout>
++
++using namespace Utils;
++
++namespace Core::Internal {
++
++const char kRepository[] = "https://github.com/deveshrai/qt-android-fullport";
++const char kLicensesLink[] = "quarry:licenses";
++const char kLicenseLink[] = "quarry:license";
++
++static FilePath licensesDir()
++{
++    // Beside the IDE's own files: files/qtcreator/share/qtcreator -> files/opt/licenses
++    return ICore::resourcePath() / "../../../opt/licenses";
++}
++
++static QString link(const QString &url, const QString &text)
++{
++    return QString("<a href=\"%1\">%2</a>").arg(url, text.toHtmlEscaped());
++}
++
++QString quarryAboutHtml(const QString &buildInfo)
++{
++    const auto p = [](const QString &s) { return "<p>" + s + "</p>"; };
++    const QString version = appInfo().displayVersion;
++    return "<h3>" + Tr::tr("Quarry %1").arg(version) + "</h3>"
++           + p(Tr::tr("Qt development on Android, for keyboard and mouse.") + "<br/>"
++               + Tr::tr("A changed version of Qt Creator %1.").arg(QCoreApplication::applicationVersion())
++               + "<br/>" + buildInfo)
++           + p(Tr::tr("Copyright © 2026 Quarry contributors") + "<br/>"
++               + Tr::tr("Qt Creator and Qt: Copyright © The Qt Company Ltd. and other contributors"))
++           + p(Tr::tr("Quarry is free software: you may use, share and change it under the %1, with "
++                      "The Qt Company GPL Exception 1.0. It comes with no warranty, to the extent the "
++                      "law permits.")
++                   .arg(link(kLicenseLink, Tr::tr("GNU General Public License version 3"))))
++           + p(Tr::tr("The tools, libraries and fonts in it have their own licenses: %1. Apps you make "
++                      "with Quarry are yours, under the license you choose. They contain Qt's "
++                      "libraries, so follow Qt's LGPL when you pass them on.")
++                   .arg(link(kLicensesLink, Tr::tr("see all licenses"))))
++           + p(Tr::tr("Source code: %1").arg(link(kRepository, QString(kRepository).mid(8))))
++           + p("<small>"
++               + Tr::tr("Quarry is an independent project, not made or endorsed by The Qt Company or "
++                        "Google. Qt and Qt Creator are trademarks of The Qt Company Ltd. Android is a "
++                        "trademark of Google LLC.")
++               + "</small>");
++}
++
++void openAboutLink(const QString &url)
++{
++    if (url == kLicensesLink || url == kLicenseLink)
++        showQuarryLicenses();
++    else
++        QDesktopServices::openUrl(QUrl(url));
++}
++
++// --- Licenses ------------------------------------------------------------------------------
++
++class LicensesDialog final : public QDialog
++{
++public:
++    LicensesDialog()
++        : QDialog(ICore::dialogParent())
++    {
++        setWindowTitle(Tr::tr("Licenses"));
++        setAttribute(Qt::WA_DeleteOnClose);
++
++        auto intro = new QLabel(Tr::tr("Quarry is made of these parts. Pick one to see its license, "
++                                       "its copyright notice, and where its source code is."));
++        intro->setWordWrap(true);
++
++        m_filter = new FancyLineEdit;
++        m_filter->setFiltering(true);
++        m_filter->setPlaceholderText(Tr::tr("Filter by name or license"));
++        connect(m_filter, &QLineEdit::textChanged, this, &LicensesDialog::filter);
++
++        m_tree = new QTreeWidget;
++        m_tree->setHeaderLabels({Tr::tr("Component"), Tr::tr("License")});
++        m_tree->setUniformRowHeights(true);
++        m_tree->setAlternatingRowColors(true);
++        connect(m_tree, &QTreeWidget::currentItemChanged, this, &LicensesDialog::showItem);
++
++        m_about = new QTextBrowser;
++        m_about->setOpenExternalLinks(true);
++        m_about->setFrameShape(QFrame::NoFrame);
++        m_text = new QPlainTextEdit; // the texts can be long: QTextBrowser would take seconds
++        m_text->setReadOnly(true);
++        m_text->setLineWrapMode(QPlainTextEdit::WidgetWidth);
++
++        auto right = new QSplitter(Qt::Vertical);
++        right->addWidget(m_about);
++        right->addWidget(m_text);
++        right->setStretchFactor(0, 2);
++        right->setStretchFactor(1, 3);
++        m_splitter = new QSplitter;
++        m_splitter->addWidget(m_tree);
++        m_splitter->addWidget(right);
++        m_splitter->setStretchFactor(0, 1);
++        m_splitter->setStretchFactor(1, 1);
++        m_splitter->setChildrenCollapsible(false);
++
++        auto buttons = new QDialogButtonBox(QDialogButtonBox::Close);
++        connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
++
++        auto layout = new QVBoxLayout(this);
++        layout->addWidget(intro);
++        layout->addWidget(m_filter);
++        layout->addWidget(m_splitter, 1);
++        layout->addWidget(buttons);
++
++        load();
++        const int em = fontMetrics().averageCharWidth();
++        const QSize room = screen()->availableSize();
++        resize(qMin(em * 130, room.width() * 9 / 10), qMin(em * 85, room.height() * 85 / 100));
++    }
++
++private:
++    void load()
++    {
++        const auto contents = (licensesDir() / "licenses.json").fileContents();
++        const QJsonArray records = QJsonDocument::fromJson(contents.value_or(QByteArray())).array();
++        QMap<QString, QTreeWidgetItem *> groups;
++        for (const QJsonValue &v : records) {
++            const QJsonObject o = v.toObject();
++            const QString group = o.value("group").toString();
++            QTreeWidgetItem *&parent = groups[group];
++            if (!parent) {
++                parent = new QTreeWidgetItem(m_tree, {group});
++                parent->setFlags(Qt::ItemIsEnabled);
++                parent->setFirstColumnSpanned(true);
++                QFont f = font();
++                f.setBold(true);
++                parent->setFont(0, f);
++            }
++            auto item = new QTreeWidgetItem(
++                parent, {o.value("name").toString(), o.value("license").toString()});
++            item->setData(0, Qt::UserRole, o);
++            for (int c : {0, 1})
++                item->setToolTip(c, item->text(c));
++        }
++        m_tree->expandAll();
++        m_tree->header()->setSectionResizeMode(0, QHeaderView::Interactive);
++        m_tree->header()->resizeSection(0, fontMetrics().averageCharWidth() * 36);
++        if (records.isEmpty()) {
++            m_text->setPlainText(Tr::tr("The list of licenses is missing (%1). It is also at %2.")
++                                     .arg(licensesDir().cleanPath().toUserOutput(),
++                                          QString(kRepository) + "/blob/main/docs/THIRD-PARTY.md"));
++        } else {
++            m_tree->setCurrentItem(m_tree->topLevelItem(0)->child(0));
++        }
++    }
++
++    void showItem(QTreeWidgetItem *item)
++    {
++        if (!item || !item->parent())
++            return;
++        const QJsonObject o = item->data(0, Qt::UserRole).toJsonObject();
++        const auto s = [&o](const char *key) { return o.value(QLatin1String(key)).toString(); };
++        const auto lines = [](QString text) { return text.toHtmlEscaped().replace('\n', "<br/>"); };
++        QString html = "<h3>" + QStringList({s("name"), s("version")}).join(' ').trimmed().toHtmlEscaped() + "</h3><p><b>"
++                       + s("license").toHtmlEscaped() + "</b></p>";
++        if (!s("copyright").isEmpty())
++            html += "<p>" + lines(s("copyright")) + "</p>";
++        if (!s("note").isEmpty())
++            html += "<p>" + lines(s("note")) + "</p>";
++        if (!s("url").isEmpty())
++            html += "<p>" + link(s("url"), s("url")) + "</p>";
++        if (!s("source").isEmpty()) {
++            QStringList sources;
++            for (const QString &u : s("source").split('\n'))
++                sources << link(u, u);
++            html += "<p>" + Tr::tr("Source code:") + "<br/>" + sources.join("<br/>") + "</p>";
++        }
++        m_about->setHtml(html);
++
++        QStringList texts;
++        for (const QJsonValue &t : o.value("texts").toArray()) {
++            const auto body = (licensesDir() / "texts" / t.toString()).fileContents();
++            texts << QString::fromUtf8(body.value_or(QByteArray()));
++        }
++        m_text->setPlainText(texts.join("\n\n" + QString(70, '-') + "\n\n"));
++    }
++
++    void filter(const QString &text)
++    {
++        for (int g = 0; g < m_tree->topLevelItemCount(); ++g) {
++            QTreeWidgetItem *group = m_tree->topLevelItem(g);
++            bool any = false;
++            for (int i = 0; i < group->childCount(); ++i) {
++                QTreeWidgetItem *item = group->child(i);
++                const bool match = item->text(0).contains(text, Qt::CaseInsensitive)
++                                   || item->text(1).contains(text, Qt::CaseInsensitive);
++                item->setHidden(!match);
++                any |= match;
++            }
++            group->setHidden(!any);
++        }
++    }
++
++    void resizeEvent(QResizeEvent *event) final
++    {
++        QDialog::resizeEvent(event);
++        // One below the other on a narrow window.
++        const bool narrow = width() < fontMetrics().averageCharWidth() * 85;
++        m_splitter->setOrientation(narrow ? Qt::Vertical : Qt::Horizontal);
++    }
++
++    FancyLineEdit *m_filter;
++    QTreeWidget *m_tree;
++    QTextBrowser *m_about;
++    QPlainTextEdit *m_text;
++    QSplitter *m_splitter;
++};
++
++void showQuarryLicenses()
++{
++    static QPointer<LicensesDialog> dialog;
++    if (!dialog) {
++        dialog = new LicensesDialog;
++        ICore::registerWindow(dialog, Context("Quarry.Licenses"));
++        dialog->show();
++    }
++    ICore::raiseWindow(dialog);
++}
++
++void showQuarryContact()
++{
++    const QString issues = QString(kRepository) + "/issues";
++    QMessageBox box(QMessageBox::Information, Tr::tr("Contact"),
++                    "<p>" + Tr::tr("Problems with Quarry, questions and ideas: %1")
++                                .arg("<br/>" + link(issues, issues.mid(8)))
++                        + "</p><p>"
++                        + Tr::tr("Say which device and version you have: <b>Help › About Quarry › Copy to "
++                                 "Clipboard</b> has them.")
++                        + "</p><p>"
++                        + Tr::tr("Please don't report Quarry's problems to the Qt Creator developers. For "
++                                 "questions about Qt itself there is the %1.")
++                              .arg(link("https://forum.qt.io", Tr::tr("Qt Forum")))
++                        + "</p>",
++                    QMessageBox::Ok, ICore::dialogParent());
++    box.setTextInteractionFlags(Qt::TextBrowserInteraction);
++    box.exec();
++}
++
++} // namespace Core::Internal
+diff --git a/src/plugins/coreplugin/quarryabout.h b/src/plugins/coreplugin/quarryabout.h
+new file mode 100644
+index 00000000..17e13164
+--- /dev/null
++++ b/src/plugins/coreplugin/quarryabout.h
+@@ -0,0 +1,17 @@
++// Copyright (C) 2026 Quarry contributors
++// SPDX-License-Identifier: GPL-3.0-only WITH Qt-GPL-exception-1.0
++
++#pragma once
++
++#include <QString>
++
++namespace Core::Internal {
++
++// Help > About Quarry: the text, with links that openAboutLink() handles.
++QString quarryAboutHtml(const QString &buildInfo);
++void openAboutLink(const QString &link);
++
++void showQuarryLicenses(); // Help > Licenses
++void showQuarryContact();  // Help > Contact
++
++} // namespace Core::Internal
+diff --git a/src/plugins/coreplugin/versiondialog.cpp b/src/plugins/coreplugin/versiondialog.cpp
+index b7026adf..e73bdcd1 100644
+--- a/src/plugins/coreplugin/versiondialog.cpp
++++ b/src/plugins/coreplugin/versiondialog.cpp
+@@ -7,6 +7,7 @@
+ #include "coreicons.h"
+ #include "coreplugintr.h"
+ #include "icore.h"
++#include "quarryabout.h"
+ 
+ #include <utils/algorithm.h>
+ #include <utils/appinfo.h>
+@@ -52,7 +53,11 @@ VersionDialog::VersionDialog()
+ 
+     auto copyRightLabel = new QLabel(ICore::aboutInformationHtml());
+     copyRightLabel->setWordWrap(true);
++#ifdef Q_OS_ANDROID
++    connect(copyRightLabel, &QLabel::linkActivated, this, &openAboutLink);
++#else
+     copyRightLabel->setOpenExternalLinks(true);
++#endif
+     copyRightLabel->setTextInteractionFlags(Qt::TextBrowserInteraction);
+ 
+     auto buttonBox = new QDialogButtonBox(QDialogButtonBox::Close);
 diff --git a/src/plugins/cppeditor/clangdsettings.cpp b/src/plugins/cppeditor/clangdsettings.cpp
 index cb1b6e25..8bbe89f7 100644
 --- a/src/plugins/cppeditor/clangdsettings.cpp
@@ -8339,6 +9311,156 @@ index cb1b6e25..8bbe89f7 100644
      const std::optional<quint64> totalRam = Utils::HostOsInfo::totalMemoryInstalledInBytes();
      return !totalRam || *totalRam >= minRam;
  }
+diff --git a/src/plugins/debugger/debuggerplugin.cpp b/src/plugins/debugger/debuggerplugin.cpp
+index d11ba508..8551bc0f 100644
+--- a/src/plugins/debugger/debuggerplugin.cpp
++++ b/src/plugins/debugger/debuggerplugin.cpp
+@@ -1579,6 +1579,13 @@ void DebuggerPluginPrivate::updatePresetState()
+     m_startAndDebugApplicationAction.setEnabled(true);
+     m_attachToQmlPortAction.setEnabled(true);
+     m_attachToCoreAction.setEnabled(true);
++#ifdef Q_OS_ANDROID
++    // qt-android-fullport: these need programs that run outside an app (there are none here), a
++    // list of the device's processes (it stays empty) and systemd's core dumps.
++    for (QAction *a : {&m_startAndDebugApplicationAction, &m_attachToRunningApplication,
++                       &m_attachToUnstartedApplication, &m_attachToLastCoreAction})
++        a->setVisible(false);
++#endif
+     m_attachToLastCoreAction.setEnabled(Utils::HostOsInfo::isLinuxHost());
+ 
+     m_attachToRemoteServerAction.setEnabled(true);
+diff --git a/src/plugins/git/gitclient.cpp b/src/plugins/git/gitclient.cpp
+index abc2f9fd..0d1df434 100644
+--- a/src/plugins/git/gitclient.cpp
++++ b/src/plugins/git/gitclient.cpp
+@@ -1307,13 +1307,16 @@ void GitClient::log(const FilePath &workingDirectory, const QString &fileName,
+     VcsBaseEditorConfig *argWidget = editor->editorConfig();
+     if (!argWidget) {
+         argWidget = new GitLogConfig(!fileName.isEmpty(), editor);
+-        argWidget->setBaseArguments(args);
+-        connect(argWidget, &VcsBaseEditorConfig::commandExecutionRequested, this,
+-                [this, workingDir, fileName, enableAnnotationContextMenu, args] {
+-            log(workingDir, fileName, enableAnnotationContextMenu, args);
+-        });
+         editor->setEditorConfig(argWidget);
+     }
++    // qt-android-fullport: also for a view that's used again. The log of a repository kept the
++    // "-L 7,7:file" of the log of a selection shown there before.
++    argWidget->setBaseArguments(args);
++    disconnect(argWidget, &VcsBaseEditorConfig::commandExecutionRequested, this, nullptr);
++    connect(argWidget, &VcsBaseEditorConfig::commandExecutionRequested, this,
++            [this, workingDir, fileName, enableAnnotationContextMenu, args] {
++        log(workingDir, fileName, enableAnnotationContextMenu, args);
++    });
+     editor->setFileLogAnnotateEnabled(enableAnnotationContextMenu);
+     editor->setWorkingDirectory(workingDir);
+ 
+diff --git a/src/plugins/git/gitplugin.cpp b/src/plugins/git/gitplugin.cpp
+index 68c9bd7b..601b1712 100644
+--- a/src/plugins/git/gitplugin.cpp
++++ b/src/plugins/git/gitplugin.cpp
+@@ -926,7 +926,9 @@ GitPluginPrivate::GitPluginPrivate()
+     // "Subversion" menu
+     ActionContainer *subversionMenu = ActionManager::createMenu("Git.Subversion");
+     subversionMenu->menu()->setTitle(Tr::tr("&Subversion"));
++#ifndef Q_OS_ANDROID // qt-android-fullport: needs Subversion and its Perl modules
+     remoteRepositoryMenu->addMenu(subversionMenu);
++#endif
+ 
+     createRepositoryAction(subversionMenu, "Log", "Git.Subversion.Log",
+                            context, false, &GitClient::subversionLog);
+@@ -965,7 +967,9 @@ GitPluginPrivate::GitPluginPrivate()
+     /*  "Git Tools" menu */
+     ActionContainer *gitToolsMenu = ActionManager::createMenu("Git.GitToolsMenu");
+     gitToolsMenu->menu()->setTitle(Tr::tr("Git &Tools"));
++#ifndef Q_OS_ANDROID // qt-android-fullport: gitk and git gui need Tk, which Android doesn't have
+     gitContainer->addMenu(gitToolsMenu);
++#endif
+ 
+     createRepositoryAction(gitToolsMenu, Tr::tr("Gitk"), "Git.LaunchGitK",
+                            context, true, &GitClient::launchGitK);
+@@ -1786,6 +1790,8 @@ void GitPluginPrivate::initRepository()
+ {
+     Utils::FilePath topLevel;
+     createRepository(&topLevel);
++    if (topLevel.isEmpty()) // qt-android-fullport: canceled. This wrote a .gitignore anyway.
++        return;
+     gitClient().synchronousAddGitignore(topLevel);
+ }
+ 
+diff --git a/src/plugins/help/helpplugin.cpp b/src/plugins/help/helpplugin.cpp
+index 6f8c3708..306847f1 100644
+--- a/src/plugins/help/helpplugin.cpp
++++ b/src/plugins/help/helpplugin.cpp
+@@ -225,6 +225,7 @@ HelpPluginPrivate::HelpPluginPrivate()
+         helpContext.addToContainer(TextEditor::Constants::M_STANDARDCONTEXTMENU, Core::Constants::G_HELP);
+     }
+ 
++#ifndef Q_OS_ANDROID // qt-android-fullport: that is The Qt Company's support for Qt Creator
+     ActionBuilder techSupport(this, "Help.TechSupport");
+     techSupport.setText(Tr::tr("Technical Support..."));
+     techSupport.addToContainer(Core::Constants::M_HELP, Core::Constants::G_HELP_SUPPORT);
+@@ -232,6 +233,7 @@ HelpPluginPrivate::HelpPluginPrivate()
+         showHelpUrl(QUrl("qthelp://org.qt-project.qtcreator/doc/technical-support.html"),
+                     Core::HelpManager::HelpModeAlways);
+     });
++#endif
+ 
+     const Key qdsStandaloneEntry = "QML/Designer/StandAloneMode"; //entry from designer settings
+     const bool isDesigner = Core::ICore::settings()->value(qdsStandaloneEntry, false).toBool();
+@@ -244,7 +246,12 @@ HelpPluginPrivate::HelpPluginPrivate()
+                                                    .arg(Core::Constants::QT_JIRA_URL) //QDS
+                                              : QString("%1/secure/CreateIssue.jspa?pid=10234")
+                                                    .arg(Core::Constants::QT_JIRA_URL); //QtC
++#ifdef Q_OS_ANDROID
++        Q_UNUSED(bugreportUrl)
++        QDesktopServices::openUrl(QUrl("https://github.com/deveshrai/qt-android-fullport/issues/new"));
++#else
+         QDesktopServices::openUrl(bugreportUrl);
++#endif
+     });
+ 
+     ActionBuilder systemInformation(this, "Help.SystemInformation");
+@@ -599,7 +606,11 @@ void HelpPluginPrivate::slotSystemInformation()
+                                    "your system to bug reports:"));
+     intro->setWordWrap(true);
+     layout->addWidget(intro);
++#ifdef Q_OS_ANDROID // reports go to GitHub
++    const QString text = "```\n" + ICore::systemInformation() + "\n```";
++#else
+     const QString text = "{noformat}\n" + ICore::systemInformation() + "\n{noformat}";
++#endif
+     auto info = new QPlainTextEdit;
+     QFont font = info->font();
+     font.setFamily("Courier");
+diff --git a/src/plugins/help/localhelpmanager.cpp b/src/plugins/help/localhelpmanager.cpp
+index e262b549..25697211 100644
+--- a/src/plugins/help/localhelpmanager.cpp
++++ b/src/plugins/help/localhelpmanager.cpp
+@@ -90,6 +90,9 @@ HelpSettings &helpSettings()
+ 
+ static QString defaultFallbackFontFamily()
+ {
++#ifdef Q_OS_ANDROID // qt-android-fullport: "Sans Serif" isn't known there, and gave a maths font
++    return QFontDatabase::systemFont(QFontDatabase::GeneralFont).family();
++#endif
+     if (Utils::HostOsInfo::isMacHost())
+         return QString("Helvetica");
+     if (Utils::HostOsInfo::isAnyUnixHost())
+@@ -124,7 +127,13 @@ HelpSettings::HelpSettings()
+                                    .arg(version.microVersion());
+ 
+     homePage.setSettingsKey("Help/HomePage");
++#ifdef Q_OS_ANDROID
++    // qt-android-fullport: Quarry comes with Qt's documentation, without Qt Creator's manual.
++    homePage.setDefaultValue(QString("qthelp://org.qt-project.qtdoc.%1/qtdoc/index.html")
++                                 .arg(QString(QT_VERSION_STR).remove('.')));
++#else
+     homePage.setDefaultValue(defaultHomePage);
++#endif
+     homePage.setDisplayStyle(StringAspect::LineEditDisplay);
+     homePage.setLabelText(Tr::tr("Home page:"));
+ 
 diff --git a/src/plugins/projectexplorer/buildconfiguration.cpp b/src/plugins/projectexplorer/buildconfiguration.cpp
 index 4ec942ac..4145d4c4 100644
 --- a/src/plugins/projectexplorer/buildconfiguration.cpp
@@ -8588,6 +9710,33 @@ index f478c86f..95b0d172 100644
  }
  
  static QString githubQmllsMetadataUrl()
+diff --git a/src/plugins/qmljseditor/qmltaskmanager.cpp b/src/plugins/qmljseditor/qmltaskmanager.cpp
+index 9e8b9a59..d41bd7a6 100644
+--- a/src/plugins/qmljseditor/qmltaskmanager.cpp
++++ b/src/plugins/qmljseditor/qmltaskmanager.cpp
+@@ -7,6 +7,7 @@
+ 
+ #include <coreplugin/icore.h>
+ #include <coreplugin/idocument.h>
++#include <projectexplorer/buildconfiguration.h>
+ #include <projectexplorer/buildsystem.h>
+ #include <projectexplorer/project.h>
+ #include <projectexplorer/projectexplorer.h>
+@@ -116,7 +117,13 @@ void QmlTaskManager::updateSemanticMessagesNow()
+     if (!buildSystem)
+         return;
+ 
+-    const bool isCMake = buildSystem->name() == "cmake";
++    // qt-android-fullport: only projects with a QML module have the target; building it failed in
++    // the others.
++    const auto hasLintTarget = [buildSystem] {
++        const auto ninja = (buildSystem->buildConfiguration()->buildDirectory() / "build.ninja").fileContents();
++        return !ninja || ninja->contains(Constants::QMLLINT_BUILD_TARGET);
++    };
++    const bool isCMake = buildSystem->name() == "cmake" && hasLintTarget();
+     // heuristic: qmllint will output meaningful warnings if qmlls is enabled
+     if (isCMake && qmllsSettings()->isEnabledOnProject(buildSystem->project())) {
+         // abort any update that's going on already, and remove old codemodel warnings
 diff --git a/src/plugins/qtsupport/gettingstartedwelcomepage.cpp b/src/plugins/qtsupport/gettingstartedwelcomepage.cpp
 index 08d2d573..35a7f5b7 100644
 --- a/src/plugins/qtsupport/gettingstartedwelcomepage.cpp

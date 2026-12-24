@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Quarry's icon: a tablet with a code tag on it. Original artwork, the same shapes as
+     android-ide/res/drawable/ic_launcher_*.xml. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="18 18 72 72">
+  <rect x="18" y="18" width="72" height="72" rx="16" fill="#17212B"/>
+  <rect x="28" y="32" width="52" height="44" rx="5" fill="#0F1820" stroke="#41CD52" stroke-width="3.5"/>
+  <path d="M45,46L38,54L45,62M63,46L70,54L63,62" fill="none" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M57.5,44L50.5,64" fill="none" stroke="#41CD52" stroke-width="4" stroke-linecap="round"/>
+</svg>

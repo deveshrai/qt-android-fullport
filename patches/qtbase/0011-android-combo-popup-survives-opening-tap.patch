@@ -50,11 +50,12 @@
      if (!blockMouseReleaseTimer.isActive()) {
          combo->hidePopup();
          emit resetButton();
-@@ -3457,6 +3472,7 @@
-         if (viewContainer()) {
-             viewContainer()->blockMouseReleaseTimer.start(QApplication::doubleClickInterval());
-             viewContainer()->maybeIgnoreMouseButtonRelease = false;
-+            viewContainer()->openingReleasePending = e->type() == QEvent::MouseButtonPress;
-         }
-     } else {
-         e->ignore();
+@@ -3447,6 +3462,8 @@
+         // We've restricted the next couple of lines, because by not calling
+         // viewContainer(), we avoid creating the QComboBoxPrivateContainer.
+         viewContainer()->initialClickPosition = q->mapToGlobal(e->position());
++        // Before showing it: on Android the release can arrive while that is still going on.
++        viewContainer()->openingReleasePending = e->type() == QEvent::MouseButtonPress;
+         QPointer<QComboBox> guard = q;
+         q->showPopup();
+         if (!guard)

@@ -41,3 +41,7 @@ TimeInvoices --save-pdf INV-2026-004 invoice.pdf    # write it as a PDF and quit
 Wide: a dark sidebar, the invoice list beside the invoice. Narrow (a phone): tabs along the
 bottom, the list or the invoice, tiles two by two, action buttons wrapping. Sizes follow
 the font, so it works with Android's large text.
+
+## License
+
+MIT or Apache-2.0, as you like: see `LICENSE.txt`.

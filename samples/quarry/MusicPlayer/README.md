@@ -45,3 +45,7 @@ has got to only when asked, and ignores a seek until it is playing, so the app p
 position while playing and keeps a place to start from until play begins.
 
 Icons: [Lucide](https://lucide.dev) (ISC).
+
+## License
+
+MIT or Apache-2.0, as you like: see `LICENSE.txt`.

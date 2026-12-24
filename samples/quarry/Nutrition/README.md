@@ -27,3 +27,7 @@ The diary is JSON in the app's data folder; the first start has two weeks of sam
 
     appNutrition --page history                              # open on a page
     appNutrition --understand "spag bol and a glass of red"  # print what it understands
+
+## License
+
+MIT or Apache-2.0, as you like: see `LICENSE.txt`.

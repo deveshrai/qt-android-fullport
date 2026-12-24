@@ -56,6 +56,9 @@
         <!-- The wireless-debugging pairing code, typed into Quarry's notification
              (android-ide/src/io/qtide/QuarryDevices.java). -->
         <receiver android:name="io.qtide.QuarryDevices$PairingReceiver" android:exported="false" />
+        <!-- Keeps builds and debug sessions going while another app has the screen
+             (android-ide/src/io/qtide/QuarryWork.java). -->
+        <service android:name="io.qtide.QuarryWork" android:exported="false" />
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.qtprovider"
