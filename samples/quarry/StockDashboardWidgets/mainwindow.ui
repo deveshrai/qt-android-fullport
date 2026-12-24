@@ -1,0 +1,481 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>MainWindow</class>
+ <widget class="QMainWindow" name="MainWindow">
+  <property name="geometry">
+   <rect>
+    <x>0</x>
+    <y>0</y>
+    <width>1280</width>
+    <height>820</height>
+   </rect>
+  </property>
+  <property name="windowTitle">
+   <string>Stock Dashboard</string>
+  </property>
+  <widget class="QWidget" name="centralwidget">
+   <layout class="QHBoxLayout" name="row">
+    <property name="spacing">
+     <number>8</number>
+    </property>
+    <item>
+     <widget class="QFrame" name="sidebar">
+      <layout class="QVBoxLayout" name="sidebarColumn">
+       <item>
+        <widget class="QLabel" name="sidebarTitle">
+         <property name="text">
+          <string>Watchlist</string>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="QListView" name="watchlist">
+        </widget>
+       </item>
+      </layout>
+     </widget>
+    </item>
+    <item>
+     <widget class="QScrollArea" name="page">
+      <property name="widgetResizable">
+       <bool>true</bool>
+      </property>
+      <widget class="QWidget" name="content">
+       <layout class="QVBoxLayout" name="column">
+        <item>
+         <layout class="QHBoxLayout" name="searchRow">
+          <property name="spacing">
+           <number>8</number>
+          </property>
+          <item>
+           <widget class="QLineEdit" name="search">
+            <property name="placeholderText">
+             <string>Search a ticker: AMD, ^DJI…</string>
+            </property>
+            <property name="inputMethodHints">
+             <set>Qt::InputMethodHint::ImhNoPredictiveText|Qt::InputMethodHint::ImhPreferUppercase</set>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QPushButton" name="go">
+            <property name="text">
+             <string>Go</string>
+            </property>
+           </widget>
+          </item>
+         </layout>
+        </item>
+        <item>
+         <widget class="Segmented" name="range" native="true">
+         </widget>
+        </item>
+        <item>
+         <widget class="QListView" name="strip">
+         </widget>
+        </item>
+        <item>
+         <widget class="QLabel" name="message">
+          <property name="text">
+           <string/>
+          </property>
+          <property name="wordWrap">
+           <bool>true</bool>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QWidget" name="result">
+          <layout class="QVBoxLayout" name="resultColumn">
+           <item>
+            <widget class="QLabel" name="name">
+             <property name="text">
+              <string>Apple Inc.</string>
+             </property>
+             <property name="wordWrap">
+              <bool>true</bool>
+             </property>
+            </widget>
+           </item>
+           <item>
+            <widget class="QLabel" name="market">
+             <property name="text">
+              <string>AAPL · NasdaqGS · USD</string>
+             </property>
+            </widget>
+           </item>
+           <item>
+            <layout class="QHBoxLayout" name="priceRow">
+             <property name="spacing">
+              <number>8</number>
+             </property>
+             <item>
+              <widget class="QLabel" name="price">
+               <property name="text">
+                <string>123.45</string>
+               </property>
+              </widget>
+             </item>
+             <item>
+              <widget class="QLabel" name="change">
+               <property name="text">
+                <string>+1.23 (1.00%)</string>
+               </property>
+              </widget>
+             </item>
+             <item>
+              <spacer name="spacer1">
+               <property name="orientation">
+                <enum>Qt::Orientation::Horizontal</enum>
+               </property>
+               <property name="sizeHint" stdset="0">
+                <size>
+                 <width>40</width>
+                 <height>20</height>
+                </size>
+               </property>
+              </spacer>
+             </item>
+            </layout>
+           </item>
+           <item>
+            <layout class="QHBoxLayout" name="body">
+             <property name="spacing">
+              <number>8</number>
+             </property>
+             <item>
+              <widget class="Card" name="chartCard">
+               <layout class="QVBoxLayout" name="chartColumn">
+                <item>
+                 <widget class="QLabel" name="chartTitle">
+                  <property name="text">
+                   <string>CLOSING PRICE</string>
+                  </property>
+                 </widget>
+                </item>
+                <item>
+                 <widget class="PriceChart" name="chart" native="true">
+                 </widget>
+                </item>
+               </layout>
+              </widget>
+             </item>
+             <item>
+              <layout class="QVBoxLayout" name="numbers">
+               <item>
+                <layout class="QGridLayout" name="stats">
+                 <item row="0" column="0">
+                  <widget class="Card" name="openCard">
+                   <layout class="QVBoxLayout" name="openColumn">
+                    <item>
+                     <widget class="QLabel" name="openLabel">
+                      <property name="text">
+                       <string>Open</string>
+                      </property>
+                     </widget>
+                    </item>
+                    <item>
+                     <widget class="ElideLabel" name="open">
+                      <property name="text">
+                       <string>–</string>
+                      </property>
+                     </widget>
+                    </item>
+                   </layout>
+                  </widget>
+                 </item>
+                 <item row="0" column="1">
+                  <widget class="Card" name="previousCloseCard">
+                   <layout class="QVBoxLayout" name="previousCloseColumn">
+                    <item>
+                     <widget class="QLabel" name="previousCloseLabel">
+                      <property name="text">
+                       <string>Previous close</string>
+                      </property>
+                     </widget>
+                    </item>
+                    <item>
+                     <widget class="ElideLabel" name="previousClose">
+                      <property name="text">
+                       <string>–</string>
+                      </property>
+                     </widget>
+                    </item>
+                   </layout>
+                  </widget>
+                 </item>
+                 <item row="1" column="0">
+                  <widget class="Card" name="dayRangeCard">
+                   <layout class="QVBoxLayout" name="dayRangeColumn">
+                    <item>
+                     <widget class="QLabel" name="dayRangeLabel">
+                      <property name="text">
+                       <string>Day range</string>
+                      </property>
+                     </widget>
+                    </item>
+                    <item>
+                     <widget class="ElideLabel" name="dayRange">
+                      <property name="text">
+                       <string>–</string>
+                      </property>
+                     </widget>
+                    </item>
+                   </layout>
+                  </widget>
+                 </item>
+                 <item row="1" column="1">
+                  <widget class="Card" name="yearRangeCard">
+                   <layout class="QVBoxLayout" name="yearRangeColumn">
+                    <item>
+                     <widget class="QLabel" name="yearRangeLabel">
+                      <property name="text">
+                       <string>52-week range</string>
+                      </property>
+                     </widget>
+                    </item>
+                    <item>
+                     <widget class="ElideLabel" name="yearRange">
+                      <property name="text">
+                       <string>–</string>
+                      </property>
+                     </widget>
+                    </item>
+                   </layout>
+                  </widget>
+                 </item>
+                 <item row="2" column="0">
+                  <widget class="Card" name="volumeCard">
+                   <layout class="QVBoxLayout" name="volumeColumn">
+                    <item>
+                     <widget class="QLabel" name="volumeLabel">
+                      <property name="text">
+                       <string>Volume</string>
+                      </property>
+                     </widget>
+                    </item>
+                    <item>
+                     <widget class="ElideLabel" name="volume">
+                      <property name="text">
+                       <string>–</string>
+                      </property>
+                     </widget>
+                    </item>
+                   </layout>
+                  </widget>
+                 </item>
+                 <item row="2" column="1">
+                  <widget class="Card" name="sectorCard">
+                   <layout class="QVBoxLayout" name="sectorColumn">
+                    <item>
+                     <widget class="QLabel" name="sectorLabel">
+                      <property name="text">
+                       <string>Sector</string>
+                      </property>
+                     </widget>
+                    </item>
+                    <item>
+                     <widget class="ElideLabel" name="sector">
+                      <property name="text">
+                       <string>–</string>
+                      </property>
+                     </widget>
+                    </item>
+                   </layout>
+                  </widget>
+                 </item>
+                </layout>
+               </item>
+               <item>
+                <widget class="Card" name="companyCard">
+                 <layout class="QVBoxLayout" name="companyColumn">
+                  <item>
+                   <widget class="QLabel" name="companyTitle">
+                    <property name="text">
+                     <string>COMPANY</string>
+                    </property>
+                   </widget>
+                  </item>
+                  <item>
+                   <layout class="QFormLayout" name="company">
+                    <item row="0" column="0">
+                     <widget class="QLabel" name="industryLabel">
+                      <property name="text">
+                       <string>Industry</string>
+                      </property>
+                     </widget>
+                    </item>
+                    <item row="0" column="1">
+                     <widget class="QLabel" name="industry">
+                      <property name="text">
+                       <string>–</string>
+                      </property>
+                      <property name="wordWrap">
+                       <bool>true</bool>
+                      </property>
+                     </widget>
+                    </item>
+                    <item row="1" column="0">
+                     <widget class="QLabel" name="registeredLabel">
+                      <property name="text">
+                       <string>Registered as</string>
+                      </property>
+                     </widget>
+                    </item>
+                    <item row="1" column="1">
+                     <widget class="QLabel" name="registered">
+                      <property name="text">
+                       <string>–</string>
+                      </property>
+                      <property name="wordWrap">
+                       <bool>true</bool>
+                      </property>
+                     </widget>
+                    </item>
+                    <item row="2" column="0">
+                     <widget class="QLabel" name="addressLabel">
+                      <property name="text">
+                       <string>Address</string>
+                      </property>
+                     </widget>
+                    </item>
+                    <item row="2" column="1">
+                     <widget class="QLabel" name="address">
+                      <property name="text">
+                       <string>–</string>
+                      </property>
+                      <property name="wordWrap">
+                       <bool>true</bool>
+                      </property>
+                     </widget>
+                    </item>
+                    <item row="3" column="0">
+                     <widget class="QLabel" name="incorporatedLabel">
+                      <property name="text">
+                       <string>Incorporated in</string>
+                      </property>
+                     </widget>
+                    </item>
+                    <item row="3" column="1">
+                     <widget class="QLabel" name="incorporated">
+                      <property name="text">
+                       <string>–</string>
+                      </property>
+                      <property name="wordWrap">
+                       <bool>true</bool>
+                      </property>
+                     </widget>
+                    </item>
+                    <item row="4" column="0">
+                     <widget class="QLabel" name="reportLabel">
+                      <property name="text">
+                       <string>Annual report</string>
+                      </property>
+                     </widget>
+                    </item>
+                    <item row="4" column="1">
+                     <widget class="QLabel" name="report">
+                      <property name="text">
+                       <string>–</string>
+                      </property>
+                      <property name="wordWrap">
+                       <bool>true</bool>
+                      </property>
+                     </widget>
+                    </item>
+                   </layout>
+                  </item>
+                  <item>
+                   <layout class="QGridLayout" name="links">
+                    <item row="0" column="0">
+                     <widget class="QPushButton" name="yahoo">
+                      <property name="text">
+                       <string>Yahoo Finance</string>
+                      </property>
+                     </widget>
+                    </item>
+                    <item row="0" column="1">
+                     <widget class="QPushButton" name="sec">
+                      <property name="text">
+                       <string>SEC filings</string>
+                      </property>
+                     </widget>
+                    </item>
+                    <item row="1" column="0">
+                     <widget class="QPushButton" name="annualReport">
+                      <property name="text">
+                       <string>Annual report</string>
+                      </property>
+                     </widget>
+                    </item>
+                    <item row="1" column="1">
+                     <widget class="QPushButton" name="website">
+                      <property name="text">
+                       <string>Website</string>
+                      </property>
+                     </widget>
+                    </item>
+                   </layout>
+                  </item>
+                 </layout>
+                </widget>
+               </item>
+              </layout>
+             </item>
+            </layout>
+           </item>
+           <item>
+            <widget class="Card" name="historyCard">
+             <layout class="QVBoxLayout" name="historyColumn">
+              <item>
+               <widget class="QLabel" name="historyTitle">
+                <property name="text">
+                 <string>DAILY HISTORY</string>
+                </property>
+               </widget>
+              </item>
+              <item>
+               <widget class="QTableWidget" name="history">
+               </widget>
+              </item>
+             </layout>
+            </widget>
+           </item>
+          </layout>
+         </widget>
+        </item>
+       </layout>
+      </widget>
+     </widget>
+    </item>
+   </layout>
+  </widget>
+ </widget>
+ <customwidgets>
+  <customwidget>
+   <class>Card</class>
+   <extends>QFrame</extends>
+   <header>kit.h</header>
+   <container>1</container>
+  </customwidget>
+  <customwidget>
+   <class>ElideLabel</class>
+   <extends>QLabel</extends>
+   <header>kit.h</header>
+  </customwidget>
+  <customwidget>
+   <class>PriceChart</class>
+   <extends>QWidget</extends>
+   <header>pricechart.h</header>
+   <container>1</container>
+  </customwidget>
+  <customwidget>
+   <class>Segmented</class>
+   <extends>QWidget</extends>
+   <header>kit.h</header>
+   <container>1</container>
+  </customwidget>
+ </customwidgets>
+ <resources/>
+ <connections/>
+</ui>

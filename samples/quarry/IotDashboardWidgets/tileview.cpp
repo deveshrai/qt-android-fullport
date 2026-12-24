@@ -75,7 +75,7 @@ void Plot::paintEvent(QPaintEvent *)
 // --- TileView ---
 
 TileView::TileView(QWidget *parent)
-    : Card({}, parent), m_dot(new Dot(0.5)), m_big(kit::label({}, Qt::white, 2.2, QFont::DemiBold)), m_text(kit::wrapped({}, Qt::white, 1.8)),
+    : Card(parent), m_dot(new Dot(0.5)), m_big(kit::label({}, Qt::white, 2.2, QFont::DemiBold)), m_text(kit::wrapped({}, Qt::white, 1.8)),
       m_title(new ElideLabel({}, QColor(0xcb, 0xd5, 0xe1), 1, QFont::Bold)), m_alert(new ElideLabel({}, QColor(0xfc, 0xa5, 0xa5), 0.9)),
       m_topic(new ElideLabel({}, QColor(0x64, 0x74, 0x8b), 0.8)), m_plot(new Plot), m_switch(new Switch), m_slider(new QSlider(Qt::Horizontal))
 {

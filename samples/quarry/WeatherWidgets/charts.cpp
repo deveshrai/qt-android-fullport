@@ -11,7 +11,7 @@ using kit::em;
 static const QColor kQuiet(0x94, 0xa3, 0xb8), kRain(0x7d, 0xd3, 0xfc), kWarm(0xfb, 0xbf, 0x24), kCold(0x60, 0xa5, 0xfa);
 
 GlassCard::GlassCard(const QString &title, QWidget *parent)
-    : Card({}, parent)
+    : Card(parent)
 {
     setFill(QColor(255, 255, 255, 15), QColor(255, 255, 255, 20));
     body()->setContentsMargins(em(0.8), em(0.6), em(0.8), em(0.7));
