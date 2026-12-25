@@ -448,4 +448,4 @@ On the emulator (Android 17), against a local Git server, by touch and with a ke
 - ✅ `tests/gitupdate`, 34 cases on the Mac with real repositories: also rebase, a replaced branch (force
   push), clones without history, submodules, and being killed right after the changes were set aside.
 - ✅ A public repository on GitHub: cloned, set back by one commit, changed, pulled.
-- 🔧 Not checked: a private repository on GitHub, SSH, repositories on an SD card or in Documents, a real device.
+- 🔧 Not checked: conflicts of a rebase or cherry-pick begun by hand, a private repository on GitHub, SSH, repositories on an SD card or in Documents, a real device.
