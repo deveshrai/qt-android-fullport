@@ -432,3 +432,20 @@ checks, and closes it again. Items that act on text, files or processes were che
 - The emulator's `-gpu host` draws Qt Quick's images and Canvas as black boxes, in apps built with any
   version. The same APK is right with `-gpu swangle` and on real devices.
 - 🔧 The preview is for Widgets forms. A Qt Quick interface has to be run to be seen.
+
+## Pull Latest Version (0.2.a5, 2026-12-25)
+
+On the emulator (Android 17), against a local Git server, by touch and with a keyboard:
+
+- ✅ Local changes and the server's on the same lines, an image changed on both sides, a file changed here
+  and deleted there: resolved one by one, then the files compared with what was chosen.
+- ✅ *Later*, then Quarry reinstalled and started again: *Resolve Conflicts...* goes on from there.
+- ✅ *Undo the Pull* in the middle of a merge: same commit, same changes as before.
+- ✅ Own commits and uncommitted changes in conflict, one after the other, at phone size.
+- ✅ A private repository: wrong token, right token, *Stay signed in*. No name set in Git: asked for it.
+- ✅ *Stop* with a server that doesn't answer, and a server that can't be reached.
+- ✅ A popped stash and a merge begun in the terminal, from a file's and the project's menu. Light and dark.
+- ✅ `tests/gitupdate`, 34 cases on the Mac with real repositories: also rebase, a replaced branch (force
+  push), clones without history, submodules, and being killed right after the changes were set aside.
+- ✅ A public repository on GitHub: cloned, set back by one commit, changed, pulled.
+- 🔧 Not checked: a private repository on GitHub, SSH, repositories on an SD card or in Documents, a real device.

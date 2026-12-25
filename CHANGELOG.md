@@ -1,5 +1,24 @@
 # Quarry's changes
 
+## 0.2.a5
+
+**Pull the latest version**
+- Right-click a project that comes from Git (or hold a finger on it) and choose *Pull Latest Version*.
+  Quarry gets the server's new commits and lists them, and *Show Changes* shows what they changed.
+- What you've changed stays, committed or not, and so do files that aren't in Git yet.
+- If you and the server changed the same lines, *Resolve Conflicts* opens: your text in green, the
+  server's in blue. Tap *Keep Mine*, *Keep Server's* or *Keep Both* for each place, or edit the text. For
+  images, and files one side deleted, you choose a version.
+- *Undo the Pull* puts everything back exactly as it was. *Later* leaves the conflicts marked in the
+  files. The menu then says *Resolve Conflicts...*, also after Quarry was closed.
+- Private repositories ask you to sign in, once if you choose *Stay signed in*.
+- *Tools › Git › Remote Repository › Pull* does the same. It used to fail when both sides had new commits.
+- Conflicts of other Git commands (merge, rebase, cherry-pick, a popped stash) open there too. Qt Creator
+  needs another program for them, and there's none for Android.
+
+**Fixed**
+- *Open from Git Link*: the explanation above the sign-in is no longer cut off.
+
 ## 0.2.a4
 
 **Every sample in Qt Widgets**

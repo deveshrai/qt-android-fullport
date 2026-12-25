@@ -3771,6 +3771,18 @@ index e7c73527..bd24769f 100644
          pluginFiles += Utils::filtered(files, [](const FilePath &path) {
              return QLibrary::isLibrary(path.toFSPathString());
          });
+diff --git a/src/libs/utils/CMakeLists.txt b/src/libs/utils/CMakeLists.txt
+index 9b536c05..b0eec418 100644
+--- a/src/libs/utils/CMakeLists.txt
++++ b/src/libs/utils/CMakeLists.txt
+@@ -137,6 +137,7 @@ add_qtc_library(Utils
+     processenums.h
+     processhandle.cpp processhandle.h
+     processhelper.cpp processhelper.h
++    quarrygit.cpp quarrygit.h
+     processinfo.cpp processinfo.h
+     processinterface.cpp processinterface.h
+     processreaper.cpp processreaper.h
 diff --git a/src/libs/utils/qtcassert.cpp b/src/libs/utils/qtcassert.cpp
 index c139eb39..7edff549 100644
 --- a/src/libs/utils/qtcassert.cpp
@@ -3850,6 +3862,142 @@ index c139eb39..7edff549 100644
  namespace Utils {
  
  void dumpBacktrace(int maxdepth)
+diff --git a/src/libs/utils/quarrygit.cpp b/src/libs/utils/quarrygit.cpp
+new file mode 100644
+index 00000000..47096c6e
+--- /dev/null
++++ b/src/libs/utils/quarrygit.cpp
+@@ -0,0 +1,95 @@
++// Copyright (C) 2026 Quarry contributors
++// SPDX-License-Identifier: GPL-3.0-only WITH Qt-GPL-exception-1.0
++#include "quarrygit.h"
++
++#include <QDir>
++#include <QFile>
++#include <QProcess>
++#include <QStringList>
++#include <QUrl>
++
++#include <atomic>
++
++namespace Utils::QuarryGit {
++
++Problem problem(const QString &output)
++{
++    const QString l = output.toLower();
++    const auto has = [&l](const char *text) { return l.contains(QLatin1String(text)); };
++    if (has("host key verification failed"))
++        return Problem::HostKey;
++    if (has("permission denied ("))
++        return Problem::SshKey;
++    if (has("could not read username") || has("could not read password") || has("authentication failed")
++        || has("repository not found") || has("returned error: 403") || has("invalid username or")
++        || has("access denied"))
++        return Problem::Access;
++    if (has("could not resolve host") || has("failed to connect") || has("couldn't connect")
++        || has("could not connect") || has("network is unreachable") || has("connection timed out")
++        || has("connection refused"))
++        return Problem::Offline;
++    if (has("no space left"))
++        return Problem::Storage;
++    return Problem::Other;
++}
++
++QString lastError(const QString &output)
++{
++    QString last;
++    for (const QString &line : output.split(QLatin1Char('\n'), Qt::SkipEmptyParts)) {
++        if (line.startsWith(QLatin1String("fatal:")) || line.startsWith(QLatin1String("error:")))
++            last = line.section(QLatin1Char(':'), 1).trimmed();
++    }
++    return last;
++}
++
++static QString userOr(const QString &user)
++{
++    return user.trimmed().isEmpty() ? QStringLiteral("git") : user.trimmed();
++}
++
++void setSignIn(QProcessEnvironment *env, const QString &user, const QString &token)
++{
++    if (token.trimmed().isEmpty())
++        return;
++    const QString ask = QDir::homePath() + QStringLiteral("/.quarry-askpass");
++    QFile f(ask);
++    if (f.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
++#ifdef Q_OS_ANDROID
++        f.write("#!/system/bin/sh\n");
++#else
++        f.write("#!/bin/sh\n");
++#endif
++        f.write("case \"$1\" in\nUsername*) echo \"$QUARRY_GIT_USER\" ;;\n"
++                "*) echo \"$QUARRY_GIT_TOKEN\" ;;\nesac\n");
++        f.close();
++        f.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
++    }
++    env->insert(QStringLiteral("GIT_ASKPASS"), ask);
++    env->insert(QStringLiteral("QUARRY_GIT_USER"), userOr(user));
++    env->insert(QStringLiteral("QUARRY_GIT_TOKEN"), token.trimmed());
++}
++
++void rememberSignIn(const QString &httpsUrl, const QString &user, const QString &token)
++{
++    const QUrl url(httpsUrl);
++    if (token.trimmed().isEmpty() || !url.scheme().startsWith(QLatin1String("http")))
++        return;
++    QProcess p;
++    p.start(QStringLiteral("git"), {QStringLiteral("config"), QStringLiteral("--global"),
++                                    QStringLiteral("credential.helper"), QStringLiteral("store")});
++    p.waitForFinished(5000);
++    const QString host = url.port() < 0 ? url.host() : url.host() + QLatin1Char(':') + QString::number(url.port());
++    p.start(QStringLiteral("git"), {QStringLiteral("credential"), QStringLiteral("approve")});
++    p.write(QStringLiteral("protocol=%1\nhost=%2\nusername=%3\npassword=%4\n\n")
++                .arg(url.scheme(), host, userOr(user), token.trimmed()).toUtf8());
++    p.closeWriteChannel();
++    p.waitForFinished(5000);
++}
++
++static std::atomic_int s_busy{0};
++
++void setBusy(bool busy) { s_busy += busy ? 1 : -1; }
++bool isBusy() { return s_busy > 0; }
++
++} // namespace Utils::QuarryGit
+diff --git a/src/libs/utils/quarrygit.h b/src/libs/utils/quarrygit.h
+new file mode 100644
+index 00000000..0e4bc4fe
+--- /dev/null
++++ b/src/libs/utils/quarrygit.h
+@@ -0,0 +1,29 @@
++// Copyright (C) 2026 Quarry contributors
++// SPDX-License-Identifier: GPL-3.0-only WITH Qt-GPL-exception-1.0
++#pragma once
++
++#include "utils_global.h"
++
++#include <QProcessEnvironment>
++#include <QString>
++
++// qt-android-fullport (Quarry): what Open from Git Link and Pull Latest Version share when they
++// talk to a Git server.
++
++namespace Utils::QuarryGit {
++
++// Why git couldn't talk to the server, from its words (LC_ALL=C).
++enum class Problem { Other, HostKey, SshKey, Access, Offline, Storage };
++QTCREATOR_UTILS_EXPORT Problem problem(const QString &output);
++QTCREATOR_UTILS_EXPORT QString lastError(const QString &output); // its last "fatal:" or "error:"
++
++// The sign-in is handed to git in the environment: never on a command line, in a URL or on disk.
++QTCREATOR_UTILS_EXPORT void setSignIn(QProcessEnvironment *env, const QString &user, const QString &token);
++// Into git's own credential store, so pulling and pushing later work too.
++QTCREATOR_UTILS_EXPORT void rememberSignIn(const QString &httpsUrl, const QString &user, const QString &token);
++
++// git is at work for Quarry, which must go on when another app comes to the front.
++QTCREATOR_UTILS_EXPORT void setBusy(bool busy);
++QTCREATOR_UTILS_EXPORT bool isBusy();
++
++} // namespace Utils::QuarryGit
 diff --git a/src/libs/utils/stylehelper.h b/src/libs/utils/stylehelper.h
 index e2b31a50..6159b358 100644
 --- a/src/libs/utils/stylehelper.h
@@ -5858,10 +6006,10 @@ index 00000000..91354bbb
 +}
 diff --git a/src/plugins/android/quarryprojects.cpp b/src/plugins/android/quarryprojects.cpp
 new file mode 100644
-index 00000000..941a48cc
+index 00000000..d423bcc0
 --- /dev/null
 +++ b/src/plugins/android/quarryprojects.cpp
-@@ -0,0 +1,1001 @@
+@@ -0,0 +1,971 @@
 +// Copyright (C) 2026 Quarry contributors
 +// SPDX-License-Identifier: GPL-3.0-only WITH Qt-GPL-exception-1.0
 +#include "quarryprojects.h"
@@ -6012,6 +6160,7 @@ index 00000000..941a48cc
 +#include <utils/theme/theme.h>
 +#include <utils/environment.h>
 +#include <utils/filepath.h>
++#include <utils/quarrygit.h>
 +#include <utils/qtcsettings.h>
 +
 +#include <QAction>
@@ -6383,7 +6532,7 @@ index 00000000..941a48cc
 +        QtcSettings *s = Core::ICore::settings();
 +        s->setValue("Android/QuarryCloneFolder", m_parent);
 +        if (!m_token->text().isEmpty() && m_remember->isChecked())
-+            rememberSignIn();
++            QuarryGit::rememberSignIn(m_repo.url, m_user->text(), m_token->text());
 +        QStringList projects;
 +        if (!m_sub.isEmpty())
 +            projects = findProjects(m_dir + '/' + m_sub);
@@ -6441,9 +6590,10 @@ index 00000000..941a48cc
 +            m_status->setText(Tr::tr("Stopped."));
 +            return;
 +        }
-+        const QString l = out.toLower();
-+        if (l.contains("permission denied (") || l.contains("host key verification failed")) {
-+            return fail(l.contains("host key")
++        using QuarryGit::Problem;
++        const Problem problem = QuarryGit::problem(out);
++        if (problem == Problem::HostKey || problem == Problem::SshKey) {
++            return fail(problem == Problem::HostKey
 +                            ? Tr::tr("The server's SSH key isn't the one it had before, so Quarry didn't "
 +                                     "connect. If you know why it changed, remove the old one with "
 +                                     "\"ssh-keygen -R %1\" in the Terminal.").arg(m_repo.url.section('/', 2, 2))
@@ -6451,11 +6601,14 @@ index 00000000..941a48cc
 +                                     "~/.ssh/id_….pub to your account there. If the key has a passphrase, "
 +                                     "unlock it once with \"ssh-add\" in the Terminal.").arg(m_repo.name));
 +        }
-+        if (l.contains("could not read username") || l.contains("could not read password")
-+            || l.contains("authentication failed") || l.contains("repository not found")
-+            || l.contains("returned error: 403") || l.contains("invalid username or")
-+            || l.contains("access denied")) {
++        if (problem == Problem::Access) {
 +            m_signIn->show();
++            // The text is as high as it needs to be only for the width it gets, which the layout
++            // doesn't ask for by itself: its last line was cut off.
++            QTimer::singleShot(0, this, [this] {
++                const int room = screen()->availableGeometry().height();
++                resize(width(), qMin(room, qMax(height(), layout()->totalHeightForWidth(width()))));
++            });
 +            return fail(m_token->text().isEmpty()
 +                            ? Tr::tr("The server didn't give access to %1: there's no such "
 +                                     "repository, or it's private. Check the link, or sign in.")
@@ -6463,18 +6616,14 @@ index 00000000..941a48cc
 +                            : Tr::tr("The server refused this sign-in for %1. Check the user name, "
 +                                     "and that the token may read this repository.").arg(m_repo.name));
 +        }
++        const QString l = out.toLower();
 +        if (l.contains("remote branch") && l.contains("not found"))
 +            return fail(Tr::tr("%1 has no branch or tag \"%2\".").arg(m_repo.name, m_ref));
-+        if (l.contains("could not resolve host") || l.contains("failed to connect")
-+            || l.contains("couldn't connect") || l.contains("could not connect")
-+            || l.contains("network is unreachable"))
++        if (problem == Problem::Offline)
 +            return fail(Tr::tr("Couldn't reach the server. Check the internet connection and the link."));
-+        if (l.contains("no space left"))
++        if (problem == Problem::Storage)
 +            return fail(Tr::tr("There isn't enough free storage for it."));
-+        QString last;
-+        for (const QString &line : out.split('\n', Qt::SkipEmptyParts))
-+            if (line.startsWith("fatal:") || line.startsWith("error:"))
-+                last = line.section(':', 1).trimmed();
++        const QString last = QuarryGit::lastError(out);
 +        fail(last.isEmpty() ? Tr::tr("git couldn't clone it.") : Tr::tr("git: %1").arg(last));
 +    }
 +
@@ -6483,39 +6632,8 @@ index 00000000..941a48cc
 +        QProcessEnvironment env = Environment::systemEnvironment().toProcessEnvironment();
 +        env.insert("GIT_TERMINAL_PROMPT", "0"); // nobody would see it: fail with a reason
 +        env.insert("LC_ALL", "C");
-+        if (!m_token->text().isEmpty()) {
-+            // Handed over in the environment: never on a command line, in a URL or on disk.
-+            const QString ask = QDir::homePath() + "/.quarry-askpass";
-+            QFile f(ask);
-+            if (f.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
-+                f.write("#!/system/bin/sh\ncase \"$1\" in\nUsername*) echo \"$QUARRY_GIT_USER\" ;;\n"
-+                        "*) echo \"$QUARRY_GIT_TOKEN\" ;;\nesac\n");
-+                f.close();
-+                f.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
-+            }
-+            env.insert("GIT_ASKPASS", ask);
-+            env.insert("QUARRY_GIT_USER", m_user->text().trimmed().isEmpty() ? QString("git")
-+                                                                             : m_user->text().trimmed());
-+            env.insert("QUARRY_GIT_TOKEN", m_token->text().trimmed());
-+        }
++        QuarryGit::setSignIn(&env, m_user->text(), m_token->text());
 +        return env;
-+    }
-+
-+    // git's own credential store, so pulling and pushing later work too.
-+    void rememberSignIn()
-+    {
-+        QProcess p;
-+        p.setProcessEnvironment(gitEnvironment());
-+        p.start("git", {"config", "--global", "credential.helper", "store"});
-+        p.waitForFinished(5000);
-+        const QString host = m_repo.url.section('/', 2, 2);
-+        p.start("git", {"credential", "approve"});
-+        p.write(QString("protocol=%1\nhost=%2\nusername=%3\npassword=%4\n\n")
-+                    .arg(m_repo.url.section(':', 0, 0), host,
-+                         m_user->text().trimmed().isEmpty() ? QString("git") : m_user->text().trimmed(),
-+                         m_token->text().trimmed()).toUtf8());
-+        p.closeWriteChannel();
-+        p.waitForFinished(5000);
 +    }
 +
 +    // Runs git; its progress ("Receiving objects:  42% (…)") moves the bar.
@@ -6905,10 +7023,10 @@ index 00000000..f8072e54
 +} // namespace Android::Internal
 diff --git a/src/plugins/android/quarrytools.cpp b/src/plugins/android/quarrytools.cpp
 new file mode 100644
-index 00000000..4fc43046
+index 00000000..af1eed4e
 --- /dev/null
 +++ b/src/plugins/android/quarrytools.cpp
-@@ -0,0 +1,2318 @@
+@@ -0,0 +1,2319 @@
 +// Copyright (C) 2026 Quarry contributors
 +// SPDX-License-Identifier: GPL-3.0-only WITH Qt-GPL-exception-1.0
 +#include "quarrytools.h"
@@ -6946,6 +7064,7 @@ index 00000000..4fc43046
 +#include <projectexplorer/runcontrol.h>
 +#include <projectexplorer/target.h>
 +
++#include <utils/quarrygit.h>
 +#include <utils/algorithm.h>
 +#include <utils/filepath.h>
 +#include <utils/theme/theme.h>
@@ -9079,7 +9198,7 @@ index 00000000..4fc43046
 +                const Project *project = ProjectManager::startupProject();
 +                text = Tr::tr("Building %1").arg(project ? project->displayName() : QString());
 +                awake = true;
-+            } else if (quarryIsCloning()) {
++            } else if (quarryIsCloning() || Utils::QuarryGit::isBusy()) {
 +                text = Tr::tr("Getting a project with Git");
 +                awake = true;
 +            } else if (running != runs.cend()) {
@@ -10087,11 +10206,935 @@ index ad97f177..6f63bb18 100644
      connect(form, &QDesignerFormWindowInterface::toolChanged, this, [this, form](int index) {
          toolChanged(form, index);
      });
+diff --git a/src/plugins/git/CMakeLists.txt b/src/plugins/git/CMakeLists.txt
+index 742843b4..4688cdcd 100644
+--- a/src/plugins/git/CMakeLists.txt
++++ b/src/plugins/git/CMakeLists.txt
+@@ -1,5 +1,5 @@
+ add_qtc_plugin(Git
+-  PLUGIN_DEPENDS Core DiffEditor TextEditor VcsBase
++  PLUGIN_DEPENDS Core DiffEditor ProjectExplorer TextEditor VcsBase
+   SOURCES
+     annotationhighlighter.cpp annotationhighlighter.h
+     branchadddialog.cpp branchadddialog.h
+@@ -8,6 +8,8 @@ add_qtc_plugin(Git
+     branchview.cpp branchview.h
+     changeselectiondialog.cpp changeselectiondialog.h
+     commitdata.cpp commitdata.h
++    conflictdialog.cpp conflictdialog.h
++    conflicttext.cpp conflicttext.h
+     gerrit/authenticationdialog.cpp gerrit/authenticationdialog.h
+     gerrit/branchcombobox.cpp gerrit/branchcombobox.h
+     gerrit/gerritdialog.cpp gerrit/gerritdialog.h
+@@ -28,6 +30,8 @@ add_qtc_plugin(Git
+     githighlighters.cpp githighlighters.h
+     gitplugin.cpp gitplugin.h
+     gitsettings.cpp gitsettings.h
++    gitupdate.cpp gitupdate.h
++    pulldialog.cpp pulldialog.h
+     gitsubmiteditor.cpp gitsubmiteditor.h
+     gitsubmiteditorwidget.cpp gitsubmiteditorwidget.h
+     gitutils.cpp gitutils.h
+diff --git a/src/plugins/git/conflictdialog.cpp b/src/plugins/git/conflictdialog.cpp
+new file mode 100644
+index 00000000..2fd69b87
+--- /dev/null
++++ b/src/plugins/git/conflictdialog.cpp
+@@ -0,0 +1,647 @@
++// Copyright (C) 2026 Quarry contributors
++// SPDX-License-Identifier: GPL-3.0-only WITH Qt-GPL-exception-1.0
++#include "conflictdialog.h"
++
++#include "conflicttext.h"
++#include "gitclient.h"
++#include "gittr.h"
++#include "pulldialog.h"
++
++#include <coreplugin/icore.h>
++#include <coreplugin/vcsmanager.h>
++
++#include <texteditor/fontsettings.h>
++#include <texteditor/snippets/snippetprovider.h>
++#include <texteditor/textdocument.h>
++#include <texteditor/texteditor.h>
++#include <texteditor/texteditorsettings.h>
++
++#include <utils/mimeutils.h>
++#include <utils/qtcprocess.h>
++#include <utils/utilsicons.h>
++
++#include <QBoxLayout>
++#include <QButtonGroup>
++#include <QComboBox>
++#include <QHash>
++#include <QLabel>
++#include <QListWidget>
++#include <QLocale>
++#include <QMessageBox>
++#include <QPainter>
++#include <QPushButton>
++#include <QRadioButton>
++#include <QScreen>
++#include <QScrollBar>
++#include <QStackedWidget>
++#include <QTextBlock>
++#include <QToolButton>
++
++using namespace TextEditor;
++using namespace Utils;
++
++namespace Git::Internal {
++
++static bool runGit(const FilePath &topLevel, const QStringList &arguments, QByteArray *output = nullptr,
++                   QString *error = nullptr)
++{
++    Process p;
++    p.setCommand({gitClient().vcsBinary(topLevel), QStringList{"-c", "core.quotepath=false"} + arguments});
++    p.setWorkingDirectory(topLevel);
++    p.setEnvironment(gitClient().processEnvironment(topLevel));
++    p.runBlocking(std::chrono::seconds(60));
++    if (output)
++        *output = p.rawStdOut();
++    if (error)
++        *error = p.cleanedStdErr().trimmed();
++    return p.result() == ProcessResult::FinishedWithSuccess;
++}
++
++static QColor editorBackground()
++{
++    const QColor c = TextEditorSettings::fontSettings().toTextCharFormat(C_TEXT).background().color();
++    return c.isValid() && c.alpha() ? c : QPalette().color(QPalette::Base);
++}
++
++static QColor mix(const QColor &a, const QColor &b, double part)
++{
++    return QColor::fromRgbF(float(a.redF() + (b.redF() - a.redF()) * part),
++                            float(a.greenF() + (b.greenF() - a.greenF()) * part),
++                            float(a.blueF() + (b.blueF() - a.blueF()) * part));
++}
++
++static QColor sideColor(bool mine, double part)
++{
++    return mix(editorBackground(), mine ? QColor(0x2e, 0xa0, 0x43) : QColor(0x2f, 0x81, 0xf7), part);
++}
++
++static QIcon swatch(const QWidget *widget, bool mine, bool both = false)
++{
++    const int size = widget->fontMetrics().height();
++    const qreal ratio = widget->devicePixelRatioF();
++    QPixmap pixmap(QSize(size, size) * ratio);
++    pixmap.setDevicePixelRatio(ratio);
++    pixmap.fill(Qt::transparent);
++    QPainter p(&pixmap);
++    p.fillRect(0, 0, size, both ? size / 2 : size, sideColor(mine, 0.75));
++    if (both)
++        p.fillRect(0, size / 2, size, size - size / 2, sideColor(false, 0.75));
++    return pixmap;
++}
++
++// --- A file's text ----------------------------------------------------------------------------
++
++class ConflictEditor : public TextEditorWidget
++{
++public:
++    ConflictEditor(const QString &path, const QString &text)
++    {
++        setupFallBackEditor("Git.ConflictEditor");
++        textDocument()->setPlainText(text);
++        const MimeType type = mimeTypeForFile(FilePath::fromString(path), MimeMatchMode::MatchExtension);
++        if (type.inherits("text/x-csrc") || type.inherits("text/x-chdr"))
++            SnippetProvider::decorateEditor(this, "C++"); // Qt Creator's own highlighter
++        else if (type.inherits("text/x-qml") || type.inherits("application/javascript"))
++            SnippetProvider::decorateEditor(this, "QML");
++        else
++            configureGenericHighlighter(type);
++        setLineNumbersVisible(true);
++        setHighlightCurrentLine(false);
++        setMinimapVisible(false);
++        setCodeFoldingSupported(false);
++        setMarksVisible(false);
++        document()->clearUndoRedoStacks();
++        read();
++        connect(this, &PlainTextEdit::textChanged, this, [this] { read(); });
++        goTo(0);
++    }
++
++    QString text() const { return textDocument()->plainText(); }
++    const QList<Conflict> &conflicts() const { return m_conflicts; }
++
++    // The one the cursor is in, else the next one below, else the last.
++    int current() const
++    {
++        const int at = textCursor().position();
++        for (int i = 0; i < m_conflicts.size(); ++i)
++            if (at < m_conflicts[i].end)
++                return i;
++        return int(m_conflicts.size()) - 1;
++    }
++
++    void goTo(int index)
++    {
++        if (index < 0 || index >= m_conflicts.size())
++            return;
++        QTextCursor cursor(document());
++        cursor.setPosition(m_conflicts[index].start);
++        setTextCursor(cursor);
++        // All of it in view when it fits, with a few lines above.
++        const int first = cursor.blockNumber();
++        verticalScrollBar()->setValue(qMax(0, first - 3));
++    }
++
++    void keep(bool first, bool second)
++    {
++        const int index = current();
++        if (index < 0)
++            return;
++        const Conflict c = m_conflicts[index];
++        QTextCursor cursor(document());
++        cursor.setPosition(c.start);
++        cursor.setPosition(c.end, QTextCursor::KeepAnchor);
++        cursor.insertText((first ? c.first : QString()) + (second ? c.second : QString()));
++        if (!m_conflicts.isEmpty())
++            goTo(index < m_conflicts.size() ? index : 0);
++        else
++            setTextCursor(cursor);
++    }
++
++private:
++    void read()
++    {
++        m_conflicts = findConflicts(text());
++        QList<QTextEdit::ExtraSelection> marks;
++        const auto paint = [this, &marks](int from, int to, const QColor &color) {
++            for (QTextBlock b = document()->findBlock(from); b.isValid() && b.position() < to; b = b.next()) {
++                QTextEdit::ExtraSelection line;
++                line.cursor = QTextCursor(b);
++                line.cursor.movePosition(QTextCursor::NextBlock, QTextCursor::KeepAnchor); // with the line's end
++                line.format.setBackground(color);
++                line.format.setProperty(QTextFormat::FullWidthSelection, true);
++                marks << line;
++            }
++        };
++        for (const Conflict &c : std::as_const(m_conflicts)) {
++            const int first = int(text().indexOf('\n', c.start)) + 1;
++            const int second = int(text().indexOf('\n', c.middle)) + 1;
++            const int last = second + int(c.second.size());
++            paint(c.start, first, sideColor(true, 0.5));
++            paint(first, c.middle, sideColor(true, 0.2));
++            paint(c.middle, second, mix(editorBackground(), QColor(Qt::gray), 0.5));
++            paint(second, last, sideColor(false, 0.2));
++            paint(last, c.end, sideColor(false, 0.5));
++        }
++        setExtraSelections("Git.Conflicts", marks);
++    }
++
++    QList<Conflict> m_conflicts;
++};
++
++// --- The dialog -------------------------------------------------------------------------------
++
++struct ConflictedFile
++{
++    QString path;
++    QHash<int, QPair<QString, QString>> stages; // 1: before, 2: "ours", 3: "theirs"; mode and object
++    bool isText = false;                        // conflicts in its text; else one side as a whole
++    ConflictFile content;
++    int choice = -1; // 0: mine, 1: other
++    QWidget *page = nullptr;
++    ConflictEditor *editor = nullptr;
++
++    bool isResolved() const { return isText ? editor && editor->conflicts().isEmpty() : choice >= 0; }
++};
++
++class ConflictDialogPrivate
++{
++public:
++    ConflictDialogPrivate(ConflictDialog *q, const ConflictDialog::Setup &setup)
++        : q(q)
++        , setup(setup)
++    {}
++
++    int stageOf(bool mine) const { return mine == setup.mineIsOurs ? 2 : 3; }
++
++    void load();
++    QWidget *choicePage(ConflictedFile &file);
++    void build();
++    void show(int index);
++    void update();
++    void step(int by);
++    void keep(bool first, bool second);
++    bool write(ConflictedFile &file, bool finish);
++    void close(ConflictDialog::Answer answer);
++
++    ConflictedFile *file() { return shown >= 0 && shown < files.size() ? &files[shown] : nullptr; }
++
++    ConflictDialog *q;
++    const ConflictDialog::Setup setup;
++    QList<ConflictedFile> files;
++    int shown = -1;
++    ConflictDialog::Answer answer = ConflictDialog::Later;
++
++    QListWidget *list = nullptr;
++    QComboBox *combo = nullptr; // instead of the list where it's narrow
++    QStackedWidget *pages = nullptr;
++    QLabel *position = nullptr;
++    QToolButton *previous = nullptr, *next = nullptr, *revert = nullptr;
++    QWidget *choices = nullptr;
++    QBoxLayout *tools = nullptr;
++    QPushButton *finish = nullptr;
++};
++
++void ConflictDialogPrivate::load()
++{
++    QByteArray out;
++    runGit(setup.topLevel, {"ls-files", "--unmerged", "-z"}, &out);
++    for (const QByteArray &entry : out.split('\0')) { // "<mode> <object> <stage>\t<path>"
++        const int tab = int(entry.indexOf('\t'));
++        const QList<QByteArray> fields = entry.left(tab).split(' ');
++        if (tab < 0 || fields.size() != 3)
++            continue;
++        const QString path = QString::fromUtf8(entry.mid(tab + 1));
++        if (files.isEmpty() || files.last().path != path) {
++            files.append(ConflictedFile());
++            files.last().path = path;
++        }
++        files.last().stages[fields[2].toInt()] = {QString::fromUtf8(fields[0]), QString::fromUtf8(fields[1])};
++    }
++    // Renamed on both sides: git lists the old name as well, which is gone either way.
++    for (const ConflictedFile &file : std::as_const(files)) {
++        if (!file.stages.contains(2) && !file.stages.contains(3))
++            runGit(setup.topLevel, {"rm", "-q", "-f", "--cached", "--", file.path});
++    }
++    files.removeIf([](const ConflictedFile &f) { return !f.stages.contains(2) && !f.stages.contains(3); });
++
++    for (ConflictedFile &file : files) {
++        const auto isFile = [&file](int stage) { return file.stages.value(stage).first.startsWith("100"); };
++        const Result<QByteArray> data = setup.topLevel.pathAppended(file.path).fileContents();
++        if (!isFile(2) || !isFile(3) || !data || ConflictFile::isBinary(*data))
++            continue;
++        file.content = ConflictFile::fromBytes(*data);
++        if (findConflicts(file.content.text).isEmpty()) {
++            // Resolved by hand before, or git didn't merge it (a "binary" attribute) and left "ours".
++            QByteArray ours;
++            runGit(setup.topLevel, {"cat-file", "blob", file.stages[2].second}, &ours);
++            if (ours == *data)
++                continue;
++        }
++        file.isText = true;
++        file.content.text = arrangeConflicts(file.content.text, setup.mineIsOurs, setup.mine, setup.other);
++    }
++}
++
++// For a file one side deleted, or that isn't text: one version or the other.
++QWidget *ConflictDialogPrivate::choicePage(ConflictedFile &file)
++{
++    const int em = q->fontMetrics().height();
++    auto page = new QWidget;
++    auto column = new QVBoxLayout(page);
++    const bool deleted = !file.stages.contains(2) || !file.stages.contains(3);
++    const auto text = [&](bool mine) {
++        const int stage = stageOf(mine);
++        const QString name = mine ? setup.mine : setup.other;
++        if (!file.stages.contains(stage))
++            return file.stages.contains(1) ? Tr::tr("%1: delete the file").arg(name)
++                                           : Tr::tr("%1: without this file").arg(name);
++        if (file.stages[stage].first == "160000")
++            return Tr::tr("%1: commit %2").arg(name, file.stages[stage].second.left(10));
++        QByteArray size;
++        runGit(setup.topLevel, {"cat-file", "-s", file.stages[stage].second}, &size);
++        return (deleted ? Tr::tr("%1: keep the file (%2)") : Tr::tr("%1 (%2)")).arg(name, QLocale().formattedDataSize(size.trimmed().toLongLong()));
++    };
++    auto what = new QLabel(deleted && file.stages.contains(1)
++                               ? Tr::tr("One side changed this file, and the other deleted it. Which do you "
++                                                "want?")
++                           : deleted ? Tr::tr("Only one side has this file. The other side renamed or deleted it.")
++                                     : Tr::tr("Both sides changed this file, and it can't be merged piece by "
++                                              "piece. Which version do you want?"));
++    what->setWordWrap(true);
++    column->addWidget(what);
++    column->addSpacing(em / 2);
++    auto group = new QButtonGroup(page);
++    for (const bool mine : {true, false}) {
++        auto button = new QRadioButton(text(mine));
++        button->setMinimumHeight(em * 2);
++        button->setIcon(swatch(q, mine));
++        group->addButton(button, mine ? 0 : 1);
++        column->addWidget(button);
++    }
++    column->addStretch();
++    ConflictedFile *f = &file;
++    QObject::connect(group, &QButtonGroup::idClicked, q, [this, f](int id) {
++        f->choice = id;
++        update();
++    });
++    return page;
++}
++
++void ConflictDialogPrivate::build()
++{
++    const int em = q->fontMetrics().height();
++    q->setWindowTitle(Tr::tr("Resolve Conflicts"));
++    auto column = new QVBoxLayout(q);
++    // The wide layout's least width would keep it from ever becoming narrow (see resizeEvent).
++    column->setSizeConstraint(QLayout::SetNoConstraint);
++    auto intro = new QLabel(setup.intro);
++    intro->setWordWrap(true);
++    column->addWidget(intro);
++
++    list = new QListWidget;
++    list->setTextElideMode(Qt::ElideMiddle);
++    list->setFixedWidth(em * 14);
++    combo = new QComboBox;
++    combo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
++    pages = new QStackedWidget;
++    for (ConflictedFile &file : files) {
++        const QString name = file.path.section('/', -1);
++        auto item = new QListWidgetItem(name, list);
++        item->setToolTip(file.path);
++        item->setSizeHint({em * 5, em * 2});
++        combo->addItem(file.path);
++        if (file.isText)
++            file.page = file.editor = new ConflictEditor(file.path, file.content.text);
++        else
++            file.page = choicePage(file);
++        pages->addWidget(file.page);
++        if (file.editor) {
++            QObject::connect(file.editor, &PlainTextEdit::textChanged, q, [this] { update(); });
++            QObject::connect(file.editor, &PlainTextEdit::cursorPositionChanged, q, [this] { update(); });
++        }
++    }
++
++    auto middle = new QHBoxLayout;
++    middle->addWidget(list);
++    auto right = new QVBoxLayout;
++    right->addWidget(combo);
++    right->addWidget(pages, 1);
++    middle->addLayout(right, 1);
++    column->addLayout(middle, 1);
++
++    // Which conflict, and what to do with it
++    const auto tool = [&](const Icon &icon, const QString &tip) {
++        auto b = new QToolButton;
++        b->setIcon(icon.icon());
++        b->setIconSize({em, em});
++        b->setToolTip(tip);
++        b->setMinimumSize(em * 2, em * 2);
++        return b;
++    };
++    previous = tool(Icons::PREV_TOOLBAR, Tr::tr("Previous Conflict"));
++    next = tool(Icons::NEXT_TOOLBAR, Tr::tr("Next Conflict"));
++    position = new QLabel;
++    position->setAlignment(Qt::AlignCenter);
++    position->setMinimumWidth(q->fontMetrics().horizontalAdvance(Tr::tr("Conflict %1 of %2").arg(88).arg(88)));
++    revert = new QToolButton;
++    revert->setText(Tr::tr("Undo"));
++    revert->setToolTip(Tr::tr("Undo the last change to this file"));
++    revert->setMinimumHeight(em * 2);
++    auto steps = new QHBoxLayout;
++    steps->addWidget(previous);
++    steps->addWidget(position);
++    steps->addWidget(next);
++    steps->addWidget(revert);
++    steps->addStretch();
++    choices = new QWidget;
++    auto row = new QHBoxLayout(choices);
++    row->setContentsMargins({});
++    const auto choice = [&](const QString &text, const QIcon &icon, bool first, bool second) {
++        auto b = new QPushButton(icon, text);
++        b->setAutoDefault(false);
++        b->setMinimumHeight(em * 2);
++        row->addWidget(b);
++        QObject::connect(b, &QPushButton::clicked, q, [this, first, second] { keep(first, second); });
++    };
++    choice(Tr::tr("Keep %1").arg(setup.mine), swatch(q, true), true, false);
++    choice(Tr::tr("Keep %1").arg(setup.other), swatch(q, false), false, true);
++    choice(Tr::tr("Keep Both"), swatch(q, true, true), true, true);
++    tools = new QBoxLayout(QBoxLayout::LeftToRight);
++    tools->addLayout(steps, 1);
++    tools->addWidget(choices);
++    right->addLayout(tools);
++
++    auto buttons = new QHBoxLayout;
++    const auto button = [&](const QString &text, ConflictDialog::Answer a) {
++        auto b = new QPushButton(text);
++        b->setAutoDefault(false);
++        QObject::connect(b, &QPushButton::clicked, q, [this, a] { close(a); });
++        buttons->addWidget(b);
++        return b;
++    };
++    if (!setup.undo.isEmpty())
++        button(setup.undo, ConflictDialog::Undo);
++    buttons->addStretch();
++    button(Tr::tr("Later"), ConflictDialog::Later)
++        ->setToolTip(Tr::tr("Keeps what you've done so far. The conflicts stay marked in the files."));
++    finish = button(Tr::tr("Finish"), ConflictDialog::Finished);
++    column->addSpacing(em / 3);
++    column->addLayout(buttons);
++
++    QObject::connect(list, &QListWidget::currentRowChanged, q, [this](int row) { show(row); });
++    QObject::connect(combo, &QComboBox::activated, q, [this](int row) { show(row); });
++    QObject::connect(previous, &QToolButton::clicked, q, [this] { step(-1); });
++    QObject::connect(next, &QToolButton::clicked, q, [this] { step(1); });
++    QObject::connect(revert, &QToolButton::clicked, q, [this] {
++        if (file() && file()->editor)
++            file()->editor->undo();
++    });
++}
++
++void ConflictDialogPrivate::show(int index)
++{
++    if (index < 0 || index >= files.size() || index == shown)
++        return;
++    shown = index;
++    list->setCurrentRow(index);
++    combo->setCurrentIndex(index);
++    pages->setCurrentWidget(files[index].page);
++    update();
++}
++
++void ConflictDialogPrivate::update()
++{
++    ConflictedFile *f = file();
++    if (!f || !finish)
++        return;
++    int unresolved = 0;
++    for (int i = 0; i < files.size(); ++i) {
++        const bool done = files[i].isResolved();
++        unresolved += done ? 0 : 1;
++        const QString text = (done ? QString::fromUtf8("✓ ") : QString()) + files[i].path;
++        if (combo->itemText(i) != text) {
++            combo->setItemText(i, text);
++            list->item(i)->setText(text.left(done ? 2 : 0) + files[i].path.section('/', -1));
++        }
++    }
++    const int count = f->editor ? int(f->editor->conflicts().size()) : 0;
++    const int at = f->editor ? f->editor->current() : -1;
++    position->setText(count ? Tr::tr("Conflict %1 of %2").arg(at + 1).arg(count)
++                            : f->isResolved() ? Tr::tr("Resolved") : QString());
++    choices->setEnabled(count > 0);
++    choices->setVisible(f->isText);
++    revert->setVisible(f->isText);
++    revert->setEnabled(f->editor && f->editor->document()->isUndoAvailable());
++    previous->setEnabled(at > 0 || shown > 0);
++    next->setEnabled(at < count - 1 || shown < files.size() - 1);
++    finish->setEnabled(unresolved == 0);
++    finish->setToolTip(unresolved == 1  ? Tr::tr("One file still has conflicts.")
++                       : unresolved > 1 ? Tr::tr("%1 files still have conflicts.").arg(unresolved) : QString());
++}
++
++// To the next conflict, in the next file after the last one of this.
++void ConflictDialogPrivate::step(int by)
++{
++    ConflictedFile *f = file();
++    if (!f)
++        return;
++    if (f->editor) {
++        const int to = f->editor->current() + by;
++        if (to >= 0 && to < f->editor->conflicts().size()) {
++            f->editor->goTo(to);
++            return;
++        }
++    }
++    show(shown + by);
++    if (f = file(); f && f->editor)
++        f->editor->goTo(by > 0 ? 0 : int(f->editor->conflicts().size()) - 1);
++}
++
++void ConflictDialogPrivate::keep(bool first, bool second)
++{
++    if (file() && file()->editor)
++        file()->editor->keep(first, second);
++    update();
++}
++
++bool ConflictDialogPrivate::write(ConflictedFile &file, bool finish)
++{
++    QString error;
++    bool ok = true;
++    if (file.isText) {
++        const FilePath path = setup.topLevel.pathAppended(file.path);
++        const Result<qint64> written = path.writeFileContents(file.content.toBytes(file.editor->text()));
++        if (!written)
++            error = written.error();
++        ok = written.has_value();
++        if (ok && finish)
++            ok = runGit(setup.topLevel, {"add", "-f", "--", file.path}, nullptr, &error);
++    } else if (finish) {
++        const int stage = stageOf(file.choice == 0);
++        if (!file.stages.contains(stage)) {
++            ok = runGit(setup.topLevel, {"rm", "-q", "-f", "--", file.path}, nullptr, &error);
++        } else if (file.stages[stage].first == "160000") { // a submodule's commit
++            ok = runGit(setup.topLevel, {"update-index", "--cacheinfo",
++                                         QString("160000," + file.stages[stage].second + ',' + file.path)}, nullptr, &error);
++        } else {
++            ok = runGit(setup.topLevel, {"checkout", QLatin1String(stage == 2 ? "--ours" : "--theirs"), "--", file.path},
++                        nullptr, &error)
++                 && runGit(setup.topLevel, {"add", "-f", "--", file.path}, nullptr, &error);
++        }
++    }
++    if (!ok)
++        QMessageBox::warning(q, q->windowTitle(), Tr::tr("Couldn't write %1: %2").arg(file.path, error));
++    return ok;
++}
++
++void ConflictDialogPrivate::close(ConflictDialog::Answer a)
++{
++    if (a == ConflictDialog::Undo) {
++        if (QMessageBox::question(q, q->windowTitle(),
++                                  Tr::tr("Go back to how everything was before? What you've resolved here is lost."),
++                                  QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
++            return;
++    } else {
++        for (ConflictedFile &file : files)
++            if (!write(file, a == ConflictDialog::Finished))
++                return;
++    }
++    answer = a;
++    q->QDialog::accept();
++}
++
++ConflictDialog::ConflictDialog(const Setup &setup, QWidget *parent)
++    : QDialog(parent)
++    , d(new ConflictDialogPrivate(this, setup))
++{
++    d->load();
++    d->build();
++    int first = 0;
++    for (int i = 0; i < d->files.size(); ++i)
++        if (d->files[i].path == setup.file)
++            first = i;
++    d->show(first);
++    const int em = fontMetrics().height();
++    const QRect room = (parent ? parent->screen() : screen())->availableGeometry();
++    resize(qMin(em * 58, room.width()), qMin(em * 36, room.height()));
++    d->list->setFocus(); // not the text, which brings up the screen keyboard
++}
++
++ConflictDialog::~ConflictDialog() = default;
++
++ConflictDialog::Answer ConflictDialog::ask()
++{
++    if (d->files.isEmpty()) // only names that are gone on both sides
++        return Finished;
++    exec();
++    return d->answer;
++}
++
++void ConflictDialog::reject()
++{
++    d->close(Later);
++}
++
++void ConflictDialog::resizeEvent(QResizeEvent *event)
++{
++    QDialog::resizeEvent(event);
++    const int em = fontMetrics().height();
++    d->list->setVisible(width() > em * 48 && d->files.size() > 1);
++    d->combo->setVisible(width() <= em * 48 || d->files.size() == 1);
++    d->tools->setDirection(width() > em * 40 ? QBoxLayout::LeftToRight : QBoxLayout::TopToBottom);
++}
++
++bool resolveConflicts(const FilePath &topLevel, const QString &file)
++{
++    QByteArray unmerged;
++    if (!runGit(topLevel, {"ls-files", "--unmerged", "-z"}, &unmerged) || unmerged.isEmpty())
++        return false;
++    if (isPullUnfinished(topLevel)) { // it knows what's to be done after this
++        pullLatest(topLevel);
++        return true;
++    }
++    ConflictDialog::Setup setup;
++    setup.topLevel = topLevel;
++    setup.file = file;
++    setup.intro = Tr::tr("Both sides changed the same lines. Choose what to keep in each place, or edit the text.");
++    setup.mine = Tr::tr("Mine");
++    setup.other = Tr::tr("Theirs");
++    QString abort;
++    switch (gitClient().checkCommandInProgress(topLevel)) {
++    case GitClient::Merge:
++        abort = "merge";
++        setup.undo = Tr::tr("Cancel the Merge");
++        break;
++    case GitClient::Rebase:
++    case GitClient::RebaseMerge:
++        abort = "rebase";
++        setup.undo = Tr::tr("Cancel the Rebase");
++        setup.mineIsOurs = false;
++        break;
++    case GitClient::CherryPick:
++        abort = "cherry-pick";
++        setup.undo = Tr::tr("Cancel the Cherry-Pick");
++        break;
++    case GitClient::Revert:
++        abort = "revert";
++        setup.undo = Tr::tr("Cancel the Revert");
++        break;
++    case GitClient::NoCommand: // a stash, on top of what's there
++        setup.mine = Tr::tr("Stashed");
++        setup.other = Tr::tr("Current");
++        setup.mineIsOurs = false;
++        break;
++    }
++    const auto answer = ConflictDialog(setup, Core::ICore::dialogParent()).ask();
++    if (answer == ConflictDialog::Undo)
++        gitClient().synchronousAbortCommand(topLevel, abort);
++    else if (answer == ConflictDialog::Finished && !abort.isEmpty())
++        gitClient().continueCommandIfNeeded(topLevel, true);
++    else if (answer == ConflictDialog::Finished)
++        runGit(topLevel, {"reset", "-q"}); // changes again, not ready for a commit
++    Core::VcsManager::emitRepositoryChanged(topLevel);
++    gitClient().updateModificationInfos();
++    return true;
++}
++
++} // namespace Git::Internal
+diff --git a/src/plugins/git/conflictdialog.h b/src/plugins/git/conflictdialog.h
+new file mode 100644
+index 00000000..e78f17f9
+--- /dev/null
++++ b/src/plugins/git/conflictdialog.h
+@@ -0,0 +1,54 @@
++// Copyright (C) 2026 Quarry contributors
++// SPDX-License-Identifier: GPL-3.0-only WITH Qt-GPL-exception-1.0
++#pragma once
++
++#include <utils/filepath.h>
++
++#include <QDialog>
++
++#include <memory>
++
++// qt-android-fullport (Quarry): resolves the conflicts git left, in Quarry itself. Qt Creator hands
++// them to another program (merge.tool), and Android has none.
++
++namespace Git::Internal {
++
++class ConflictDialogPrivate;
++
++class ConflictDialog : public QDialog
++{
++    Q_OBJECT
++
++public:
++    struct Setup
++    {
++        Utils::FilePath topLevel;
++        QString intro;
++        QString mine, other;     // what the two sides are called: "Mine", "Server's"
++        bool mineIsOurs = true;  // which of them git calls "ours"
++        QString undo;            // the button that gives up; none when empty
++        QString file;            // to show first
++    };
++    enum Answer { Finished, Later, Undo };
++
++    ConflictDialog(const Setup &setup, QWidget *parent);
++    ~ConflictDialog() override;
++
++    // With Finished, the files are written and added to git's index.
++    Answer ask();
++
++    void reject() override; // Escape, Back: Later
++
++protected:
++    void resizeEvent(QResizeEvent *event) override;
++
++private:
++    friend class ConflictDialogPrivate;
++    std::unique_ptr<ConflictDialogPrivate> d;
++};
++
++// The conflicts of any command: a merge, rebase, cherry-pick, a popped stash … False when there are
++// none.
++bool resolveConflicts(const Utils::FilePath &topLevel, const QString &file = {});
++
++} // namespace Git::Internal
+diff --git a/src/plugins/git/conflicttext.cpp b/src/plugins/git/conflicttext.cpp
+new file mode 100644
+index 00000000..988515a1
+--- /dev/null
++++ b/src/plugins/git/conflicttext.cpp
+@@ -0,0 +1,108 @@
++// Copyright (C) 2026 Quarry contributors
++// SPDX-License-Identifier: GPL-3.0-only WITH Qt-GPL-exception-1.0
++#include "conflicttext.h"
++
++#include <QStringDecoder>
++#include <QStringView>
++
++namespace Git::Internal {
++
++// "<<<<<<< name" or the bare mark; not a longer row of the same character.
++static bool isMark(QStringView line, QChar c)
++{
++    if (line.size() < 7)
++        return false;
++    for (int i = 0; i < 7; ++i)
++        if (line[i] != c)
++            return false;
++    return line.size() == 7 || line[7] == u' ';
++}
++
++QList<Conflict> findConflicts(const QString &text)
++{
++    enum { Outside, First, Base, Second } where = Outside;
++    QList<Conflict> result;
++    Conflict c;
++    int from = 0; // of the side being read
++    for (int pos = 0; pos < text.size();) {
++        int next = int(text.indexOf(u'\n', pos));
++        const int lineEnd = next < 0 ? int(text.size()) : next;
++        next = next < 0 ? int(text.size()) : next + 1;
++        const QStringView line = QStringView(text).mid(pos, lineEnd - pos);
++        if (isMark(line, u'<') && (where == Outside || where == First)) {
++            c = {}; // also after a mark that never ended
++            c.start = pos;
++            c.firstName = line.mid(7).trimmed().toString();
++            from = next;
++            where = First;
++        } else if (where == First && isMark(line, u'|')) {
++            c.first = text.mid(from, pos - from);
++            where = Base;
++        } else if ((where == First || where == Base) && line.size() == 7 && isMark(line, u'=')) {
++            if (where == First)
++                c.first = text.mid(from, pos - from);
++            c.middle = pos;
++            from = next;
++            where = Second;
++        } else if (where == Second && isMark(line, u'>')) {
++            c.second = text.mid(from, pos - from);
++            c.secondName = line.mid(7).trimmed().toString();
++            c.end = next;
++            result.append(c);
++            where = Outside;
++        }
++        pos = next;
++    }
++    return result;
++}
++
++QString arrangeConflicts(const QString &text, bool mineFirst, const QString &mine, const QString &other)
++{
++    QString result;
++    int from = 0;
++    for (const Conflict &c : findConflicts(text)) {
++        result += QStringView(text).mid(from, c.start - from);
++        const bool swap = !mineFirst && !(c.firstName == mine && c.secondName == other);
++        result += u"<<<<<<< " + mine + u'\n' + (swap ? c.second : c.first) + u"=======\n"
++                  + (swap ? c.first : c.second) + u">>>>>>> " + other;
++        if (text[c.end - 1] == u'\n')
++            result += u'\n';
++        from = c.end;
++    }
++    return result + QStringView(text).mid(from);
++}
++
++bool ConflictFile::isBinary(const QByteArray &data)
++{
++    return data.left(8000).contains('\0'); // as git tells
++}
++
++ConflictFile ConflictFile::fromBytes(const QByteArray &data)
++{
++    ConflictFile f;
++    QByteArray bytes = data;
++    if (bytes.startsWith("\xEF\xBB\xBF")) {
++        f.bom = true;
++        bytes.remove(0, 3);
++    }
++    QStringDecoder decoder(QStringDecoder::Utf8, QStringDecoder::Flag::Stateless);
++    f.text = decoder(bytes);
++    if (decoder.hasError()) { // every byte has a character in Latin-1, so nothing is lost
++        f.utf8 = false;
++        f.text = QString::fromLatin1(bytes);
++    }
++    const qsizetype crlf = f.text.count(QLatin1String("\r\n"));
++    f.crlf = crlf * 2 > f.text.count(u'\n');
++    f.text.replace(QLatin1String("\r\n"), QLatin1String("\n"));
++    return f;
++}
++
++QByteArray ConflictFile::toBytes(const QString &newText) const
++{
++    QString t = newText;
++    if (crlf)
++        t.replace(u'\n', QLatin1String("\r\n"));
++    return (bom ? QByteArray("\xEF\xBB\xBF") : QByteArray()) + (utf8 ? t.toUtf8() : t.toLatin1());
++}
++
++} // namespace Git::Internal
+diff --git a/src/plugins/git/conflicttext.h b/src/plugins/git/conflicttext.h
+new file mode 100644
+index 00000000..3732baf5
+--- /dev/null
++++ b/src/plugins/git/conflicttext.h
+@@ -0,0 +1,41 @@
++// Copyright (C) 2026 Quarry contributors
++// SPDX-License-Identifier: GPL-3.0-only WITH Qt-GPL-exception-1.0
++#pragma once
++
++#include <QByteArray>
++#include <QList>
++#include <QString>
++
++// qt-android-fullport (Quarry): the conflicts git marks in a file's text, for ConflictDialog.
++
++namespace Git::Internal {
++
++struct Conflict
++{
++    int start = 0;  // of the <<<<<<< line
++    int middle = 0; // of the ======= line
++    int end = 0;    // after the >>>>>>> line
++    QString first;  // what's above =======, without git's marks and common ancestor
++    QString second; // what's below
++    QString firstName, secondName; // what the marks call them
++};
++
++// The conflicts in a text whose lines end with \n.
++QList<Conflict> findConflicts(const QString &text);
++
++// The same text with "mine" first in every conflict and the marks named. `mineFirst` tells which
++// side git put first; conflicts that carry these names already stay as they are.
++QString arrangeConflicts(const QString &text, bool mineFirst, const QString &mine, const QString &other);
++
++// A file's text and what's needed to write it back byte for byte.
++struct ConflictFile
++{
++    QString text;
++    bool utf8 = true, bom = false, crlf = false;
++
++    static bool isBinary(const QByteArray &data);
++    static ConflictFile fromBytes(const QByteArray &data);
++    QByteArray toBytes(const QString &newText) const;
++};
++
++} // namespace Git::Internal
 diff --git a/src/plugins/git/gitclient.cpp b/src/plugins/git/gitclient.cpp
-index abc2f9fd..0d1df434 100644
+index abc2f9fd..9da4c3e4 100644
 --- a/src/plugins/git/gitclient.cpp
 +++ b/src/plugins/git/gitclient.cpp
-@@ -1307,13 +1307,16 @@ void GitClient::log(const FilePath &workingDirectory, const QString &fileName,
+@@ -11,6 +11,7 @@
+ #include "gittr.h"
+ #include "gitutils.h"
+ #include "mergetool.h"
++#include "conflictdialog.h"
+ #include "temporarypatchfile.h"
+ 
+ #include <coreplugin/coreconstants.h>
+@@ -1260,6 +1261,12 @@ void GitClient::diffBranch(const FilePath &workingDirectory, const QString &bran
+ 
+ void GitClient::merge(const FilePath &workingDirectory, const QStringList &unmergedFileNames)
+ {
++    // qt-android-fullport: without another program for it, here.
++    const QString tool = readConfigValue(workingDirectory, "merge.tool");
++    if (tool.isEmpty() || tool.startsWith("vimdiff")) {
++        resolveConflicts(workingDirectory, unmergedFileNames.value(0));
++        return;
++    }
+     auto mergeTool = new MergeTool(this);
+     mergeTool->start(workingDirectory, unmergedFileNames);
+ }
+@@ -1307,13 +1314,16 @@ void GitClient::log(const FilePath &workingDirectory, const QString &fileName,
      VcsBaseEditorConfig *argWidget = editor->editorConfig();
      if (!argWidget) {
          argWidget = new GitLogConfig(!fileName.isEmpty(), editor);
@@ -10113,11 +11156,98 @@ index abc2f9fd..0d1df434 100644
      editor->setFileLogAnnotateEnabled(enableAnnotationContextMenu);
      editor->setWorkingDirectory(workingDir);
  
+@@ -3432,6 +3442,10 @@ QString GitClient::synchronousTrackingBranch(const FilePath &workingDirectory, c
+ void GitClient::handleMergeConflicts(const FilePath &workingDir, const QString &commit,
+                                      const QStringList &files, const QString &abortCommand)
+ {
++    // qt-android-fullport: in Quarry itself. The box below could only call another program.
++    const QString tool = readConfigValue(workingDir, "merge.tool");
++    if ((tool.isEmpty() || tool.startsWith("vimdiff")) && resolveConflicts(workingDir))
++        return;
+     QString message;
+     if (!commit.isEmpty()) {
+         message = Tr::tr("Conflicts detected with commit %1.").arg(commit);
+diff --git a/src/plugins/git/gitclient.h b/src/plugins/git/gitclient.h
+index 207fb2a1..97179428 100644
+--- a/src/plugins/git/gitclient.h
++++ b/src/plugins/git/gitclient.h
+@@ -397,6 +397,8 @@ public:
+     static QString styleColorName(TextEditor::TextStyle style);
+     static ColorNames colorNames();
+ 
++    void updateModificationInfos(); // the files' colors in the Projects view
++
+ private:
+     static GitSettings &settings();
+ 
+@@ -427,7 +429,6 @@ private:
+                                  const Utils::FilePath &oldGitBinDir) const;
+     bool cleanList(const Utils::FilePath &workingDirectory, const QString &modulePath,
+                    const QString &flag, QStringList *files, QString *errorMessage);
+-    void updateModificationInfos();
+     void updateNextModificationInfo();
+ 
+     enum ContinueCommandMode {
 diff --git a/src/plugins/git/gitplugin.cpp b/src/plugins/git/gitplugin.cpp
-index 68c9bd7b..601b1712 100644
+index 68c9bd7b..74a02f71 100644
 --- a/src/plugins/git/gitplugin.cpp
 +++ b/src/plugins/git/gitplugin.cpp
-@@ -926,7 +926,9 @@ GitPluginPrivate::GitPluginPrivate()
+@@ -16,6 +16,7 @@
+ #include "gitutils.h"
+ #include "instantblame.h"
+ #include "logchangedialog.h"
++#include "pulldialog.h"
+ #include "remotedialog.h"
+ #include "stashdialog.h"
+ #include "temporarypatchfile.h"
+@@ -41,6 +42,10 @@
+ 
+ #include <extensionsystem/iplugin.h>
+ 
++#include <projectexplorer/projectexplorerconstants.h>
++#include <projectexplorer/projectnodes.h>
++#include <projectexplorer/projecttree.h>
++
+ #include <texteditor/texteditor.h>
+ 
+ #include <utils/action.h>
+@@ -920,13 +925,45 @@ GitPluginPrivate::GitPluginPrivate()
+     createRepositoryAction(remoteRepositoryMenu, "Push", "Git.Push",
+                            context, true, std::bind(&GitPluginPrivate::push, this));
+ 
++    // qt-android-fullport: Pull Latest Version, on a project in the Projects view.
++    auto pullProject = new QAction(Tr::tr("Pull Latest Version"), this);
++    Command *pullCommand = ActionManager::registerAction(
++        pullProject, "Git.PullProject", Context(ProjectExplorer::Constants::C_PROJECT_TREE));
++    pullCommand->setAttribute(Command::CA_Hide);
++    pullCommand->setAttribute(Command::CA_UpdateText);
++    for (const Id menu : {Id(ProjectExplorer::Constants::M_PROJECTCONTEXT),
++                          Id(ProjectExplorer::Constants::M_SUBPROJECTCONTEXT)}) {
++        ActionManager::actionContainer(menu)->addAction(pullCommand, ProjectExplorer::Constants::G_PROJECT_LAST);
++    }
++    const auto repositoryOf = [this](const ProjectExplorer::Node *node) {
++        FilePath topLevel;
++        const bool here = node && VcsManager::findVersionControlForDirectory(node->directory(), &topLevel) == this;
++        return here ? topLevel : FilePath();
++    };
++    connect(ProjectExplorer::ProjectTree::instance(), &ProjectExplorer::ProjectTree::aboutToShowContextMenu,
++            this, [pullProject, repositoryOf](const ProjectExplorer::Node *node) {
++        const FilePath topLevel = repositoryOf(node);
++        pullProject->setVisible(!topLevel.isEmpty());
++        pullProject->setEnabled(!topLevel.isEmpty());
++        if (topLevel.isEmpty())
++            return;
++        const bool open = isPullUnfinished(topLevel)
++                          || gitClient().checkCommandInProgress(topLevel) != GitClient::NoCommand;
++        pullProject->setText(open ? Tr::tr("Resolve Conflicts...") : Tr::tr("Pull Latest Version"));
++    });
++    connect(pullProject, &QAction::triggered, this, [repositoryOf] {
++        pullLatest(repositoryOf(ProjectExplorer::ProjectTree::currentNode()));
++    });
++
+     // --------------
+     remoteRepositoryMenu->addSeparator(context);
+ 
      // "Subversion" menu
      ActionContainer *subversionMenu = ActionManager::createMenu("Git.Subversion");
      subversionMenu->menu()->setTitle(Tr::tr("&Subversion"));
@@ -10127,7 +11257,7 @@ index 68c9bd7b..601b1712 100644
  
      createRepositoryAction(subversionMenu, "Log", "Git.Subversion.Log",
                             context, false, &GitClient::subversionLog);
-@@ -965,7 +967,9 @@ GitPluginPrivate::GitPluginPrivate()
+@@ -965,7 +1002,9 @@ GitPluginPrivate::GitPluginPrivate()
      /*  "Git Tools" menu */
      ActionContainer *gitToolsMenu = ActionManager::createMenu("Git.GitToolsMenu");
      gitToolsMenu->menu()->setTitle(Tr::tr("Git &Tools"));
@@ -10137,7 +11267,35 @@ index 68c9bd7b..601b1712 100644
  
      createRepositoryAction(gitToolsMenu, Tr::tr("Gitk"), "Git.LaunchGitK",
                             context, true, &GitClient::launchGitK);
-@@ -1786,6 +1790,8 @@ void GitPluginPrivate::initRepository()
+@@ -1532,25 +1571,10 @@ void GitPluginPrivate::fetch()
+ 
+ void GitPluginPrivate::pull()
+ {
+-    if (!DocumentManager::saveAllModifiedDocuments())
+-        return;
++    // qt-android-fullport: with a pull that keeps local changes, and resolves conflicts itself.
+     const VcsBasePluginState state = currentState();
+     QTC_ASSERT(state.hasTopLevel(), return);
+-    FilePath topLevel = state.topLevel();
+-    bool rebase = settings().pullRebase();
+-
+-    if (!rebase) {
+-        QString currentBranch = gitClient().synchronousCurrentLocalBranch(topLevel);
+-        if (!currentBranch.isEmpty()) {
+-            currentBranch.prepend("branch.");
+-            currentBranch.append(".rebase");
+-            rebase = (gitClient().readConfigValue(topLevel, currentBranch) == "true");
+-        }
+-    }
+-
+-    if (!gitClient().beginStashScope(topLevel, "Pull", rebase ? Default : AllowUnstashed))
+-        return;
+-    gitClient().pull(topLevel, rebase);
++    pullLatest(state.topLevel());
+ }
+ 
+ void GitPluginPrivate::push()
+@@ -1786,6 +1810,8 @@ void GitPluginPrivate::initRepository()
  {
      Utils::FilePath topLevel;
      createRepository(&topLevel);
@@ -10146,6 +11304,1136 @@ index 68c9bd7b..601b1712 100644
      gitClient().synchronousAddGitignore(topLevel);
  }
  
+@@ -2077,7 +2103,7 @@ void GitPluginPrivate::vcsFillFileActionMenu(QMenu *menu,
+                          "<p>Note: These changes will be lost.</p>"));
+         break;
+     case VcsFileState::Unmerged:
+-        addAction(Tr::tr("Run Merge Tool for \"%1\""), IVersionControl::FileMergeTool);
++        addAction(Tr::tr("Resolve Conflicts in \"%1\"..."), IVersionControl::FileMergeTool);
+         addAction(Tr::tr("Diff Incoming Changes for \"%1\""), IVersionControl::FileMergeDiffIncoming);
+         addAction(Tr::tr("Mark Conflicts Resolved for \"%1\""), IVersionControl::FileMergeResolved);
+         addAction(Tr::tr("Resolve Conflicts in \"%1\" with Ours..."), IVersionControl::FileMergeOurs,
+diff --git a/src/plugins/git/gitupdate.cpp b/src/plugins/git/gitupdate.cpp
+new file mode 100644
+index 00000000..fcabda98
+--- /dev/null
++++ b/src/plugins/git/gitupdate.cpp
+@@ -0,0 +1,535 @@
++// Copyright (C) 2026 Quarry contributors
++// SPDX-License-Identifier: GPL-3.0-only WITH Qt-GPL-exception-1.0
++#include "gitupdate.h"
++
++#include "gittr.h"
++
++#include <utils/quarrygit.h>
++
++#include <QDateTime>
++#include <QDir>
++#include <QFile>
++#include <QFileInfo>
++#include <QJsonArray>
++#include <QJsonDocument>
++#include <QProcess>
++#include <QRegularExpression>
++#include <QSet>
++#include <QUuid>
++
++namespace Git::Internal {
++
++static QString s(const char *text) { return QString::fromLatin1(text); }
++
++static QStringList split(const QByteArray &nulSeparated)
++{
++    QStringList result;
++    for (const QByteArray &part : nulSeparated.split('\0'))
++        if (!part.isEmpty())
++            result << QString::fromUtf8(part);
++    return result;
++}
++
++GitUpdate::GitUpdate(const QString &git, const QString &topLevel, const QProcessEnvironment &environment)
++    : m_git(git)
++    , m_dir(topLevel)
++    , m_env(environment)
++{
++    m_env.insert(s("GIT_TERMINAL_PROMPT"), s("0")); // nobody would see it: fail with a reason
++    m_env.insert(s("LC_ALL"), s("C"));
++    m_env.insert(s("GIT_EDITOR"), s("true"));
++    m_env.insert(s("GIT_SEQUENCE_EDITOR"), s("true"));
++}
++
++// Runs git. With `download` its progress ("Receiving objects:  42% (…)") is passed on, and it can
++// be stopped.
++bool GitUpdate::git(const QStringList &arguments, bool download)
++{
++    m_out.clear();
++    m_err.clear();
++    log << s("git ") + arguments.join(u' ');
++    QProcess p;
++    p.setProcessEnvironment(m_env);
++    p.setWorkingDirectory(m_dir);
++    p.setStandardInputFile(QProcess::nullDevice());
++    p.start(m_git, QStringList{s("-c"), s("core.quotepath=false")} + arguments);
++    if (!p.waitForStarted()) {
++        m_err = s("fatal: git didn't start");
++        return false;
++    }
++    while (!p.waitForFinished(100)) {
++        if (p.state() == QProcess::NotRunning)
++            break;
++        if (!download)
++            continue;
++        if (m_stop) {
++            p.terminate();
++            if (!p.waitForFinished(3000)) {
++                p.kill();
++                p.waitForFinished();
++            }
++            return false;
++        }
++        m_err += QString::fromUtf8(p.readAllStandardError()).replace(u'\r', u'\n');
++        static const QRegularExpression re(s("(Counting|Compressing|Receiving|Resolving|Updating)"
++                                             "[^:\n]*:\\s+(\\d+)%"));
++        auto it = re.globalMatch(m_err.right(400));
++        QRegularExpressionMatch last;
++        while (it.hasNext())
++            last = it.next();
++        if (last.hasMatch() && progress)
++            progress({}, last.captured(2).toInt());
++    }
++    m_out = p.readAllStandardOutput();
++    m_err += QString::fromUtf8(p.readAllStandardError()).replace(u'\r', u'\n');
++    return p.exitStatus() == QProcess::NormalExit && p.exitCode() == 0;
++}
++
++QString GitUpdate::line(const QStringList &arguments)
++{
++    return git(arguments) ? QString::fromUtf8(m_out).trimmed() : QString();
++}
++
++bool GitUpdate::isAncestor(const QString &a, const QString &b)
++{
++    return git({s("merge-base"), s("--is-ancestor"), a, b});
++}
++
++QString GitUpdate::operation() const
++{
++    const auto has = [this](const char *name) { return QFileInfo::exists(m_gitDir + u'/' + s(name)); };
++    if (has("MERGE_HEAD"))
++        return s("merge");
++    if (has("rebase-merge") || has("rebase-apply"))
++        return s("rebase");
++    if (has("CHERRY_PICK_HEAD"))
++        return s("cherry-pick");
++    if (has("REVERT_HEAD"))
++        return s("revert");
++    return {};
++}
++
++QStringList GitUpdate::unmergedFiles()
++{
++    git({s("ls-files"), s("--unmerged"), s("-z")});
++    QStringList files;
++    for (const QString &entry : split(m_out)) // "<mode> <object> <stage>\t<path>"
++        files << entry.section(u'\t', 1);
++    files.removeDuplicates();
++    return files;
++}
++
++QStringList GitUpdate::unmerged(const QString &git, const QString &topLevel, const QProcessEnvironment &env)
++{
++    return GitUpdate(git, topLevel, env).unmergedFiles();
++}
++
++// --- How far it got ----------------------------------------------------------------------
++
++void GitUpdate::readState()
++{
++    m_state = {};
++    QFile f(m_gitDir + s("/quarry-update"));
++    if (f.open(QIODevice::ReadOnly))
++        m_state = QJsonDocument::fromJson(f.readAll()).object();
++}
++
++void GitUpdate::writeState()
++{
++    QFile f(m_gitDir + s("/quarry-update"));
++    if (f.open(QIODevice::WriteOnly | QIODevice::Truncate))
++        f.write(QJsonDocument(m_state).toJson());
++}
++
++void GitUpdate::clearState()
++{
++    m_state = {};
++    QFile::remove(m_gitDir + s("/quarry-update"));
++}
++
++// "stash@{0}" for the changes set aside here; empty when there were none.
++QString GitUpdate::stashRef()
++{
++    const QString message = m_state[s("stash")].toString();
++    if (message.isEmpty() || !git({s("stash"), s("list"), s("-z"), s("--format=%gd %gs")}))
++        return {};
++    for (const QString &entry : split(m_out))
++        if (entry.endsWith(message))
++            return entry.section(u' ', 0, 0);
++    return {};
++}
++
++// --- The steps ---------------------------------------------------------------------------
++
++GitUpdate::Result GitUpdate::run()
++{
++    m_stop = false;
++    message.clear();
++    warning.clear();
++    intact = true;
++    canUndo = true;
++    m_gitDir = line({s("rev-parse"), s("--absolute-git-dir")});
++    if (m_gitDir.isEmpty())
++        return fail(Tr::tr("This folder isn't a Git repository any more."));
++
++    // Left in the middle, by "Later" or because Quarry was closed?
++    readState();
++    m_fresh = false;
++    const QString doing = operation();
++    const QStringList files = unmergedFiles();
++    const QString phase = m_state[s("phase")].toString();
++    if (!doing.isEmpty() || !files.isEmpty()) {
++        const bool here = phase == s("pop") ? doing.isEmpty()
++                          : phase == s("update") ? doing == s("merge") || doing == s("rebase") : false;
++        if (!here)
++            return OtherOperation;
++        oldHead = m_state[s("old")].toString();
++        return files.isEmpty() ? resolved() : conflicts();
++    }
++    if (phase == s("update")) { // the merge was finished or given up elsewhere: only the changes are missing
++        oldHead = m_state[s("old")].toString();
++        if (const Result r = popStash(); r != Updated)
++            return r;
++    } else if (!phase.isEmpty()) {
++        clearState(); // resolved elsewhere; git keeps the stash in its list, so nothing is lost
++    }
++
++    // Where it comes from
++    branch = line({s("symbolic-ref"), s("-q"), s("--short"), s("HEAD")});
++    if (branch.isEmpty())
++        return fail(Tr::tr("This copy stays at one version (a tag or a commit), so there's nothing newer to "
++                           "get. Choose a branch in Tools > Git > Local Repository > Branches... first."));
++    QStringList remotes;
++    if (git({s("remote")}))
++        remotes = QString::fromUtf8(m_out).split(u'\n', Qt::SkipEmptyParts);
++    remote = line({s("config"), s("branch.") + branch + s(".remote")});
++    QString theirs = line({s("rev-parse"), s("--symbolic-full-name"), s("@{upstream}")});
++    if (remote.isEmpty())
++        remote = remotes.contains(s("origin")) ? s("origin") : remotes.size() == 1 ? remotes.first() : QString();
++    if (remote.isEmpty())
++        return fail(Tr::tr("This repository isn't connected to a server. Add one with "
++                           "Tools > Git > Remote Repository > Manage Remotes..."));
++    if (theirs.isEmpty())
++        theirs = s("refs/remotes/") + remote + u'/' + branch;
++    url = line({s("remote"), s("get-url"), remote});
++
++    if (remote != s(".")) { // "." is a branch in the same repository
++        if (progress)
++            progress(Tr::tr("Asking the server for new versions..."), -1);
++        if (!git({s("fetch"), s("--progress"), remote}, true))
++            return networkFailed();
++    }
++
++    const QString theirCommit = line({s("rev-parse"), s("-q"), s("--verify"), theirs + s("^{commit}")});
++    if (theirCommit.isEmpty())
++        return fail(Tr::tr("The server has no branch \"%1\". Push yours first, or choose another branch in "
++                           "Tools > Git > Local Repository > Branches...").arg(branch));
++    oldHead = line({s("rev-parse"), s("-q"), s("--verify"), s("HEAD^{commit}")});
++    if (oldHead.isEmpty()) { // an empty repository was cloned
++        if (!git({s("merge"), theirCommit}))
++            return fail(Utils::QuarryGit::lastError(m_err));
++        newHead = theirCommit;
++        describe();
++        return finished();
++    }
++    newHead = oldHead;
++    newCommits = line({s("rev-list"), s("--count"), oldHead + s("..") + theirCommit}).toInt();
++    ownCommits = line({s("rev-list"), s("--count"), theirCommit + s("..") + oldHead}).toInt();
++    if (newCommits == 0)
++        return UpToDate;
++
++    // The server's branch was replaced (force push), and what's here is one of its earlier versions:
++    // there's nothing to merge, so take the new one. The branch's reflog knows the earlier versions.
++    Mode mode = Mode::Merge;
++    rewritten = false;
++    if (ownCommits > 0) {
++        if (line({s("merge-base"), s("--fork-point"), theirs, s("HEAD")}) == oldHead) {
++            mode = Mode::Replace;
++            rewritten = true;
++            ownCommits = 0;
++        } else {
++            const QString configured = line({s("config"), s("branch.") + branch + s(".rebase")});
++            const QString always = line({s("config"), s("pull.rebase")});
++            const QString set = configured.isEmpty() ? always : configured;
++            if (rebase || (!set.isEmpty() && set != s("false")))
++                mode = Mode::Rebase;
++            // Without the history the two can't be compared.
++            if (line({s("merge-base"), s("HEAD"), theirCommit}).isEmpty()
++                && line({s("rev-parse"), s("--is-shallow-repository")}) == s("true")) {
++                if (progress)
++                    progress(Tr::tr("Getting the history..."), -1);
++                if (!git({s("fetch"), s("--progress"), s("--unshallow"), remote}, true))
++                    return networkFailed();
++                newCommits = line({s("rev-list"), s("--count"), oldHead + s("..") + theirCommit}).toInt();
++                ownCommits = line({s("rev-list"), s("--count"), theirCommit + s("..") + oldHead}).toInt();
++            }
++            if (!git({s("var"), s("GIT_COMMITTER_IDENT")}))
++                return NeedsIdentity;
++        }
++    }
++    const QString prefix = s("refs/remotes/");
++    return apply(mode, theirCommit, theirs.startsWith(prefix) ? theirs.mid(prefix.size()) : theirs);
++}
++
++// New files of the server's that exist here without being in Git. git refuses to replace them.
++QStringList GitUpdate::inTheWay(const QString &base, const QString &theirs)
++{
++    if (!git({s("diff"), s("--name-only"), s("-z"), s("--no-renames"), s("--diff-filter=A"), base, theirs}))
++        return {};
++    QStringList there;
++    for (const QString &file : split(m_out)) {
++        const QFileInfo info(m_dir + u'/' + file);
++        if ((info.exists() || info.isSymLink()) && !(info.isDir() && !info.isSymLink()))
++            there << file;
++    }
++    if (there.isEmpty())
++        return {};
++    const bool anyCase = line({s("config"), s("--bool"), s("core.ignorecase")}) == s("true");
++    git({s("ls-files"), s("-z")});
++    QSet<QString> tracked;
++    for (const QString &file : split(m_out))
++        tracked.insert(anyCase ? file.toLower() : file);
++    there.removeIf([&](const QString &file) { return tracked.contains(anyCase ? file.toLower() : file); });
++    return there;
++}
++
++GitUpdate::Result GitUpdate::apply(Mode mode, const QString &theirs, const QString &theirName)
++{
++    if (progress)
++        progress(Tr::tr("Updating the files..."), -1);
++    QString base = mode == Mode::Replace ? QString() : line({s("merge-base"), s("HEAD"), theirs});
++    if (base.isEmpty())
++        base = oldHead;
++    const QStringList way = inTheWay(base, theirs);
++    git({s("status"), s("--porcelain"), s("-z"), s("--untracked-files=no"), s("--ignore-submodules=all")});
++    hadChanges = !m_out.isEmpty() || !way.isEmpty();
++
++    m_fresh = true;
++    m_state = {{s("old"), oldHead}, {s("phase"), s("update")}, {s("way"), QJsonArray::fromStringList(way)}};
++    if (hadChanges) {
++        const QString name = s("Quarry: changes before pulling, ")
++                             + QDateTime::currentDateTime().toString(s("yyyy-MM-dd hh:mm")) + u' '
++                             + QUuid::createUuid().toString(QUuid::Id128).left(8);
++        m_state[s("stash")] = name;
++        writeState(); // first: from here on the changes are where only the stash's name leads
++        if ((!way.isEmpty() && !git(QStringList{s("add"), s("-f"), s("--")} + way))
++            || !git({s("stash"), s("push"), s("-q"), s("-m"), name})) {
++            const QString why = Utils::QuarryGit::lastError(m_err);
++            if (!stashRef().isEmpty())
++                popStash();
++            if (!way.isEmpty())
++                git(QStringList{s("reset"), s("-q"), s("--")} + way);
++            clearState();
++            return fail(Tr::tr("Git couldn't set your changes aside, so nothing was updated: %1").arg(why));
++        }
++    } else {
++        writeState();
++    }
++
++    bool ok = false;
++    switch (mode) {
++    case Mode::Replace:
++        ok = git({s("reset"), s("-q"), s("--hard"), theirs});
++        break;
++    case Mode::Rebase:
++        ok = git({s("rebase"), theirs});
++        break;
++    case Mode::Merge:
++        ok = git({s("merge"), s("--no-edit"), s("-m"),
++                  s("Merge remote-tracking branch '%1'").arg(theirName), theirs});
++        break;
++    }
++    if (ok)
++        return applied();
++    const QString why = Utils::QuarryGit::lastError(m_err);
++    if (!unmergedFiles().isEmpty())
++        return conflicts();
++    const Result back = undo();
++    if (back != Undone)
++        return back;
++    return fail(Tr::tr("Git couldn't update it, so everything is as it was before: %1").arg(why));
++}
++
++GitUpdate::Result GitUpdate::conflicts()
++{
++    // git calls the version that's in the branch "ours". While it rebases, or puts the changes back,
++    // that's the server's.
++    mineIsOurs = operation() == s("merge");
++    uncommitted = operation().isEmpty();
++    // Later, files may have been changed that going back would throw away.
++    canUndo = m_fresh || operation() == s("merge");
++    return Conflicts;
++}
++
++GitUpdate::Result GitUpdate::resolved()
++{
++    if (!unmergedFiles().isEmpty())
++        return conflicts();
++    const QString doing = operation();
++    if (doing == s("merge")) {
++        if (!git({s("commit"), s("--no-edit"), s("--cleanup=strip")})) {
++            intact = false;
++            return fail(Tr::tr("Git couldn't commit the merge: %1").arg(Utils::QuarryGit::lastError(m_err)));
++        }
++        return applied();
++    }
++    if (doing == s("rebase")) {
++        if (!git({s("rebase"), s("--continue")})) {
++            if (!unmergedFiles().isEmpty())
++                return conflicts();
++            // Nothing is left of this commit: the server has the same.
++            const QString why = Utils::QuarryGit::lastError(m_err);
++            if (!git({s("diff"), s("--quiet"), s("HEAD")}) || !git({s("rebase"), s("--skip")})) {
++                if (!unmergedFiles().isEmpty())
++                    return conflicts();
++                intact = false;
++                return fail(Tr::tr("Git couldn't go on: %1").arg(why));
++            }
++        }
++        return applied();
++    }
++    if (m_state[s("phase")].toString() == s("update"))
++        return applied();
++
++    // The changes are back. As before, they're changes and not ready for a commit; new files stay added.
++    git({s("diff"), s("--cached"), s("--name-only"), s("-z"), s("--no-renames"), s("--diff-filter=A")});
++    const QStringList added = split(m_out);
++    git({s("reset"), s("-q")});
++    if (!added.isEmpty())
++        git(QStringList{s("add"), s("-f"), s("--")} + added);
++    if (const QString ref = stashRef(); !ref.isEmpty())
++        git({s("stash"), s("drop"), s("-q"), ref});
++    hadChanges = true;
++    newHead = line({s("rev-parse"), s("HEAD")});
++    describe();
++    return finished();
++}
++
++GitUpdate::Result GitUpdate::applied()
++{
++    newHead = line({s("rev-parse"), s("HEAD")});
++    describe();
++    return popStash();
++}
++
++GitUpdate::Result GitUpdate::popStash()
++{
++    const QString ref = stashRef();
++    m_state[s("phase")] = s("pop");
++    writeState();
++    if (ref.isEmpty())
++        return finished();
++    hadChanges = true;
++    if (git({s("stash"), s("pop"), s("--index"), s("-q"), ref}))
++        return finished();
++    if (unmergedFiles().isEmpty()) {
++        if (git({s("stash"), s("pop"), s("-q"), ref}))
++            return finished();
++        if (unmergedFiles().isEmpty()) {
++            const QString why = Utils::QuarryGit::lastError(m_err);
++            if (m_fresh && undo() == Undone)
++                return fail(Tr::tr("Git couldn't put your changes back on the new version, so everything is as "
++                                   "it was before: %1").arg(why));
++            intact = false;
++            return fail(Tr::tr("Your changes are safe in Git's stash, but Git couldn't put them back: %1\n"
++                               "Tools > Git > Local Repository > Stash > Stashes... lists them.").arg(why));
++        }
++    }
++    return conflicts();
++}
++
++GitUpdate::Result GitUpdate::undo()
++{
++    const QString old = m_state[s("old")].toString();
++    const QString doing = operation();
++    if (doing == s("merge") || doing == s("rebase"))
++        git({doing, s("--abort")});
++    // Everything uncommitted is in the stash, when it was begun just now.
++    if (m_fresh)
++        git({s("reset"), s("-q"), s("--hard"), old});
++    const QString ref = stashRef();
++    QStringList way;
++    for (const QJsonValue &file : m_state[s("way")].toArray())
++        way << file.toString();
++    if (!ref.isEmpty() && !git({s("stash"), s("pop"), s("--index"), s("-q"), ref})) {
++        intact = false;
++        return fail(Tr::tr("Your changes are safe in Git's stash, but Git couldn't put them back: %1\n"
++                           "Tools > Git > Local Repository > Stash > Stashes... lists them.")
++                        .arg(Utils::QuarryGit::lastError(m_err)));
++    }
++    if (!ref.isEmpty() && !way.isEmpty())
++        git(QStringList{s("reset"), s("-q"), s("--")} + way); // weren't in Git before
++    newHead = old;
++    clearState();
++    return Undone;
++}
++
++GitUpdate::Result GitUpdate::finished()
++{
++    clearState();
++    updateSubmodules();
++    return Updated;
++}
++
++GitUpdate::Result GitUpdate::fail(const QString &why)
++{
++    message = why.isEmpty() ? Tr::tr("Git failed without saying why.") : why;
++    return Failed;
++}
++
++GitUpdate::Result GitUpdate::networkFailed()
++{
++    using Utils::QuarryGit::Problem;
++    if (m_stop)
++        return Stopped;
++    const QString error = m_err;
++    switch (Utils::QuarryGit::problem(error)) {
++    case Problem::Access:
++        return NeedsSignIn;
++    case Problem::HostKey:
++        return fail(Tr::tr("The server's SSH key isn't the one it had before, so Quarry didn't connect. If you "
++                           "know why it changed, remove the old one with \"ssh-keygen -R\" in the Terminal."));
++    case Problem::SshKey:
++        return fail(Tr::tr("The server doesn't accept this device's SSH key. Add ~/.ssh/id_....pub to your "
++                           "account there. If the key has a passphrase, unlock it once with \"ssh-add\" in the "
++                           "Terminal."));
++    case Problem::Offline:
++        return fail(Tr::tr("Couldn't reach the server. Check the internet connection."));
++    case Problem::Storage:
++        return fail(Tr::tr("There isn't enough free storage."));
++    case Problem::Other:
++        break;
++    }
++    return fail(Tr::tr("Git: %1").arg(Utils::QuarryGit::lastError(error)));
++}
++
++// What came from the server since oldHead.
++void GitUpdate::describe()
++{
++    commits.clear();
++    if (oldHead.isEmpty() || newHead.isEmpty())
++        return;
++    // Not the merge just made, nor own commits: a rebase gives them new names.
++    const QString theirs = line({s("rev-parse"), s("-q"), s("--verify"), s("@{upstream}")});
++    const QString range = oldHead + s("..") + (theirs.isEmpty() ? newHead : theirs);
++    newCommits = line({s("rev-list"), s("--count"), range}).toInt();
++    if (git({s("log"), s("-z"), s("-n"), s("200"), s("--no-color"), s("--format=%s%x1f%an%x1f%ar"), range})) {
++        for (const QString &entry : split(m_out)) {
++            const QStringList parts = entry.split(QChar(0x1f));
++            commits.append({parts.value(0), parts.value(1), parts.value(2)});
++        }
++    }
++}
++
++void GitUpdate::updateSubmodules()
++{
++    if (oldHead.isEmpty() ? !QFileInfo::exists(m_dir + s("/.gitmodules"))
++                          : !line({s("diff"), s("--raw"), oldHead, s("HEAD")}).contains(s(" 160000 ")))
++        return;
++    if (progress)
++        progress(Tr::tr("Getting the repositories it includes..."), -1);
++    if (!git({s("submodule"), s("update"), s("--init"), s("--recursive"), s("--progress")}, true))
++        warning = Tr::tr("Some repositories it includes (submodules) couldn't be updated.");
++}
++
++} // namespace Git::Internal
+diff --git a/src/plugins/git/gitupdate.h b/src/plugins/git/gitupdate.h
+new file mode 100644
+index 00000000..e2ca238f
+--- /dev/null
++++ b/src/plugins/git/gitupdate.h
+@@ -0,0 +1,110 @@
++// Copyright (C) 2026 Quarry contributors
++// SPDX-License-Identifier: GPL-3.0-only WITH Qt-GPL-exception-1.0
++#pragma once
++
++#include <QJsonObject>
++#include <QList>
++#include <QProcessEnvironment>
++#include <QString>
++#include <QStringList>
++
++#include <atomic>
++#include <functional>
++
++// qt-android-fullport (Quarry): Pull Latest Version. Gets the server's new commits and puts the
++// local changes, committed or not, on top of them:
++//
++//   fetch, stash the uncommitted changes, merge (or rebase, if git is set up so), pop the stash.
++//
++// Either step can stop at conflicts. The caller has them resolved (ConflictDialog) and goes on
++// with resolved(), or goes back to where it was with undo(). How far it got is kept in
++// .git/quarry-update, so that it can go on after Quarry was closed in between.
++//
++// Every function blocks: call them in another thread.
++
++namespace Git::Internal {
++
++class GitUpdate
++{
++public:
++    enum Result {
++        UpToDate,       // nothing new on the server
++        Updated,        // commits, oldHead and newHead tell what came
++        Conflicts,      // in unmerged()
++        NeedsSignIn,    // set signIn's variables in the environment and run() again
++        NeedsIdentity,  // user.name and user.email aren't set, and a commit has to be made
++        OtherOperation, // a merge, rebase … is under way that isn't from here
++        Undone,         // everything is as it was before
++        Stopped,        // stop() was called
++        Failed          // message tells why; everything is as it was before if `intact`
++    };
++
++    struct Commit
++    {
++        QString subject, author, when;
++    };
++
++    GitUpdate(const QString &git, const QString &topLevel, const QProcessEnvironment &environment);
++
++    Result run();      // from the start, or on from where it was left
++    Result resolved(); // the conflicts are resolved and the files added to the index
++    Result undo();
++    void stop() { m_stop = true; } // from another thread; works while it downloads
++
++    // For the caller to set.
++    bool rebase = false; // even when git's configuration doesn't say so
++    std::function<void(const QString &what, int percent)> progress; // -1: unknown
++
++    // What came of it.
++    QString message;
++    bool intact = true;
++    QString branch, remote, url;
++    QString oldHead, newHead;
++    QList<Commit> commits;    // the server's new ones, newest first; 200 at most
++    int newCommits = 0;
++    int ownCommits = 0;       // that the server doesn't have
++    bool hadChanges = false;  // uncommitted ones, put back
++    bool rewritten = false;   // the server's branch was replaced, not continued
++    bool mineIsOurs = true;   // which side of the conflicts is the local one
++    bool uncommitted = false; // they're about changes that aren't committed yet, not about commits
++    bool canUndo = true;
++    QString warning;
++    QStringList log;          // the commands, for the Version Control pane
++
++    static QStringList unmerged(const QString &git, const QString &topLevel, const QProcessEnvironment &env);
++
++private:
++    enum class Mode { Merge, Rebase, Replace };
++
++    bool git(const QStringList &arguments, bool download = false);
++    QString line(const QStringList &arguments); // its output, empty when it failed
++    bool isAncestor(const QString &a, const QString &b);
++    QString operation() const; // "merge", "rebase", …; empty when none is under way
++    Result conflicts();
++    Result fail(const QString &why);
++    Result networkFailed();
++    Result apply(Mode mode, const QString &theirs, const QString &theirName);
++    Result applied();
++    Result popStash();
++    Result finished();
++    QString stashRef();
++    QStringList inTheWay(const QString &base, const QString &theirs);
++    QStringList unmergedFiles();
++    void describe();
++    void updateSubmodules();
++
++    void readState();
++    void writeState();
++    void clearState();
++
++    const QString m_git, m_dir;
++    QProcessEnvironment m_env;
++    QString m_gitDir;
++    QByteArray m_out;
++    QString m_err;
++    QJsonObject m_state; // old, new, stash (its message), phase ("update", "pop"), way
++    bool m_fresh = false; // begun in this object, not found under way
++    std::atomic_bool m_stop = false;
++};
++
++} // namespace Git::Internal
+diff --git a/src/plugins/git/pulldialog.cpp b/src/plugins/git/pulldialog.cpp
+new file mode 100644
+index 00000000..95f3e5ea
+--- /dev/null
++++ b/src/plugins/git/pulldialog.cpp
+@@ -0,0 +1,436 @@
++// Copyright (C) 2026 Quarry contributors
++// SPDX-License-Identifier: GPL-3.0-only WITH Qt-GPL-exception-1.0
++#include "pulldialog.h"
++
++#include "conflictdialog.h"
++#include "gitclient.h"
++#include "gitplugin.h"
++#include "gitsettings.h"
++#include "gittr.h"
++#include "gitupdate.h"
++
++#include <coreplugin/documentmanager.h>
++#include <coreplugin/icore.h>
++#include <coreplugin/vcsmanager.h>
++
++#include <utils/environment.h>
++#include <utils/globalfilechangeblocker.h>
++#include <utils/quarrygit.h>
++#include <utils/theme/theme.h>
++
++#include <vcsbase/vcsoutputwindow.h>
++
++#include <QBoxLayout>
++#include <QCheckBox>
++#include <QDialog>
++#include <QFormLayout>
++#include <QLabel>
++#include <QLineEdit>
++#include <QListWidget>
++#include <QPointer>
++#include <QProgressBar>
++#include <QPushButton>
++#include <QScreen>
++#include <QThread>
++
++using namespace Utils;
++
++namespace Git::Internal {
++
++bool isPullUnfinished(const FilePath &topLevel)
++{
++    return gitClient().findGitDirForRepository(topLevel).pathAppended("quarry-update").exists();
++}
++
++class PullDialog : public QDialog
++{
++public:
++    explicit PullDialog(const FilePath &topLevel)
++        : QDialog(Core::ICore::dialogParent())
++        , m_topLevel(topLevel)
++        , m_environment(gitClient().processEnvironment(topLevel).toProcessEnvironment())
++    {
++        setWindowTitle(Tr::tr("Pull Latest Version"));
++        setModal(true); // nothing changes files while git does
++        auto column = new QVBoxLayout(this);
++        m_status = text({});
++        column->addWidget(m_status);
++        m_bar = new QProgressBar;
++        column->addWidget(m_bar);
++
++        m_form = new QWidget; // for a sign-in, or the name and address commits carry
++        auto form = new QFormLayout(m_form);
++        form->setContentsMargins(0, 8, 0, 0);
++        m_formNote = text({});
++        m_first = new QLineEdit;
++        m_second = new QLineEdit;
++        m_firstName = new QLabel;
++        m_secondName = new QLabel;
++        m_remember = new QCheckBox(Tr::tr("Stay signed in (kept in Quarry's private storage)"));
++        form->addRow(m_formNote);
++        form->addRow(m_firstName, m_first);
++        form->addRow(m_secondName, m_second);
++        form->addRow(m_remember);
++        m_form->hide();
++        column->addWidget(m_form);
++
++        m_commits = new QListWidget;
++        m_commits->setWordWrap(true);
++        m_commits->setSpacing(fontMetrics().height() / 5);
++        m_commits->setSelectionMode(QAbstractItemView::NoSelection);
++        m_commits->setFocusPolicy(Qt::NoFocus);
++        m_commits->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
++        m_commits->hide();
++        column->addWidget(m_commits, 1);
++        column->addStretch();
++
++        auto buttons = new QHBoxLayout;
++        m_show = new QPushButton(Tr::tr("Show Changes"));
++        m_show->setAutoDefault(false);
++        m_show->hide();
++        m_close = new QPushButton;
++        m_close->setAutoDefault(false);
++        m_go = new QPushButton(Tr::tr("Continue"));
++        m_go->hide();
++        buttons->addWidget(m_show);
++        buttons->addStretch();
++        buttons->addWidget(m_close);
++        buttons->addWidget(m_go);
++        column->addLayout(buttons);
++
++        connect(m_close, &QPushButton::clicked, this, &PullDialog::reject);
++        connect(m_go, &QPushButton::clicked, this, &PullDialog::formFilled);
++        connect(m_show, &QPushButton::clicked, this, [this] {
++            const QString from = m_update->oldHead, to = m_update->newHead;
++            const FilePath repository = m_topLevel;
++            accept();
++            gitClient().diffRepository(repository, from, to);
++        });
++
++        m_update = std::make_unique<GitUpdate>(gitClient().vcsBinary(topLevel).toFSPathString(),
++                                               topLevel.toFSPathString(), m_environment);
++        begin();
++
++        setHeight(10);
++    }
++
++    ~PullDialog() override
++    {
++        if (m_thread) { // Quarry is closing
++            m_update->stop();
++            m_thread->wait();
++        }
++        block(false);
++    }
++
++    void reject() override
++    {
++        if (m_thread) { // the first press stops the download; what comes after it is quick
++            m_update->stop();
++            m_close->setEnabled(false);
++            return;
++        }
++        QDialog::reject();
++    }
++
++private:
++    static QLabel *text(const QString &t)
++    {
++        auto label = new QLabel(t);
++        label->setWordWrap(true);
++        label->setTextInteractionFlags(Qt::TextSelectableByMouse);
++        return label;
++    }
++
++    // In lines of text; stays in the middle of the main window.
++    void setHeight(int lines)
++    {
++        const int em = fontMetrics().height();
++        const QWidget *window = parentWidget() ? parentWidget()->window() : nullptr;
++        const QRect room = (window ? window->screen() : screen())->availableGeometry();
++        resize(qMin(em * 34, room.width()), qMin(em * lines, room.height()));
++        if (window && isVisible()) {
++            QRect r = frameGeometry();
++            r.moveCenter(window->geometry().center());
++            move(qMax(room.left(), r.left()), qMax(room.top(), r.top()));
++        }
++    }
++
++    QString name() const { return "<b>" + m_topLevel.fileName().toHtmlEscaped() + "</b>"; }
++
++    // Open files are read again when everything is done, not in between.
++    void block(bool on)
++    {
++        if (m_blocked == on)
++            return;
++        m_blocked = on;
++        GlobalFileChangeBlocker::instance()->forceBlocked(on);
++        QuarryGit::setBusy(on);
++    }
++
++    void begin()
++    {
++        m_update->rebase = settings().pullRebase();
++        const QPointer<PullDialog> self(this);
++        m_update->progress = [self](const QString &what, int percent) { // in the other thread
++            QMetaObject::invokeMethod(qApp, [self, what, percent] {
++                if (!self || !self->m_thread)
++                    return;
++                if (!what.isEmpty())
++                    self->m_status->setText(self->name() + "<br>" + what);
++                self->m_bar->setRange(0, percent < 0 ? 0 : 100);
++                self->m_bar->setValue(qMax(0, percent));
++            }, Qt::QueuedConnection);
++        };
++        work([this] { return m_update->run(); });
++    }
++
++    void work(const std::function<GitUpdate::Result()> &step)
++    {
++        block(true);
++        m_status->setText(name());
++        m_bar->setRange(0, 0);
++        m_bar->show();
++        m_form->hide();
++        m_go->hide();
++        m_close->setText(Tr::tr("Stop"));
++        m_close->setEnabled(true);
++        auto result = std::make_shared<GitUpdate::Result>(GitUpdate::Failed);
++        m_thread = QThread::create([step, result] { *result = step(); });
++        connect(m_thread, &QThread::finished, this, [this, result] {
++            m_thread->deleteLater();
++            m_thread = nullptr;
++            m_bar->hide();
++            m_close->setText(Tr::tr("Close"));
++            m_close->setEnabled(true);
++            for (const QString &command : std::as_const(m_update->log))
++                VcsBase::VcsOutputWindow::appendSilently(m_topLevel, command);
++            m_update->log.clear();
++            stepDone(*result);
++        });
++        m_thread->start();
++    }
++
++    void stepDone(GitUpdate::Result result)
++    {
++        // The server took the sign-in, whatever comes next.
++        if (result == GitUpdate::UpToDate || result == GitUpdate::Updated || result == GitUpdate::Conflicts
++            || result == GitUpdate::NeedsIdentity) {
++            rememberSignIn();
++        }
++        if (result == GitUpdate::Conflicts) {
++            askAboutConflicts();
++            return;
++        }
++        block(false);
++        Core::VcsManager::emitRepositoryChanged(m_topLevel);
++        updateBranches(m_topLevel);
++        gitClient().updateModificationInfos();
++        switch (result) {
++        case GitUpdate::Conflicts:
++            break;
++        case GitUpdate::UpToDate:
++            say(Tr::tr("You have the latest version of %1 (%2).").arg(name(), m_update->branch.toHtmlEscaped()),
++                {m_update->hadChanges ? Tr::tr("The changes that had been set aside are back.") : QString(),
++                 notPushed()});
++            break;
++        case GitUpdate::Updated:
++            showCommits();
++            break;
++        case GitUpdate::NeedsSignIn:
++            askForSignIn();
++            break;
++        case GitUpdate::NeedsIdentity:
++            askForIdentity();
++            break;
++        case GitUpdate::OtherOperation: {
++            const FilePath topLevel = m_topLevel;
++            QDialog::accept();
++            QMetaObject::invokeMethod(&gitClient(), [topLevel] {
++                if (!resolveConflicts(topLevel))
++                    gitClient().continueCommandIfNeeded(topLevel);
++            }, Qt::QueuedConnection);
++            break;
++        }
++        case GitUpdate::Undone:
++            say(Tr::tr("Everything in %1 is as it was before.").arg(name()));
++            break;
++        case GitUpdate::Stopped:
++            say(Tr::tr("Stopped. Nothing was changed."));
++            break;
++        case GitUpdate::Failed:
++            m_status->setText("<span style='color:" + creatorColor(Theme::TextColorError).name() + "'>"
++                              + m_update->message.toHtmlEscaped().replace('\n', "<br>") + "</span>");
++            break;
++        }
++    }
++
++    void say(const QString &what, const QStringList &more = {})
++    {
++        QString t = what;
++        for (const QString &m : more)
++            if (!m.isEmpty())
++                t += "<br><br>" + m;
++        m_status->setText(t);
++    }
++
++    QString notPushed() const
++    {
++        const int n = m_update->ownCommits;
++        const QString push = Tr::tr("Tools > Git > Remote Repository > Push");
++        const QString t = n == 1 ? Tr::tr("One commit of yours isn't on the server yet. %1 sends it.").arg(push)
++                          : n > 1 ? Tr::tr("%1 commits of yours aren't on the server yet. %2 sends them.")
++                                        .arg(n).arg(push)
++                                  : QString();
++        return t.toHtmlEscaped();
++    }
++
++    void showCommits()
++    {
++        const int n = m_update->newCommits;
++        say(n > 1    ? Tr::tr("%1 is up to date, with %2 new commits.").arg(name()).arg(n)
++            : n == 1 ? Tr::tr("%1 is up to date, with one new commit.").arg(name())
++                     : Tr::tr("%1 is up to date.").arg(name()),
++            {m_update->rewritten ? Tr::tr("The server's branch was replaced, so this is its new content.") : QString(),
++             m_update->hadChanges ? Tr::tr("Your own changes are still there.") : QString(),
++             notPushed(), m_update->warning.toHtmlEscaped()});
++        for (const GitUpdate::Commit &c : std::as_const(m_update->commits))
++            new QListWidgetItem(c.subject + '\n' + c.author + QString::fromUtf8(" · ") + c.when, m_commits);
++        if (n > m_update->commits.size() && !m_update->commits.isEmpty())
++            new QListWidgetItem(Tr::tr("... and %1 more").arg(n - m_update->commits.size()), m_commits);
++        if (!m_update->commits.isEmpty()) {
++            m_commits->show();
++            setHeight(qMin(24, 13 + 3 * int(m_update->commits.size())));
++        }
++        m_show->setVisible(!m_update->oldHead.isEmpty() && m_update->oldHead != m_update->newHead);
++        m_close->setFocus();
++    }
++
++    void askAboutConflicts()
++    {
++        hide();
++        ConflictDialog::Setup setup;
++        setup.topLevel = m_topLevel;
++        setup.intro = m_update->uncommitted
++                          ? Tr::tr("Your changes that aren't committed yet and the new version have different text in "
++                                   "the same lines. Choose what to keep in each place, or edit the text.")
++                          : Tr::tr("Your commits and the server's changed the same lines. Choose what to keep in each "
++                                   "place, or edit the text.");
++        setup.mine = Tr::tr("Mine");
++        setup.other = Tr::tr("Server's");
++        setup.mineIsOurs = m_update->mineIsOurs;
++        if (m_update->canUndo)
++            setup.undo = Tr::tr("Undo the Pull");
++        const auto answer = ConflictDialog(setup, Core::ICore::dialogParent()).ask();
++        show();
++        switch (answer) {
++        case ConflictDialog::Finished:
++            work([this] { return m_update->resolved(); });
++            break;
++        case ConflictDialog::Undo:
++            work([this] { return m_update->undo(); });
++            break;
++        case ConflictDialog::Later:
++            block(false);
++            Core::VcsManager::emitRepositoryChanged(m_topLevel);
++            gitClient().updateModificationInfos();
++            say(Tr::tr("The pull isn't finished: the conflicts are marked in the files."),
++                {Tr::tr("Right-click the project and choose Resolve Conflicts... to go on.")});
++            break;
++        }
++    }
++
++    void ask(const QString &note, const QString &first, const QString &second, bool signIn)
++    {
++        m_formNote->setText(note);
++        m_firstName->setText(first);
++        m_secondName->setText(second);
++        m_first->clear();
++        m_second->clear();
++        m_first->setInputMethodHints(signIn ? Qt::ImhNoPredictiveText | Qt::ImhNoAutoUppercase : Qt::ImhNone);
++        m_second->setInputMethodHints(signIn ? Qt::ImhSensitiveData | Qt::ImhNoPredictiveText
++                                             : Qt::ImhEmailCharactersOnly);
++        m_second->setEchoMode(signIn ? QLineEdit::Password : QLineEdit::Normal);
++        m_remember->setVisible(signIn);
++        m_signIn = signIn;
++        m_form->show();
++        m_go->show();
++        m_go->setDefault(true);
++        m_close->setText(Tr::tr("Cancel"));
++        m_first->setFocus();
++    }
++
++    void askForSignIn()
++    {
++        const bool again = !m_token.isEmpty();
++        m_token.clear();
++        m_status->setText(again ? Tr::tr("The server refused this sign-in for %1. Check the user name, and that "
++                                         "the token may read this repository.").arg(name())
++                                : Tr::tr("The server doesn't give access to %1 without signing in.").arg(name()));
++        ask(Tr::tr("Sign in with your user name and an <b>access token</b> (on GitHub: Settings > Developer "
++                   "settings > Personal access tokens). Passwords don't work."),
++            Tr::tr("User name:"), Tr::tr("Access token:"), true);
++    }
++
++    void askForIdentity()
++    {
++        m_status->setText(Tr::tr("%1 has commits of yours and new ones from the server. Joining them makes a "
++                                 "commit, and Git needs to know who you are for it.").arg(name()));
++        ask(Tr::tr("Every commit carries this name and e-mail address, visible to all who get it."),
++            Tr::tr("Name:"), Tr::tr("E-mail address:"), false);
++    }
++
++    void formFilled()
++    {
++        const QString first = m_first->text().trimmed(), second = m_second->text().trimmed();
++        if (second.isEmpty() || (!m_signIn && first.isEmpty())) {
++            (m_signIn || !first.isEmpty() ? m_second : m_first)->setFocus();
++            return;
++        }
++        if (m_signIn) {
++            m_user = first;
++            m_token = second;
++            m_stay = m_remember->isChecked();
++            QuarryGit::setSignIn(&m_environment, m_user, m_token);
++        } else {
++            gitClient().vcsSynchronousExec(m_topLevel, {"config", "--global", "user.name", first});
++            gitClient().vcsSynchronousExec(m_topLevel, {"config", "--global", "user.email", second});
++        }
++        m_update = std::make_unique<GitUpdate>(gitClient().vcsBinary(m_topLevel).toFSPathString(),
++                                               m_topLevel.toFSPathString(), m_environment);
++        begin();
++    }
++
++    void rememberSignIn()
++    {
++        if (!m_token.isEmpty() && m_stay)
++            QuarryGit::rememberSignIn(m_update->url, m_user, m_token);
++        m_token.clear();
++    }
++
++    const FilePath m_topLevel;
++    QProcessEnvironment m_environment;
++    std::unique_ptr<GitUpdate> m_update;
++    QThread *m_thread = nullptr;
++    bool m_blocked = false, m_signIn = false, m_stay = false;
++    QString m_user, m_token;
++    QLabel *m_status, *m_formNote, *m_firstName, *m_secondName;
++    QProgressBar *m_bar;
++    QWidget *m_form;
++    QLineEdit *m_first, *m_second;
++    QCheckBox *m_remember;
++    QListWidget *m_commits;
++    QPushButton *m_show, *m_close, *m_go;
++};
++
++void pullLatest(const FilePath &topLevel)
++{
++    static QPointer<PullDialog> open;
++    if (open || topLevel.isEmpty() || !Core::DocumentManager::saveAllModifiedDocuments())
++        return;
++    open = new PullDialog(topLevel);
++    open->setAttribute(Qt::WA_DeleteOnClose);
++    open->show();
++}
++
++} // namespace Git::Internal
+diff --git a/src/plugins/git/pulldialog.h b/src/plugins/git/pulldialog.h
+new file mode 100644
+index 00000000..876ec073
+--- /dev/null
++++ b/src/plugins/git/pulldialog.h
+@@ -0,0 +1,16 @@
++// Copyright (C) 2026 Quarry contributors
++// SPDX-License-Identifier: GPL-3.0-only WITH Qt-GPL-exception-1.0
++#pragma once
++
++#include <utils/filepath.h>
++
++// qt-android-fullport (Quarry): Pull Latest Version, in a project's context menu. See GitUpdate.
++
++namespace Git::Internal {
++
++// Gets the server's new commits and puts the local changes on top, asking about conflicts; or goes on
++// with one that was left at its conflicts.
++void pullLatest(const Utils::FilePath &topLevel);
++bool isPullUnfinished(const Utils::FilePath &topLevel);
++
++} // namespace Git::Internal
 diff --git a/src/plugins/help/helpplugin.cpp b/src/plugins/help/helpplugin.cpp
 index 6f8c3708..306847f1 100644
 --- a/src/plugins/help/helpplugin.cpp

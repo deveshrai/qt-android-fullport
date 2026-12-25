@@ -20,12 +20,14 @@ PLUGINS+=";ResourceEditor;VcsBase;Git;DiffEditor;Terminal;Help;Welcome;ImageView
 PLUGINS+=";GenericProjectManager;CompilationDatabaseProjectManager;Beautifier;Macros"
 PLUGINS+=";ExtensionManager;Lua;FakeVim;EmacsKeys;BinEditor;SerialTerminal;Gradle;CodePaster;Designer"
 
-# Apply our Qt Creator patches (idempotent).
-for p in "$ROOT"/patches/qtcreator/*.patch; do
-  [ -e "$p" ] || continue
-  if patch -d "$SRC" -p1 -R -s -f --dry-run < "$p" >/dev/null 2>&1; then continue; fi
-  patch -d "$SRC" -p1 -N -s < "$p"
-done
+# Apply our Qt Creator patches, unless the sources have changes already: those are the patches, or
+# work on them, and patch would put some parts in twice.
+if git -C "$SRC" diff --quiet HEAD; then
+  for p in "$ROOT"/patches/qtcreator/*.patch; do patch -d "$SRC" -p1 -N -s < "$p"; done
+else
+  echo "sources/qtc is patched or changed already: left as it is. After getting a newer patch, run" \
+       "'git -C sources/qtc reset --hard && git -C sources/qtc clean -fd' first."
+fi
 
 "$QT/bin/qt-cmake" -S "$SRC" -B "$BLD" -G Ninja \
   -DCMAKE_BUILD_TYPE=Release -DCMAKE_SYSTEM_NAME=Android \

@@ -38,6 +38,9 @@ for Android 16 (API 36) and later.
 Git server and opens the Qt project in it. Projects can live in the device's shared folders,
 such as Documents, on an SD card, or in Quarry's own storage.
 
+**Pull Latest Version** (right-click the project) gets the server's new commits and keeps what you
+have changed. Where both changed the same lines, you choose what to keep, right in Quarry.
+
 For `git@…` links, make a key in Quarry's terminal with `ssh-keygen -t ed25519`, or copy yours
 to `~/.ssh`, and add the `.pub` file's text to your account on the Git server. Without a key such
 links are opened over https.
