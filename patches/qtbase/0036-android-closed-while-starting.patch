@@ -1,0 +1,52 @@
+--- a/qtbase/src/plugins/platforms/android/androidjnimain.cpp
++++ b/qtbase/src/plugins/platforms/android/androidjnimain.cpp
+@@ -7,6 +7,7 @@
+ #include <pthread.h>
+ #include <qplugin.h>
+ #include <semaphore.h>
++#include <unistd.h>
+ 
+ #include "androidcontentfileengine.h"
+ #include "qandroidapkfileengine.h"
+@@ -34,6 +35,7 @@
+ #include <android/asset_manager_jni.h>
+ #include <android/bitmap.h>
+ 
++#include <QtCore/private/qcoreapplication_p.h>
+ #include <QtCore/private/qjnihelpers_p.h>
+ #include <QtCore/private/qlocale_p.h>
+ #include <QtCore/qbasicatomic.h>
+@@ -76,6 +78,7 @@
+ extern "C" typedef int (*Main)(int, char **); //use the standard main method to start the application
+ static Main m_main = nullptr;
+ static sem_t m_exitSemaphore, m_stopQtSemaphore;
++static QBasicAtomicInt mainReturned = Q_BASIC_ATOMIC_INITIALIZER(0);
+ 
+ static QAndroidPlatformIntegration *m_androidPlatformIntegration = nullptr;
+ 
+@@ -484,6 +487,7 @@
+     startQtAndroidPluginCalled.fetchAndAddRelease(1);
+ 
+     const int ret = m_main(argc, argv.data());
++    mainReturned.storeRelease(1);
+     qInfo() << "main() returned" << ret;
+ 
+     if (mainLibraryHnd) {
+@@ -578,6 +582,17 @@
+         QAndroidEventDispatcherStopper::instance()->goingToStop(false);
+     }
+ 
++    // qt-android-fullport: closed while it was still starting. quit() does nothing before exec(),
++    // so this waited for good, in a process without a window that Android then gave to the
++    // next start: the app came up empty and stopped responding. Nothing is open yet: just end.
++    if (startQtAndroidPluginCalled.loadAcquire() && !mainReturned.loadAcquire()
++        && QtAndroid::isQtApplication() && !QtAndroidPrivate::service().isValid()) {
++        const auto app = QCoreApplication::instance();
++        const auto d = app ? static_cast<QCoreApplicationPrivate *>(QObjectPrivate::get(app)) : nullptr;
++        if (!d || (!d->in_exec && !d->aboutToQuitEmitted))
++            _exit(0);
++    }
++
+     if (startQtAndroidPluginCalled.loadAcquire())
+         sem_wait(&m_stopQtSemaphore);
+ 

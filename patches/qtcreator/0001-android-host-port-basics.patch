@@ -3723,10 +3723,41 @@ index 00000000..17f205e7
 +    return true;
 +}
 diff --git a/src/libs/extensionsystem/pluginmanager.cpp b/src/libs/extensionsystem/pluginmanager.cpp
-index e7c73527..8d70b453 100644
+index e7c73527..bd24769f 100644
 --- a/src/libs/extensionsystem/pluginmanager.cpp
 +++ b/src/libs/extensionsystem/pluginmanager.cpp
-@@ -1812,7 +1812,13 @@ static const FilePaths pluginFiles(const FilePaths &pluginPaths)
+@@ -1495,7 +1495,29 @@ void PluginManagerPrivate::checkForProblematicPlugins()
+ {
+     if (!enableCrashCheck)
+         return;
+-    const std::optional<QString> pluginId = LockFile::lockedPluginId();
++    std::optional<QString> pluginId = LockFile::lockedPluginId();
++#ifdef Q_OS_ANDROID
++    // qt-android-fullport: on Android an app is often closed while it starts, by its user or by
++    // the system, and no plugin is to blame. Ask when the same one was starting three times running.
++    {
++        QFile counter(LockFile::filePath() + ".count"); // the plugin, and how often
++        QString last;
++        int times = 0;
++        if (counter.open(QIODevice::ReadOnly)) {
++            last = QString::fromUtf8(counter.readLine()).trimmed();
++            times = counter.readLine().trimmed().toInt();
++            counter.close();
++        }
++        times = pluginId && *pluginId == last ? times + 1 : 1;
++        if (!pluginId || times >= 3) {
++            counter.remove();
++        } else {
++            if (counter.open(QIODevice::WriteOnly))
++                counter.write(pluginId->toUtf8() + '\n' + QByteArray::number(times) + '\n');
++            pluginId.reset();
++        }
++    }
++#endif
+     if (pluginId) {
+         PluginSpec *spec = pluginById(*pluginId);
+         if (spec && !spec->isRequired()) {
+@@ -1812,7 +1834,13 @@ static const FilePaths pluginFiles(const FilePaths &pluginPaths)
      FilePaths searchPaths = pluginPaths;
      while (!searchPaths.isEmpty()) {
          const FilePath dir = searchPaths.takeFirst().absoluteFilePath();

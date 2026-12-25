@@ -30,8 +30,13 @@
   near the bottom.
 - 3D views in Widgets apps (`QRhiWidget`, `QOpenGLWidget`) show as soon as they appear. They stayed
   black until something else in the window changed.
+- An app closed while it's starting really closes. It stayed behind without a window, and came up
+  empty the next time.
 
 **Fixed**
+- Quarry starts again after you close it while it's starting, or open it the moment an update is
+  installed. It came up empty and stopped responding. It also no longer blames the *Android* plugin
+  and offers to turn it off, unless the same plugin fails three times in a row.
 - Opening a project for the first time no longer brings up the screen keyboard, which covered part of the
   *Configure Project* page.
 - *Run* on a device that hasn't allowed debugging from Quarry says so and opens *Devices…*. It used to
