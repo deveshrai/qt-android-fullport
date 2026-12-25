@@ -3,20 +3,16 @@
 #pragma once
 #include <QMainWindow>
 
-class QListWidget;
-class QStackedWidget;
-class NavBar;
-class DashboardPage;
-class TimePage;
-class InvoicesPage;
-class ClientsPage;
-class SettingsPage;
+QT_BEGIN_NAMESPACE
+namespace Ui { class MainWindow; }
+QT_END_NAMESPACE
 
 class MainWindow : public QMainWindow
 {
     Q_OBJECT
 public:
     explicit MainWindow(QWidget *parent = nullptr);
+    ~MainWindow() override;
     void showPage(int index);
     void openInvoice(qint64 id);
 
@@ -25,12 +21,5 @@ protected:
 
 private:
     void refreshAll();
-    QListWidget *m_sidebar;
-    NavBar *m_tabs; // on a phone
-    QStackedWidget *m_stack;
-    DashboardPage *m_dashboard;
-    TimePage *m_time;
-    InvoicesPage *m_invoices;
-    ClientsPage *m_clients;
-    SettingsPage *m_settings;
+    Ui::MainWindow *ui;
 };

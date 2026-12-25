@@ -1,4 +1,5 @@
 #include "mainwindow.h"
+#include "ui_mainwindow.h"
 
 #include "snippets.h"
 
@@ -12,19 +13,15 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QListView>
-#include <QListWidget>
 #include <QPainter>
 #include <QPlainTextEdit>
-#include <QProgressBar>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QScroller>
 #include <QSpinBox>
-#include <QStackedWidget>
 #include <QStandardPaths>
 #include <QStringListModel>
 #include <QTableView>
-#include <QToolButton>
 #include <QVBoxLayout>
 
 namespace {
@@ -58,19 +55,18 @@ QLabel *wrapped(const QString &text, const QString &style = {})
 
 } // namespace
 
-MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
+MainWindow::MainWindow(QWidget *parent)
+    : QMainWindow(parent), ui(new Ui::MainWindow)
 {
-    setWindowTitle(tr("Manual Samples"));
-    resize(1100, 760);
+    ui->setupUi(this);
 
     // The widgets the samples use.
     m_ui.window = this;
     m_ui.name = new QLineEdit;
     m_ui.name->setPlaceholderText(tr("Your name"));
     m_ui.greeting = new QLabel;
-    m_ui.status = wrapped({}, QStringLiteral("color:#475569"));
-    m_ui.progress = new QProgressBar;
-    m_ui.progress->setRange(0, 100);
+    m_ui.status = ui->status; // these two, shared by the pages, are under the page
+    m_ui.progress = ui->progress;
     m_ui.text = new QPlainTextEdit;
     m_ui.text->setPlaceholderText(tr("Type something, then Save; or Open a text file."));
     m_ui.text->setMinimumHeight(fontMetrics().height() * 7);
@@ -89,23 +85,11 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     m_ui.chart = chart;
     m_names = new QStringListModel(this);
 
-    // The status line and progress bar, shared by the pages, live under the page.
-    auto *statusBox = new QWidget;
-    auto *sl = new QVBoxLayout(statusBox);
-    sl->setContentsMargins(0, 0, 0, 0);
-    sl->addWidget(m_ui.progress);
-    sl->addWidget(m_ui.status);
-
-    m_pages = new QStackedWidget;
-    m_pages->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
-    m_topics = new QListWidget;
-    m_topics->setFrameShape(QFrame::NoFrame);
-    m_topics->setFocusPolicy(Qt::NoFocus);
-    fingerScroll(m_topics);
+    fingerScroll(ui->topics);
 
     auto add = [&](const QString &title, QWidget *page) {
-        m_topics->addItem(title);
-        m_pages->addWidget(page);
+        ui->topics->addItem(title);
+        ui->pages->addWidget(page);
     };
     using A = QList<Action>;
 
@@ -218,62 +202,38 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
                                   {{QStringLiteral("snapshot"), A{{tr("Take one"), [this] { Samples::snapshot(m_ui); }}}}}, nullptr));
 
     // The panes: the list, and the page with the status under it (and a back arrow on a phone).
-    m_listPane = new QWidget;
-    auto *ll = new QVBoxLayout(m_listPane);
-    ll->setContentsMargins(0, 0, 0, 0);
-    auto *brand = wrapped(QStringLiteral("<b style='font-size:large'>%1</b><br><span style='color:#64748b'>%2</span>")
-                              .arg(tr("Manual Samples"), tr("The PeroxIDE manual's samples, in Qt")));
-    brand->setContentsMargins(14, 14, 14, 10);
-    ll->addWidget(brand);
-    ll->addWidget(m_topics, 1);
-    m_listPane->setStyleSheet(QStringLiteral("QListWidget{background:transparent;font-size:15px} QListWidget::item{padding:10px 12px;border-radius:8px}"
-                                             " QListWidget::item:selected{background:#e0e7ff;color:#3730a3}"));
-    m_listPane->setAutoFillBackground(true);
-    QPalette pal = m_listPane->palette();
+    ui->brand->setContentsMargins(14, 14, 14, 10);
+    ui->listPane->setStyleSheet(QStringLiteral("QListWidget{background:transparent;font-size:15px} QListWidget::item{padding:10px 12px;border-radius:8px}"
+                                               " QListWidget::item:selected{background:#e0e7ff;color:#3730a3}"));
+    QPalette pal = ui->listPane->palette();
     pal.setColor(QPalette::Window, QColor(248, 250, 252));
-    m_listPane->setPalette(pal);
+    ui->listPane->setPalette(pal);
+    ui->pageColumn->setAlignment(ui->back, Qt::AlignLeft);
+    ui->back->setStyleSheet(QStringLiteral("padding:8px 12px;font-size:15px"));
+    connect(ui->back, &QToolButton::clicked, this, [this] { m_onPage = false; layoutFor(m_wide); });
 
-    m_pagePane = new QWidget;
-    auto *pl = new QVBoxLayout(m_pagePane);
-    pl->setContentsMargins(0, 0, 0, 0);
-    m_back = new QToolButton;
-    m_back->setText(tr("← Topics"));
-    m_back->setAutoRaise(true);
-    m_back->setStyleSheet(QStringLiteral("padding:8px 12px;font-size:15px"));
-    connect(m_back, &QToolButton::clicked, this, [this] { m_onPage = false; layoutFor(m_wide); });
-    pl->addWidget(m_back, 0, Qt::AlignLeft);
-    pl->addWidget(m_pages, 1);
-    auto *statusWrap = new QWidget;
-    auto *swl = new QVBoxLayout(statusWrap);
-    swl->setContentsMargins(16, 6, 16, 10);
-    swl->addWidget(statusBox);
-    pl->addWidget(statusWrap);
-
-    m_split = new QWidget;
-    new QHBoxLayout(m_split);
-    m_split->layout()->setContentsMargins(0, 0, 0, 0);
-    m_split->layout()->setSpacing(0);
-    m_root = new QStackedWidget;
-    m_root->addWidget(m_split);
-    setCentralWidget(m_root);
-
-    connect(m_topics, &QListWidget::currentRowChanged, this, [this](int row) {
+    connect(ui->topics, &QListWidget::currentRowChanged, this, [this](int row) {
         if (row < 0) return;
-        m_pages->setCurrentIndex(row);
+        ui->pages->setCurrentIndex(row);
         m_ui.status->clear();
         m_ui.progress->setValue(0);
     });
-    connect(m_topics, &QListWidget::itemClicked, this, [this] {
+    connect(ui->topics, &QListWidget::itemClicked, this, [this] {
         m_onPage = true;
         layoutFor(m_wide);
     });
-    m_topics->setCurrentRow(0);
+    ui->topics->setCurrentRow(0);
     layoutFor(true);
+}
+
+MainWindow::~MainWindow()
+{
+    delete ui;
 }
 
 void MainWindow::showTopic(int index)
 {
-    m_topics->setCurrentRow(std::clamp(index, 0, m_topics->count() - 1));
+    ui->topics->setCurrentRow(std::clamp(index, 0, ui->topics->count() - 1));
     m_onPage = true;
     layoutFor(m_wide);
 }
@@ -342,24 +302,14 @@ QWidget *MainWindow::topicPage(const QString &title, const QString &intro, const
 void MainWindow::layoutFor(bool wide)
 {
     m_wide = wide;
-    auto *row = static_cast<QHBoxLayout *>(m_split->layout());
-    while (row->count()) row->takeAt(0);
-    m_listPane->hide();
-    m_pagePane->hide();
+    ui->listPane->setVisible(wide || !m_onPage);
+    ui->pagePane->setVisible(wide || m_onPage);
+    ui->back->setVisible(!wide);
     if (wide) {
-        m_listPane->setFixedWidth(fontMetrics().height() * 15);
-        row->addWidget(m_listPane);
-        row->addWidget(m_pagePane, 1);
-        m_listPane->show();
-        m_pagePane->show();
-        m_back->hide();
+        ui->listPane->setFixedWidth(fontMetrics().height() * 15);
     } else {
-        m_listPane->setMinimumWidth(0);
-        m_listPane->setMaximumWidth(QWIDGETSIZE_MAX);
-        QWidget *shown = m_onPage ? m_pagePane : m_listPane;
-        row->addWidget(shown, 1);
-        shown->show();
-        m_back->setVisible(m_onPage);
+        ui->listPane->setMinimumWidth(0);
+        ui->listPane->setMaximumWidth(QWIDGETSIZE_MAX);
     }
 }
 

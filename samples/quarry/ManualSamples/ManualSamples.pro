@@ -17,6 +17,9 @@ HEADERS += \
     samples.h \
     snippets.h
 
+FORMS += \
+    mainwindow.ui
+
 RESOURCES += \
     resources.qrc
 

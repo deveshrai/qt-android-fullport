@@ -4,12 +4,14 @@ project(StockViewer LANGUAGES CXX)
 find_package(Qt6 6.5 REQUIRED COMPONENTS Core Widgets Network)
 
 qt_standard_project_setup()
+set(CMAKE_INCLUDE_CURRENT_DIR ON) # forms include the headers of promoted widgets
 
 qt_add_executable(StockViewer
     WIN32 MACOSX_BUNDLE
     main.cpp
     mainwindow.cpp
     mainwindow.h
+    mainwindow.ui
     pricechart.cpp
     pricechart.h
     stockdata.cpp

@@ -36,7 +36,7 @@ int main(int argc, char *argv[])
                                      : QString::number(qRound(base.pixelSize() * f)) + QStringLiteral("px");
     };
     app.setStyleSheet(QStringLiteral("QLabel#name { font-size: %1; font-weight: 700; } QLabel#price { font-size: %2; font-weight: 600; }"
-                                     " QLabel#change { font-size: %3; font-weight: 600; } QLabel#muted { color: #64748b; }"
+                                     " QLabel#change { font-size: %3; font-weight: 600; } QLabel[muted=\"true\"] { color: #64748b; }"
                                      " QGroupBox { font-weight: 600; }")
                           .arg(size(1.4), size(2.2), size(1.2)));
 

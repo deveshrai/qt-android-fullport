@@ -11,17 +11,18 @@
 #include <functional>
 #include <memory>
 
-class QListWidget;
-class QStackedWidget;
 class QStringListModel;
-class QToolButton;
-class QVBoxLayout;
+
+QT_BEGIN_NAMESPACE
+namespace Ui { class MainWindow; }
+QT_END_NAMESPACE
 
 class MainWindow : public QMainWindow
 {
     Q_OBJECT
 public:
     explicit MainWindow(QWidget *parent = nullptr);
+    ~MainWindow() override;
     void showTopic(int index);
 
 protected:
@@ -34,13 +35,10 @@ private:
     QWidget *card(const QString &anchor, const QList<Action> &actions);
     void layoutFor(bool wide);
 
-    Samples::Ui m_ui;
+    Ui::MainWindow *ui;
+    Samples::Ui m_ui; // the widgets the samples work with
     Samples::Document m_document;
     std::shared_ptr<std::atomic<bool>> m_stop;
     QStringListModel *m_names = nullptr;
-    QListWidget *m_topics = nullptr;
-    QStackedWidget *m_pages = nullptr, *m_root = nullptr;
-    QWidget *m_listPane = nullptr, *m_pagePane = nullptr, *m_split = nullptr;
-    QToolButton *m_back = nullptr;
     bool m_wide = true, m_onPage = false;
 };

@@ -1,39 +1,28 @@
 #include "mainwindow.h"
-#include "navbar.h"
+#include "ui_mainwindow.h"
 
 #include "markdown.h"
 
 #include <QAbstractTextDocumentLayout>
 #include <QApplication>
 #include <QButtonGroup>
-#include <QComboBox>
 #include <QDesktopServices>
 #include <QDir>
 #include <QFileDialog>
 #include <QFontDatabase>
 #include <QFontInfo>
-#include <QFrame>
 #include <QKeyEvent>
-#include <QLabel>
-#include <QLineEdit>
-#include <QListWidget>
 #include <QPainter>
-#include <QPlainTextEdit>
-#include <QPushButton>
 #include <QRegularExpression>
 #include <QResizeEvent>
 #include <QScrollBar>
 #include <QShortcut>
-#include <QSplitter>
-#include <QStackedWidget>
 #include <QStandardPaths>
 #include <QStatusBar>
 #include <QStyledItemDelegate>
-#include <QTextBrowser>
 #include <QTextBlock>
 #include <QToolButton>
 #include <QUrl>
-#include <QVBoxLayout>
 
 static constexpr int kHtmlRole = Qt::UserRole + 1;
 static constexpr int kPathRole = Qt::UserRole + 2;
@@ -81,21 +70,10 @@ public:
 };
 } // namespace
 
-static QToolButton *navButton(const QString &text)
-{
-    auto b = new QToolButton;
-    b->setText(text);
-    b->setCheckable(true);
-    b->setAutoRaise(true);
-    b->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-    return b;
-}
-
 MainWindow::MainWindow(QWidget *parent)
-    : QMainWindow(parent)
+    : QMainWindow(parent), ui(new Ui::MainWindow)
 {
-    setWindowTitle(tr("Notes Vault"));
-    resize(1200, 780);
+    ui->setupUi(this);
     setStyleSheet(QStringLiteral(
         "QMainWindow, QStackedWidget > QWidget { background: #fbfaf7; color: #2b2823; }"
         "QWidget#rail { background: #f1eee8; }"
@@ -105,59 +83,32 @@ MainWindow::MainWindow(QWidget *parent)
         "QListWidget { background: #f7f5f0; border: none; outline: 0; }"
         "QLineEdit { background: white; border: 1px solid #e2ddd3; border-radius: 8px; padding: 7px 10px; }"
         "QLineEdit#title { border: none; background: transparent; font-size: 18pt; font-weight: 600; padding: 4px 0; }"
-        "QToolButton#mode { padding: 6px 12px; border: 1px solid #e2ddd3; background: white; }"
-        "QToolButton#mode:checked { background: #c2410c; color: white; border-color: #c2410c; }"
+        "QToolButton[mode=\"true\"] { padding: 6px 12px; border: 1px solid #e2ddd3; background: white; }"
+        "QToolButton[mode=\"true\"]:checked { background: #c2410c; color: white; border-color: #c2410c; }"
         "QPlainTextEdit, QTextBrowser { background: #fbfaf7; border: none; color: #2b2823; }"
         "QFrame#conflict { background: #fff4e5; border: 1px solid #f5c26b; border-radius: 8px; }"
         "QPushButton { background: #c2410c; color: white; border-radius: 8px; padding: 8px 14px; }"
         "QPushButton:pressed { background: #9a3412; }"
-        "QPushButton#quiet { background: white; color: #2b2823; border: 1px solid #e2ddd3; }"));
-
-    auto central = new QWidget;
-    m_root = new QBoxLayout(QBoxLayout::LeftToRight, central);
-    m_root->setContentsMargins(0, 0, 0, 0);
-    m_root->setSpacing(0);
+        "QPushButton[quiet=\"true\"] { background: white; color: #2b2823; border: 1px solid #e2ddd3; }"));
 
     // Navigation.
-    m_rail = new QWidget;
-    m_rail->setObjectName(QStringLiteral("rail"));
-    m_railLayout = new QBoxLayout(QBoxLayout::TopToBottom, m_rail);
-    m_railLayout->setContentsMargins(8, 12, 8, 12);
-    m_railLayout->setSpacing(4);
     m_nav = new QButtonGroup(this);
-    const QStringList pages = {tr("Notes"), tr("Tags"), tr("Settings")};
-    for (int i = 0; i < pages.size(); ++i) {
-        auto b = navButton(pages[i]);
-        m_nav->addButton(b, i);
-        m_railLayout->addWidget(b);
-    }
-    m_railLayout->addStretch();
-    auto newButton = navButton(tr("+ New note"));
-    m_newButton = newButton;
-    newButton->setCheckable(false);
-    auto todayButton = navButton(tr("Today"));
-    todayButton->setCheckable(false);
-    m_railLayout->addWidget(newButton);
-    m_railLayout->addWidget(todayButton);
-    m_root->addWidget(m_rail);
-
-    m_pages = new QStackedWidget;
-    m_pages->addWidget(buildNotesPage());
-    m_pages->addWidget(buildTagsPage());
-    m_pages->addWidget(buildSettingsPage());
-    m_root->addWidget(m_pages, 1);
+    m_nav->addButton(ui->navNotes, 0);
+    m_nav->addButton(ui->navTags, 1);
+    m_nav->addButton(ui->navSettings, 2);
+    setUpNotes();
+    setUpTags();
+    setUpSettings();
 
     // A phone: the pages in a bar along the bottom (as Android apps have), New note as the
     // round button above it, Today beside the search box.
-    m_navBar = new NavBar;
-    m_navBar->setAccent(QColor(0xc2, 0x41, 0x0c));
-    m_navBar->addPage(QStringLiteral("📝"), tr("Notes"));
-    m_navBar->addPage(QStringLiteral("🏷️"), tr("Tags"));
-    m_navBar->addPage(QStringLiteral("⚙️"), tr("Settings"));
-    m_navBar->hide();
-    m_root->insertWidget(0, m_navBar); // bottom, as the root runs bottom to top on a phone
-    connect(m_navBar, &NavBar::picked, this, [this](int i) { m_nav->button(i)->click(); });
-    m_fab = new QToolButton(central);
+    ui->navBar->setAccent(QColor(0xc2, 0x41, 0x0c));
+    ui->navBar->addPage(QStringLiteral("📝"), tr("Notes"));
+    ui->navBar->addPage(QStringLiteral("🏷️"), tr("Tags"));
+    ui->navBar->addPage(QStringLiteral("⚙️"), tr("Settings"));
+    ui->navBar->hide();
+    connect(ui->navBar, &NavBar::picked, this, [this](int i) { m_nav->button(i)->click(); });
+    m_fab = new QToolButton(ui->centralwidget);
     m_fab->setText(QStringLiteral("+"));
     m_fab->setToolTip(tr("New note"));
     {
@@ -169,30 +120,28 @@ MainWindow::MainWindow(QWidget *parent)
                                  .arg(int(1.5 * e)).arg(int(1.4 * e)));
     }
     m_fab->hide();
-    setCentralWidget(central);
-    central->installEventFilter(this); // the round button keeps to its corner
+    ui->centralwidget->installEventFilter(this); // the round button keeps to its corner
     // The wide layout's minimum must not keep the window from narrowing to the phone one.
     layout()->setSizeConstraint(QLayout::SetNoConstraint);
 
     connect(m_nav, &QButtonGroup::idClicked, this, [this](int id) {
-        m_pages->setCurrentIndex(id);
-        m_navBar->setCurrent(id);
+        ui->pages->setCurrentIndex(id);
+        ui->navBar->setCurrent(id);
         updateFab();
         if (id == 1)
             refreshTags();
         if (id == 2)
             refreshSettings();
     });
-    m_nav->button(0)->setChecked(true);
-    connect(newButton, &QToolButton::clicked, this, [this] {
+    connect(ui->newNote, &QToolButton::clicked, this, [this] {
         showPage(QStringLiteral("notes"));
         openNote(m_vault.create(tr("Untitled")));
-        m_title->setFocus();
-        m_title->selectAll();
+        ui->title->setFocus();
+        ui->title->selectAll();
     });
-    connect(m_fab, &QToolButton::clicked, newButton, &QToolButton::click);
-    connect(m_todayInline, &QToolButton::clicked, todayButton, &QToolButton::click);
-    connect(todayButton, &QToolButton::clicked, this, [this] {
+    connect(m_fab, &QToolButton::clicked, ui->newNote, &QToolButton::click);
+    connect(ui->todayInline, &QToolButton::clicked, ui->today, &QToolButton::click);
+    connect(ui->today, &QToolButton::clicked, this, [this] {
         showPage(QStringLiteral("notes"));
         openNote(m_vault.daily(QDate::currentDate()));
     });
@@ -204,8 +153,8 @@ MainWindow::MainWindow(QWidget *parent)
 
     connect(&m_vault, &Vault::changed, this, &MainWindow::refreshList);
     connect(&m_vault, &Vault::changedOnDisk, this, &MainWindow::onChangedOnDisk);
-    new QShortcut(QKeySequence::New, this, [newButton] { newButton->click(); });
-    new QShortcut(QKeySequence::Find, this, [this] { showPage(QStringLiteral("notes")); m_search->setFocus(); });
+    new QShortcut(QKeySequence::New, this, [this] { ui->newNote->click(); });
+    new QShortcut(QKeySequence::Find, this, [this] { showPage(QStringLiteral("notes")); ui->search->setFocus(); });
 
     m_vault.open(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + QStringLiteral("/Notes"));
     if (const Note *welcome = m_vault.resolve(QStringLiteral("Welcome")))
@@ -214,221 +163,109 @@ MainWindow::MainWindow(QWidget *parent)
         openNote(m_vault.notes().first().path);
 }
 
-QWidget *MainWindow::buildNotesPage()
+MainWindow::~MainWindow()
 {
-    auto page = new QWidget;
-    m_notesLayout = new QBoxLayout(QBoxLayout::LeftToRight, page);
-    m_notesLayout->setContentsMargins(0, 0, 0, 0);
-    m_notesLayout->setSpacing(0);
+    delete ui;
+}
 
+void MainWindow::setUpNotes()
+{
     // The list: search, folder, notes.
-    m_listPane = new QWidget;
-    m_listPane->setObjectName(QStringLiteral("listPane"));
-    auto lv = new QVBoxLayout(m_listPane);
-    lv->setContentsMargins(10, 10, 10, 0);
-    m_search = new QLineEdit;
-    m_search->setPlaceholderText(tr("Search notes, or #tag"));
-    m_search->setClearButtonEnabled(true);
-    m_folder = new QComboBox;
-    m_list = new QListWidget;
-    m_list->setItemDelegate(new HtmlDelegate(m_list));
-    m_list->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
-    m_list->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    ui->list->setItemDelegate(new HtmlDelegate(ui->list));
     // Rows are as tall as their text at the list's width: measure again when it changes.
-    m_list->viewport()->installEventFilter(this);
-    m_todayInline = new QToolButton;
-    m_todayInline->setObjectName(QStringLiteral("mode"));
-    m_todayInline->setText(QStringLiteral("📅 ") + tr("Today"));
-    m_todayInline->hide();
-    auto searchRow = new QHBoxLayout;
-    searchRow->addWidget(m_search, 1);
-    searchRow->addWidget(m_todayInline);
-    lv->addLayout(searchRow);
-    lv->addWidget(m_folder);
-    lv->addWidget(m_list, 1);
-    connect(m_search, &QLineEdit::textChanged, this, &MainWindow::refreshList);
-    connect(m_folder, &QComboBox::currentIndexChanged, this, &MainWindow::refreshList);
-    connect(m_list, &QListWidget::itemClicked, this, [this](QListWidgetItem *item) {
+    ui->list->viewport()->installEventFilter(this);
+    ui->todayInline->hide();
+    connect(ui->search, &QLineEdit::textChanged, this, &MainWindow::refreshList);
+    connect(ui->folder, &QComboBox::currentIndexChanged, this, &MainWindow::refreshList);
+    connect(ui->list, &QListWidget::itemClicked, this, [this](QListWidgetItem *item) {
         openNote(item->data(kPathRole).toString());
     });
-    m_notesLayout->addWidget(m_listPane);
 
     // The note.
-    m_notePane = new QWidget;
-    auto nv = new QVBoxLayout(m_notePane);
-    nv->setContentsMargins(16, 8, 16, 8);
-    auto header = new QHBoxLayout;
-    m_back = new QToolButton;
-    m_back->setText(QStringLiteral("‹ ") + tr("Notes"));
-    m_back->setAutoRaise(true);
-    connect(m_back, &QToolButton::clicked, this, [this] { showNoteOnPhone(false); });
-    m_title = new QLineEdit;
-    m_title->setObjectName(QStringLiteral("title"));
-    m_title->setToolTip(tr("The note's file name: renaming it updates the links to it"));
-    connect(m_title, &QLineEdit::editingFinished, this, [this] {
+    connect(ui->back, &QToolButton::clicked, this, [this] { showNoteOnPhone(false); });
+    connect(ui->title, &QLineEdit::editingFinished, this, [this] {
         if (m_current.isEmpty())
             return;
         saveNow();
-        const QString renamed = m_vault.rename(m_current, m_title->text());
+        const QString renamed = m_vault.rename(m_current, ui->title->text());
         if (renamed != m_current) {
             toast(tr("Renamed; links to it were updated."));
             openNote(renamed);
         } else if (const Note *n = m_vault.note(m_current)) {
-            m_title->setText(n->name);
+            ui->title->setText(n->name);
         }
     });
-    header->addWidget(m_back);
-    header->addWidget(m_title, 1);
     m_modes = new QButtonGroup(this);
-    const QStringList modes = {tr("Edit"), tr("Split"), tr("Read")};
-    for (int i = 0; i < 3; ++i) {
-        auto b = new QToolButton;
-        b->setObjectName(QStringLiteral("mode"));
-        b->setText(modes[i]);
-        b->setCheckable(true);
-        m_modes->addButton(b, i);
-        header->addWidget(b);
-        if (i == 1)
-            m_splitButton = b;
-    }
+    m_modes->addButton(ui->editMode, 0);
+    m_modes->addButton(ui->splitMode, 1);
+    m_modes->addButton(ui->readMode, 2);
     connect(m_modes, &QButtonGroup::idClicked, this, &MainWindow::setMode);
-    auto trashButton = new QToolButton;
-    trashButton->setText(tr("Delete"));
-    trashButton->setAutoRaise(true);
-    connect(trashButton, &QToolButton::clicked, this, [this] {
+    connect(ui->deleteNote, &QToolButton::clicked, this, [this] {
         if (m_current.isEmpty())
             return;
         m_saveTimer.stop();
         m_vault.trash(m_current);
         toast(tr("Moved to the trash (Settings › Empty the trash)."));
         m_current.clear();
-        m_noteStack->setCurrentIndex(0);
+        ui->noteStack->setCurrentIndex(0);
         showNoteOnPhone(false);
     });
-    header->addWidget(trashButton);
-    nv->addLayout(header);
 
     // Another app changed the note while it had unsaved edits here.
-    m_conflict = new QFrame;
-    m_conflict->setObjectName(QStringLiteral("conflict"));
-    auto cl = new QHBoxLayout(m_conflict);
-    auto clabel = new QLabel(tr("This note changed on disk while you were editing it."));
-    clabel->setWordWrap(true);
-    auto keepMine = new QPushButton(tr("Keep mine"));
-    auto useTheirs = new QPushButton(tr("Use the other version"));
-    useTheirs->setObjectName(QStringLiteral("quiet"));
-    cl->addWidget(clabel, 1);
-    cl->addWidget(keepMine);
-    cl->addWidget(useTheirs);
-    m_conflict->hide();
-    connect(keepMine, &QPushButton::clicked, this, [this] {
-        m_conflict->hide();
+    ui->conflict->hide();
+    connect(ui->keepMine, &QPushButton::clicked, this, [this] {
+        ui->conflict->hide();
         m_saved.clear(); // forces the write
         saveNow();
     });
-    connect(useTheirs, &QPushButton::clicked, this, [this] {
-        m_conflict->hide();
+    connect(ui->useTheirs, &QPushButton::clicked, this, [this] {
+        ui->conflict->hide();
         m_saveTimer.stop();
         openNote(m_current);
     });
-    nv->addWidget(m_conflict);
 
-    m_noteStack = new QStackedWidget;
-    auto empty = new QLabel(tr("Pick a note, or write a new one."));
-    empty->setAlignment(Qt::AlignCenter);
-    empty->setStyleSheet(QStringLiteral("color: #8a8478;"));
-    m_noteStack->addWidget(empty);
-    m_body = new QSplitter(Qt::Horizontal);
-    m_editor = new QPlainTextEdit;
-    m_editor->setTabChangesFocus(false);
     QFont mono = QFontDatabase::systemFont(QFontDatabase::FixedFont);
     mono.setPointSizeF(QFontInfo(font()).pointSizeF()); // the font itself may be sized in pixels
-    m_editor->setFont(mono);
-    m_reader = new QTextBrowser;
-    m_reader->setOpenLinks(false);
-    m_reader->document()->setDocumentMargin(4);
-    connect(m_reader, &QTextBrowser::anchorClicked, this, &MainWindow::onLink);
-    m_body->addWidget(m_editor);
-    m_body->addWidget(m_reader);
-    m_noteStack->addWidget(m_body);
-    nv->addWidget(m_noteStack, 1);
-    connect(m_editor, &QPlainTextEdit::textChanged, this, [this] {
+    ui->editor->setFont(mono);
+    ui->reader->document()->setDocumentMargin(4);
+    connect(ui->reader, &QTextBrowser::anchorClicked, this, &MainWindow::onLink);
+    connect(ui->editor, &QPlainTextEdit::textChanged, this, [this] {
         if (m_loading)
             return;
         m_saveTimer.start();
         if (m_mode != 0)
             render();
     });
-    m_notesLayout->addWidget(m_notePane, 1);
     setMode(1);
-    return page;
 }
 
-QWidget *MainWindow::buildTagsPage()
+void MainWindow::setUpTags()
 {
-    auto page = new QWidget;
-    auto v = new QVBoxLayout(page);
-    v->setContentsMargins(20, 16, 20, 16);
-    auto title = new QLabel(tr("Tags"));
-    title->setStyleSheet(QStringLiteral("font-size: 18pt; font-weight: 600;"));
-    v->addWidget(title);
-    m_tags = new QListWidget;
-    m_tags->setStyleSheet(QStringLiteral("QListWidget { background: #fbfaf7; font-size: 13pt; }"
-                                         "QListWidget::item { padding: 10px 4px; border-bottom: 1px solid #ece8e1; }"));
-    v->addWidget(m_tags, 1);
-    connect(m_tags, &QListWidget::itemClicked, this, [this](QListWidgetItem *item) {
+    connect(ui->tags, &QListWidget::itemClicked, this, [this](QListWidgetItem *item) {
         showPage(QStringLiteral("notes"));
-        m_search->setText(QLatin1Char('#') + item->data(Qt::UserRole).toString());
+        ui->search->setText(QLatin1Char('#') + item->data(Qt::UserRole).toString());
         showNoteOnPhone(false);
     });
-    return page;
 }
 
-QWidget *MainWindow::buildSettingsPage()
+void MainWindow::setUpSettings()
 {
-    auto page = new QWidget;
-    auto v = new QVBoxLayout(page);
-    v->setContentsMargins(20, 16, 20, 16);
-    v->setSpacing(12);
-    auto title = new QLabel(tr("Settings"));
-    title->setStyleSheet(QStringLiteral("font-size: 18pt; font-weight: 600;"));
-    v->addWidget(title);
-    m_vaultPath = new QLabel;
-    m_vaultPath->setWordWrap(true);
-    m_vaultPath->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    v->addWidget(m_vaultPath);
-    auto choose = new QPushButton(tr("Choose a folder of notes…"));
-    connect(choose, &QPushButton::clicked, this, [this] {
+    connect(ui->chooseFolder, &QPushButton::clicked, this, [this] {
         const QString dir = QFileDialog::getExistingDirectory(this, tr("A folder of notes"), m_vault.root());
         if (dir.isEmpty())
             return;
         saveNow();
         m_current.clear();
         m_vault.open(dir);
-        m_noteStack->setCurrentIndex(0);
+        ui->noteStack->setCurrentIndex(0);
         refreshSettings();
         toast(tr("Opened %1").arg(QDir::toNativeSeparators(dir)));
     });
-    m_emptyTrash = new QPushButton;
-    m_emptyTrash->setObjectName(QStringLiteral("quiet"));
-    connect(m_emptyTrash, &QPushButton::clicked, this, [this] {
+    connect(ui->emptyTrash, &QPushButton::clicked, this, [this] {
         m_vault.emptyTrash();
         refreshSettings();
         toast(tr("The trash is empty."));
     });
-    auto about = new QLabel(tr("Notes are plain Markdown files: open them in any editor and sync the "
-                               "folder with any service. A Qt Widgets port of the PeroxIDE sample "
-                               "Notes Vault. Free to use in your own apps: MIT or Apache-2.0 "
-                               "license. Made with Qt, under the LGPL version 3."));
-    about->setWordWrap(true);
-    about->setStyleSheet(QStringLiteral("color: #8a8478;"));
-    for (QWidget *w : {static_cast<QWidget *>(choose), static_cast<QWidget *>(m_emptyTrash)})
-        w->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);
-    v->addWidget(choose);
-    v->addWidget(m_emptyTrash);
-    v->addWidget(about);
-    v->addStretch();
-    return page;
 }
 
 void MainWindow::resizeEvent(QResizeEvent *event)
@@ -437,8 +274,8 @@ void MainWindow::resizeEvent(QResizeEvent *event)
     const int em = fontMetrics().height();
     const int width = event->size().width();
     const bool roomForSplit = width >= kSplitEms * em;
-    if (m_splitButton->isEnabled() != roomForSplit) {
-        m_splitButton->setEnabled(roomForSplit);
+    if (ui->splitMode->isEnabled() != roomForSplit) {
+        ui->splitMode->setEnabled(roomForSplit);
         if (!roomForSplit && m_mode == 1)
             setMode(2);
     }
@@ -452,22 +289,21 @@ void MainWindow::applyLayout(bool narrow)
         return;
     m_narrow = int(narrow);
     // The rail down the left side, or (phone) the NavBar along the bottom.
-    m_root->setDirection(narrow ? QBoxLayout::BottomToTop : QBoxLayout::LeftToRight);
-    m_rail->setVisible(!narrow);
-    m_navBar->setVisible(narrow);
-    m_todayInline->setVisible(narrow);
+    ui->rail->setVisible(!narrow);
+    ui->navBar->setVisible(narrow);
+    ui->todayInline->setVisible(narrow);
     // Notes: the list beside the note, or one of them at a time.
-    m_listPane->setFixedWidth(narrow ? QWIDGETSIZE_MAX : 16 * fontMetrics().height());
+    ui->listPane->setFixedWidth(narrow ? QWIDGETSIZE_MAX : 16 * fontMetrics().height());
     if (narrow)
-        m_listPane->setMinimumWidth(0);
-    m_back->setVisible(narrow);
-    m_splitButton->setVisible(!narrow);
+        ui->listPane->setMinimumWidth(0);
+    ui->back->setVisible(narrow);
+    ui->splitMode->setVisible(!narrow);
     if (narrow && m_mode == 1)
         setMode(2);
-    showNoteOnPhone(narrow && !m_current.isEmpty() && m_notePane->isVisible() && m_listPane->isHidden());
+    showNoteOnPhone(narrow && !m_current.isEmpty() && ui->notePane->isVisible() && ui->listPane->isHidden());
     if (!narrow) {
-        m_listPane->show();
-        m_notePane->show();
+        ui->listPane->show();
+        ui->notePane->show();
     }
     updateFab();
 }
@@ -475,13 +311,13 @@ void MainWindow::applyLayout(bool narrow)
 // The round New note button: on a phone, over the list of notes, above the NavBar.
 void MainWindow::updateFab()
 {
-    const bool show = m_narrow == 1 && m_pages->currentIndex() == 0 && !m_listPane->isHidden();
+    const bool show = m_narrow == 1 && ui->pages->currentIndex() == 0 && !ui->listPane->isHidden();
     m_fab->setVisible(show);
     if (!show)
         return;
     const int e = fontMetrics().height();
     QWidget *c = centralWidget();
-    m_fab->move(c->width() - m_fab->width() - e, c->height() - m_navBar->height() - m_fab->height() - e);
+    m_fab->move(c->width() - m_fab->width() - e, c->height() - ui->navBar->height() - m_fab->height() - e);
     m_fab->raise();
 }
 
@@ -489,8 +325,8 @@ void MainWindow::showNoteOnPhone(bool show)
 {
     if (m_narrow != 1)
         return;
-    m_listPane->setVisible(!show);
-    m_notePane->setVisible(show);
+    ui->listPane->setVisible(!show);
+    ui->notePane->setVisible(show);
     updateFab();
 }
 
@@ -511,23 +347,23 @@ bool MainWindow::openNamedNote(const QString &name)
 void MainWindow::refreshList()
 {
     // Folders.
-    const QString folder = m_folder->currentData().toString();
-    m_folder->blockSignals(true);
-    m_folder->clear();
-    m_folder->addItem(tr("All folders"), QString());
+    const QString folder = ui->folder->currentData().toString();
+    ui->folder->blockSignals(true);
+    ui->folder->clear();
+    ui->folder->addItem(tr("All folders"), QString());
     for (const QString &f : m_vault.folders())
-        m_folder->addItem(f, f);
-    m_folder->setCurrentIndex(qMax(0, m_folder->findData(folder)));
-    m_folder->blockSignals(false);
+        ui->folder->addItem(f, f);
+    ui->folder->setCurrentIndex(qMax(0, ui->folder->findData(folder)));
+    ui->folder->blockSignals(false);
 
-    m_list->clear();
+    ui->list->clear();
     const QLocale locale;
-    for (const SearchHit &hit : m_vault.search(m_search->text(), m_folder->currentData().toString())) {
+    for (const SearchHit &hit : m_vault.search(ui->search->text(), ui->folder->currentData().toString())) {
         const Note &n = *hit.note;
         const QString when = n.modified.date() == QDate::currentDate()
                                  ? locale.toString(n.modified.time(), QLocale::ShortFormat)
                                  : locale.toString(n.modified.date(), QLocale::ShortFormat);
-        auto item = new QListWidgetItem(m_list);
+        auto item = new QListWidgetItem(ui->list);
         item->setData(kPathRole, n.path);
         item->setData(kHtmlRole, QStringLiteral("<div style='font-weight:600; font-size:large'>%1</div>"
                                                 "<div style='color:#8a8478'>%2%3</div>"
@@ -550,23 +386,23 @@ void MainWindow::openNote(const QString &path)
     m_current = path;
     m_saved = n->text;
     m_loading = true;
-    m_editor->setPlainText(n->text);
+    ui->editor->setPlainText(n->text);
     m_loading = false;
-    m_title->setText(n->name);
-    m_conflict->hide();
-    m_noteStack->setCurrentIndex(1);
+    ui->title->setText(n->name);
+    ui->conflict->hide();
+    ui->noteStack->setCurrentIndex(1);
     render();
-    for (int i = 0; i < m_list->count(); ++i)
-        m_list->item(i)->setSelected(m_list->item(i)->data(kPathRole).toString() == path);
+    for (int i = 0; i < ui->list->count(); ++i)
+        ui->list->item(i)->setSelected(ui->list->item(i)->data(kPathRole).toString() == path);
     showNoteOnPhone(true);
 }
 
 void MainWindow::saveNow()
 {
     m_saveTimer.stop();
-    if (m_current.isEmpty() || m_conflict->isVisible())
+    if (m_current.isEmpty() || ui->conflict->isVisible())
         return;
-    const QString text = m_editor->toPlainText();
+    const QString text = ui->editor->toPlainText();
     if (text == m_saved)
         return;
     if (m_vault.write(m_current, text))
@@ -580,7 +416,7 @@ void MainWindow::render()
     const Note *n = m_vault.note(m_current);
     if (!n)
         return;
-    QString md = Markdown::forReading(m_editor->toPlainText());
+    QString md = Markdown::forReading(ui->editor->toPlainText());
     // Below the note: who links here, and links to notes not written yet.
     QStringList from;
     for (const Note *b : m_vault.backlinks(*n))
@@ -594,18 +430,18 @@ void MainWindow::render()
         md += QStringLiteral("**Linked from** · ") + from.join(QStringLiteral(" · ")) + QStringLiteral("\n\n");
     if (!todo.isEmpty())
         md += QStringLiteral("**Not written yet** · ") + todo.join(QStringLiteral(" · ")) + QStringLiteral("\n");
-    const int scroll = m_reader->verticalScrollBar()->value();
-    m_reader->document()->setDefaultStyleSheet(QStringLiteral("a { color: #c2410c; text-decoration: none; }"));
-    m_reader->setMarkdown(md);
-    m_reader->verticalScrollBar()->setValue(scroll);
+    const int scroll = ui->reader->verticalScrollBar()->value();
+    ui->reader->document()->setDefaultStyleSheet(QStringLiteral("a { color: #c2410c; text-decoration: none; }"));
+    ui->reader->setMarkdown(md);
+    ui->reader->verticalScrollBar()->setValue(scroll);
 }
 
 void MainWindow::setMode(int mode)
 {
     m_mode = mode;
     m_modes->button(mode)->setChecked(true);
-    m_editor->setVisible(mode != 2);
-    m_reader->setVisible(mode != 0);
+    ui->editor->setVisible(mode != 2);
+    ui->reader->setVisible(mode != 0);
     if (mode != 0)
         render();
 }
@@ -623,7 +459,7 @@ void MainWindow::onLink(const QUrl &url)
         openNote(m_vault.create(target));
         setMode(m_narrow == 1 ? 0 : 1);
     } else if (scheme == QLatin1String("tag")) {
-        m_search->setText(QLatin1Char('#') + target);
+        ui->search->setText(QLatin1Char('#') + target);
         showNoteOnPhone(false);
     } else {
         QDesktopServices::openUrl(url);
@@ -632,7 +468,7 @@ void MainWindow::onLink(const QUrl &url)
 
 void MainWindow::toggleTask(int line)
 {
-    QTextBlock block = m_editor->document()->findBlockByNumber(line);
+    QTextBlock block = ui->editor->document()->findBlockByNumber(line);
     if (!block.isValid())
         return;
     QString text = block.text();
@@ -652,46 +488,46 @@ void MainWindow::onChangedOnDisk(const QString &path)
     if (path != m_current)
         return;
     const Note *n = m_vault.note(path);
-    if (!n || n->text == m_editor->toPlainText())
+    if (!n || n->text == ui->editor->toPlainText())
         return;
-    if (m_editor->toPlainText() != m_saved) {
+    if (ui->editor->toPlainText() != m_saved) {
         m_saveTimer.stop();
-        m_conflict->show(); // edits here, and another version on disk: ask
+        ui->conflict->show(); // edits here, and another version on disk: ask
     } else {
-        const int pos = m_editor->textCursor().position();
+        const int pos = ui->editor->textCursor().position();
         openNote(path);
-        QTextCursor c = m_editor->textCursor();
-        c.setPosition(qMin(pos, m_editor->document()->characterCount() - 1));
-        m_editor->setTextCursor(c);
+        QTextCursor c = ui->editor->textCursor();
+        c.setPosition(qMin(pos, ui->editor->document()->characterCount() - 1));
+        ui->editor->setTextCursor(c);
         toast(tr("Updated from disk."));
     }
 }
 
 void MainWindow::refreshTags()
 {
-    m_tags->clear();
+    ui->tags->clear();
     for (const auto &[tag, count] : m_vault.tagCounts()) {
-        auto item = new QListWidgetItem(QStringLiteral("#%1    %2").arg(tag).arg(count), m_tags);
+        auto item = new QListWidgetItem(QStringLiteral("#%1    %2").arg(tag).arg(count), ui->tags);
         item->setData(Qt::UserRole, tag);
     }
 }
 
 void MainWindow::refreshSettings()
 {
-    m_vaultPath->setText(tr("Notes are in <b>%1</b>").arg(QDir::toNativeSeparators(m_vault.root()).toHtmlEscaped()));
+    ui->vaultPath->setText(tr("Notes are in <b>%1</b>").arg(QDir::toNativeSeparators(m_vault.root()).toHtmlEscaped()));
     const int n = m_vault.trashCount();
-    m_emptyTrash->setText(n ? tr("Empty the trash (%n note(s))", nullptr, n) : tr("The trash is empty"));
-    m_emptyTrash->setEnabled(n > 0);
+    ui->emptyTrash->setText(n ? tr("Empty the trash (%n note(s))", nullptr, n) : tr("The trash is empty"));
+    ui->emptyTrash->setEnabled(n > 0);
 }
 
 bool MainWindow::eventFilter(QObject *watched, QEvent *event)
 {
     if (watched == centralWidget() && event->type() == QEvent::Resize)
         updateFab();
-    if (watched == m_list->viewport() && event->type() == QEvent::Resize) {
+    if (watched == ui->list->viewport() && event->type() == QEvent::Resize) {
         auto resize = static_cast<QResizeEvent *>(event);
         if (resize->size().width() != resize->oldSize().width())
-            QTimer::singleShot(0, m_list, [this] { emit m_list->model()->layoutChanged(); });
+            QTimer::singleShot(0, ui->list, [this] { emit ui->list->model()->layoutChanged(); });
     }
     return QMainWindow::eventFilter(watched, event);
 }
@@ -699,7 +535,7 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event)
 void MainWindow::keyPressEvent(QKeyEvent *event)
 {
     // Android's Back (or Escape) goes from a note back to the list on a phone.
-    if ((event->key() == Qt::Key_Back || event->key() == Qt::Key_Escape) && m_narrow == 1 && m_notePane->isVisible()) {
+    if ((event->key() == Qt::Key_Back || event->key() == Qt::Key_Escape) && m_narrow == 1 && ui->notePane->isVisible()) {
         showNoteOnPhone(false);
         return;
     }

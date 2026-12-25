@@ -11,6 +11,7 @@ qt_add_executable(ManualSamples
     main.cpp
     mainwindow.cpp
     mainwindow.h
+    mainwindow.ui
     resources.qrc
     samples.cpp
     samples.h

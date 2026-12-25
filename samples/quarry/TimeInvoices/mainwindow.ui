@@ -1,0 +1,164 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>MainWindow</class>
+ <widget class="QMainWindow" name="MainWindow">
+  <property name="geometry">
+   <rect>
+    <x>0</x>
+    <y>0</y>
+    <width>1200</width>
+    <height>800</height>
+   </rect>
+  </property>
+  <property name="windowTitle">
+   <string>Time &amp; Invoices</string>
+  </property>
+  <widget class="QWidget" name="centralwidget">
+   <layout class="QVBoxLayout" name="column" stretch="1,0">
+    <property name="spacing">
+     <number>0</number>
+    </property>
+    <property name="leftMargin">
+     <number>0</number>
+    </property>
+    <property name="topMargin">
+     <number>0</number>
+    </property>
+    <property name="rightMargin">
+     <number>0</number>
+    </property>
+    <property name="bottomMargin">
+     <number>0</number>
+    </property>
+    <item>
+     <layout class="QHBoxLayout" name="row" stretch="0,1">
+      <property name="spacing">
+       <number>0</number>
+      </property>
+      <item>
+       <widget class="QWidget" name="side">
+        <layout class="QVBoxLayout" name="sideColumn" stretch="0,1">
+         <item>
+          <widget class="QLabel" name="brand">
+           <property name="text">
+            <string>Time &amp; Invoices</string>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="QListWidget" name="sidebar">
+           <property name="focusPolicy">
+            <enum>Qt::FocusPolicy::NoFocus</enum>
+           </property>
+           <item>
+            <property name="text">
+             <string>Dashboard</string>
+            </property>
+           </item>
+           <item>
+            <property name="text">
+             <string>Time</string>
+            </property>
+           </item>
+           <item>
+            <property name="text">
+             <string>Invoices</string>
+            </property>
+           </item>
+           <item>
+            <property name="text">
+             <string>Clients</string>
+            </property>
+           </item>
+           <item>
+            <property name="text">
+             <string>Settings</string>
+            </property>
+           </item>
+          </widget>
+         </item>
+        </layout>
+       </widget>
+      </item>
+      <item>
+       <widget class="QStackedWidget" name="stack">
+        <property name="currentIndex">
+         <number>0</number>
+        </property>
+        <widget class="DashboardPage" name="dashboard" native="true">
+         <property name="sizePolicy">
+          <sizepolicy hsizetype="Ignored" vsizetype="Preferred"><horstretch>0</horstretch><verstretch>0</verstretch></sizepolicy>
+         </property>
+        </widget>
+        <widget class="TimePage" name="time" native="true">
+         <property name="sizePolicy">
+          <sizepolicy hsizetype="Ignored" vsizetype="Preferred"><horstretch>0</horstretch><verstretch>0</verstretch></sizepolicy>
+         </property>
+        </widget>
+        <widget class="InvoicesPage" name="invoices" native="true">
+         <property name="sizePolicy">
+          <sizepolicy hsizetype="Ignored" vsizetype="Preferred"><horstretch>0</horstretch><verstretch>0</verstretch></sizepolicy>
+         </property>
+        </widget>
+        <widget class="ClientsPage" name="clients" native="true">
+         <property name="sizePolicy">
+          <sizepolicy hsizetype="Ignored" vsizetype="Preferred"><horstretch>0</horstretch><verstretch>0</verstretch></sizepolicy>
+         </property>
+        </widget>
+        <widget class="SettingsPage" name="settings" native="true">
+         <property name="sizePolicy">
+          <sizepolicy hsizetype="Ignored" vsizetype="Preferred"><horstretch>0</horstretch><verstretch>0</verstretch></sizepolicy>
+         </property>
+        </widget>
+       </widget>
+      </item>
+     </layout>
+    </item>
+    <item>
+     <widget class="NavBar" name="tabs" native="true">
+     </widget>
+    </item>
+   </layout>
+  </widget>
+ </widget>
+ <customwidgets>
+  <customwidget>
+   <class>ClientsPage</class>
+   <extends>QWidget</extends>
+   <header>pages.h</header>
+   <container>1</container>
+  </customwidget>
+  <customwidget>
+   <class>DashboardPage</class>
+   <extends>QWidget</extends>
+   <header>pages.h</header>
+   <container>1</container>
+  </customwidget>
+  <customwidget>
+   <class>InvoicesPage</class>
+   <extends>QWidget</extends>
+   <header>pages.h</header>
+   <container>1</container>
+  </customwidget>
+  <customwidget>
+   <class>NavBar</class>
+   <extends>QWidget</extends>
+   <header>navbar.h</header>
+   <container>1</container>
+  </customwidget>
+  <customwidget>
+   <class>SettingsPage</class>
+   <extends>QWidget</extends>
+   <header>pages.h</header>
+   <container>1</container>
+  </customwidget>
+  <customwidget>
+   <class>TimePage</class>
+   <extends>QWidget</extends>
+   <header>pages.h</header>
+   <container>1</container>
+  </customwidget>
+ </customwidgets>
+ <resources/>
+ <connections/>
+</ui>
