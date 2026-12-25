@@ -14638,6 +14638,60 @@ index 1ee6d1bb..de84a474 100644
      if (Utils::HostOsInfo::isMacHost())
          return 12;
      if (Utils::HostOsInfo::isAnyUnixHost())
+diff --git a/src/plugins/texteditor/codeassist/codeassistant.cpp b/src/plugins/texteditor/codeassist/codeassistant.cpp
+index a057c62c..b813f42c 100644
+--- a/src/plugins/texteditor/codeassist/codeassistant.cpp
++++ b/src/plugins/texteditor/codeassist/codeassistant.cpp
+@@ -20,6 +20,7 @@
+ #include <utils/qtcassert.h>
+ 
+ #include <QCoreApplication>
++#include <QApplication>
+ #include <QKeyEvent>
+ #include <QList>
+ #include <QObject>
+@@ -245,6 +246,15 @@ void CodeAssistantPrivate::displayProposal(IAssistProposal *newProposal, AssistR
+     if (isDisplayingProposal() && !m_proposalWidget->isFragile())
+         return;
+ 
++    // qt-android-fullport: it can come late, when one has gone on to the locator or a search field.
++    // The list took the keyboard away from there.
++    const QWidget *focus = QApplication::focusWidget();
++    if (reason != ExplicitlyInvoked && !isDisplayingProposal() && focus && focus != m_editorWidget
++        && !m_editorWidget->isAncestorOf(focus)) {
++        destroyContext();
++        return;
++    }
++
+     int basePosition = newProposal->basePosition();
+     if (m_editorWidget->position() < basePosition) {
+         destroyContext();
+@@ -299,6 +309,14 @@ void CodeAssistantPrivate::displayProposal(IAssistProposal *newProposal, AssistR
+     m_proposalWidget->setModel(newProposal->model());
+     m_proposalWidget->setDisplayRect(m_editorWidget->cursorRect(basePosition));
+     m_proposalWidget->setIsSynchronized(!m_receivedContentWhileWaiting);
++    // qt-android-fullport: on Android the list's window becomes active a moment after it was shown. If
++    // one has gone elsewhere in between, it never had the focus to lose, stayed open and got the keyboard.
++    connect(qApp, &QApplication::focusChanged, m_proposalWidget, [this](QWidget *, QWidget *now) {
++        if (now && m_proposalWidget && now != m_editorWidget && now != m_proposalWidget
++            && !m_proposalWidget->isAncestorOf(now) && !m_editorWidget->isAncestorOf(now)) {
++            destroyContext();
++        }
++    }, Qt::QueuedConnection);
+     m_proposalWidget->showProposal(prefix);
+     m_suggestionBlocker = m_editorWidget->blockSuggestions();
+ }
+@@ -496,6 +514,10 @@ bool CodeAssistantPrivate::eventFilter(QObject *o, QEvent *e)
+ {
+     Q_UNUSED(o)
+ 
++    // qt-android-fullport: Escape is also for a list that is about to be asked for.
++    if (e->type() == QEvent::KeyPress && static_cast<QKeyEvent *>(e)->key() == Qt::Key_Escape)
++        stopAutomaticProposalTimer();
++
+     if (isWaitingForProposal()) {
+         QEvent::Type type = e->type();
+         if (type == QEvent::FocusOut) {
 diff --git a/src/plugins/texteditor/codeassist/genericproposalwidget.cpp b/src/plugins/texteditor/codeassist/genericproposalwidget.cpp
 index 850687be..2ca9213b 100644
 --- a/src/plugins/texteditor/codeassist/genericproposalwidget.cpp

@@ -1,5 +1,10 @@
 # Quarry's changes
 
+## Next
+
+- A list of completions that comes late no longer takes the keyboard away from where you've gone in the
+  meantime, such as *Go to Line* or a search field. *Escape* also cancels one that is about to come.
+
 ## 0.2.a6
 
 **Much faster: change, run, look**
