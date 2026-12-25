@@ -27,14 +27,15 @@ Android the list, reading view and tags scroll with a finger (`QScroller`).
 
 ## How it's made
 
-The window is built in code (`mainwindow.cpp`), unlike the other samples' Designer forms.
+The window is a Designer form (`mainwindow.ui`); `mainwindow.cpp` gives it its behavior.
 
 | File | What's in it |
 |---|---|
 | `vault.cpp` | the folder: scanning, search, tags, backlinks, renames that carry links along, trash, polling for changes |
 | `markdown.cpp` | titles, tags and links of a note; the Markdown the reading view shows (links, tags and tasks as clickable anchors) |
 | `samples.h` | the sample notes a new vault starts with |
-| `mainwindow.cpp` | the rail, list (an HTML item delegate), note, Tags and Settings pages, and the responsive layout |
+| `mainwindow.ui` | the rail, list, note, Tags and Settings pages |
+| `mainwindow.cpp` | what they do: the list's HTML item delegate, editing and saving, links, and the responsive layout |
 
 ## License
 

@@ -326,6 +326,8 @@ void MainWindow::showNoteOnPhone(bool show)
     if (m_narrow != 1)
         return;
     ui->listPane->setVisible(!show);
+    if (!show)
+        ui->list->setFocus(); // not the search box: that would bring the keyboard up
     ui->notePane->setVisible(show);
     updateFab();
 }
