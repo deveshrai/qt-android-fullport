@@ -9,6 +9,7 @@
 #include <QJsonDocument>
 #include <QLocale>
 #include <QRegularExpression>
+#include <QSaveFile>
 #include <QSettings>
 #include <QStandardPaths>
 
@@ -65,9 +66,11 @@ void Library::saveIndex()
     std::sort(m_index.begin(), m_index.end(), [](const QVariant &a, const QVariant &b) {
         return a.toMap().value(QStringLiteral("start")).toDouble() > b.toMap().value(QStringLiteral("start")).toDouble();
     });
-    QFile f(dir() + QStringLiteral("/index.json"));
-    if (f.open(QIODevice::WriteOnly | QIODevice::Truncate))
+    QSaveFile f(dir() + QStringLiteral("/index.json"));
+    if (f.open(QIODevice::WriteOnly)) {
         f.write(QJsonDocument(QJsonArray::fromVariantList(m_index)).toJson(QJsonDocument::Compact));
+        f.commit();
+    }
     emit activitiesChanged();
 }
 
@@ -89,10 +92,12 @@ void Library::addTrack(const Track &t, bool fit, QStringList *added, QStringList
     QString file = stem + (fit ? QStringLiteral(".fit") : QStringLiteral(".gpx"));
     for (int n = 2; QFile::exists(dir() + QLatin1Char('/') + file); ++n)
         file = stem + QStringLiteral("-%1").arg(n) + (fit ? QStringLiteral(".fit") : QStringLiteral(".gpx"));
-    QFile out(dir() + QLatin1Char('/') + file);
+    QSaveFile out(dir() + QLatin1Char('/') + file); // on the disk before the index names it
     if (!out.open(QIODevice::WriteOnly))
         return;
     out.write(fit ? writeFit(t) : writeGpx(t));
+    if (!out.commit())
+        return;
     QVariantMap e = indexEntry(file, t);
     m_index << e;
     *added << t.name;

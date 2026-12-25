@@ -38,6 +38,8 @@
 - *Stock Dashboard* and *Stock Viewer* always show the sector and industry. Some of Yahoo's answers lack
   the names they looked for.
 - *Photo Organizer* says "1 copy", not "1 copies".
+- *Track Explorer* (Qt Quick) no longer shows the list of activities twice when you unfold the device with the
+  list open. Both versions keep imported activities if the device loses power right after.
 
 ## 0.2.a3
 

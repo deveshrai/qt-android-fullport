@@ -41,6 +41,8 @@ ApplicationWindow {
     // Pages: 0 activities, 1 map (the activity), 2 3D, 3 settings.
     property int page: Math.max(0, ["activities", "map", "3d", "settings"].indexOf(startPage.toLowerCase()))
     property int cursor: -1
+    // Unfolded with the list open: it is in the sidebar now.
+    onWideChanged: if (wide && page === 0) page = 1
 
     Component.onCompleted: {
         if (Library.activities.length)
