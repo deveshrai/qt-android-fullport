@@ -1,0 +1,85 @@
+Android: sizes of the parts of controls, long menus, and hardware keys
+
+Fusion's check boxes, arrows, margins and scroll bars were three quarters of their size: Android's
+logical DPI is 72, like macOS's, and the style took it for 96.
+
+A menu higher than the window scrolls; it got more columns, which were cut off at the edge.
+
+Text fields asked Android for the on-screen keyboard each time a hardware key was released.
+
+--- a/qtbase/src/widgets/styles/qstylehelper.cpp
++++ b/qtbase/src/widgets/styles/qstylehelper.cpp
+@@ -57,7 +57,7 @@
+     return tmp;
+ }
+ 
+-#ifdef Q_OS_DARWIN
++#if defined(Q_OS_DARWIN) || defined(Q_OS_ANDROID) // whose screens have a logical DPI of 72, too
+ static const qreal qstyleBaseDpi = 72;
+ #else
+ static const qreal qstyleBaseDpi = 96;
+--- a/qtbase/src/widgets/styles/qcommonstyle.cpp
++++ b/qtbase/src/widgets/styles/qcommonstyle.cpp
+@@ -5043,6 +5043,13 @@
+     int ret = 0;
+ 
+     switch (sh) {
++#ifdef Q_OS_ANDROID
++    // A menu that is higher than the window got more columns, and these were cut off at the edge
++    // of a phone or of a small window.
++    case SH_Menu_Scrollable:
++        ret = true;
++        break;
++#endif
+     case SH_Menu_KeyboardSearch:
+         ret = false;
+         break;
+@@ -5420,7 +5427,9 @@
+     case SH_TitleBar_NoBorder:
+     case SH_Slider_StopMouseOverSlider:
+     case SH_RichText_FullWidthSelection:
++#ifndef Q_OS_ANDROID
+     case SH_Menu_Scrollable:
++#endif
+     case SH_TabBar_PreferNoArrows:
+     case SH_ScrollBar_LeftClickAbsolutePosition:
+     case SH_SpinBox_AnimateButton:
+--- a/qtbase/src/widgets/widgets/qlineedit.cpp
++++ b/qtbase/src/widgets/widgets/qlineedit.cpp
+@@ -1699,8 +1699,10 @@
+ void QLineEdit::keyReleaseEvent(QKeyEvent *e)
+ {
+     Q_D(QLineEdit);
++#ifndef Q_OS_ANDROID // a hardware key: Android would be asked with each of them
+     if (!isReadOnly())
+         d->handleSoftwareInputPanel();
++#endif
+     d->control->updateCursorBlinking();
+     QWidget::keyReleaseEvent(e);
+ }
+--- a/qtbase/src/widgets/widgets/qplaintextedit.cpp
++++ b/qtbase/src/widgets/widgets/qplaintextedit.cpp
+@@ -1698,8 +1698,10 @@
+ void QPlainTextEdit::keyReleaseEvent(QKeyEvent *e)
+ {
+     Q_D(QPlainTextEdit);
++#ifndef Q_OS_ANDROID // a hardware key: Android would be asked with each of them
+     if (!isReadOnly())
+         d->handleSoftwareInputPanel();
++#endif
+ 
+     QWidget::keyReleaseEvent(e);
+ }
+--- a/qtbase/src/widgets/widgets/qtextedit.cpp
++++ b/qtbase/src/widgets/widgets/qtextedit.cpp
+@@ -1363,8 +1363,10 @@
+ void QTextEdit::keyReleaseEvent(QKeyEvent *e)
+ {
+     Q_D(QTextEdit);
++#ifndef Q_OS_ANDROID // a hardware key: Android would be asked with each of them
+     if (!isReadOnly())
+         d->handleSoftwareInputPanel();
++#endif
+     e->ignore();
+ }
+ 

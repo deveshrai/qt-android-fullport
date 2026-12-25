@@ -46,7 +46,7 @@ static void shoot()
     }
     // QSHOT_STATES="nav.currentRow=0;nav.currentRow=1": before each round of shots, set a
     // property on the named child, or on the window itself as "root" (e.g. switch page). The
-    // states add up, round by round. Files get "-s<n>" in their names.
+    // states add up, round by round. "nav/list.click()" presses a button instead. Files get "-s<n>" in their names.
     QStringList states = qEnvironmentVariable("QSHOT_STATES").split(QLatin1Char(';'), Qt::SkipEmptyParts);
     if (states.isEmpty())
         states << QString();
@@ -57,8 +57,16 @@ static void shoot()
         const QString target = state.section(QLatin1Char('.'), 0, 0);
         const QString prop = state.section(QLatin1Char('.'), 1).section(QLatin1Char('='), 0, 0);
         const QString value = state.section(QLatin1Char('='), 1);
-        QObject *o = target == QLatin1String("root") ? root : root->findChild<QObject *>(target); // "root": the window
-        if (!o || !o->setProperty(prop.toLatin1(), value))
+        // "root" is the window; "nav/list" the child "list" of the child "nav"
+        QObject *o = root;
+        if (target != QLatin1String("root")) {
+            for (const QString &name : target.split(QLatin1Char('/')))
+                o = o ? o->findChild<QObject *>(name) : nullptr;
+        }
+        if (o && prop.endsWith(QLatin1String("()"))) { // "nav/list.click()": calls a slot
+            if (!QMetaObject::invokeMethod(o, prop.chopped(2).toLatin1().constData()))
+                fprintf(stderr, "qshot: could not call %s\n", qPrintable(state));
+        } else if (!o || !o->setProperty(prop.toLatin1(), value))
             fprintf(stderr, "qshot: could not set %s\n", qPrintable(state));
         settle(300);
     }

@@ -1,0 +1,85 @@
+Android: windows keep the size Android gives them
+
+When the contents of a maximized window asked for more room, Qt made the window larger than the
+app's Android window, which cut it off at the right and the bottom, and from then on it didn't
+follow changes of size. This showed in small windows: DeX, pop-up view, split screen.
+
+Full screen windows, and those that draw behind the system bars (Qt::ExpandedClientAreaHint), got
+the size of the app's Android window including its title bar. Android puts the app's view below that
+bar, so their lower end was cut off by as much.
+
+--- a/qtbase/src/gui/kernel/qwindow.cpp
++++ b/qtbase/src/gui/kernel/qwindow.cpp
+@@ -647,6 +647,14 @@
+         funcWidthChanged();
+     if (heightChanged)
+         funcHeightChanged();
++
++#ifdef Q_OS_ANDROID
++    // A window that fills the app's Android window has its size from there: a larger one would
++    // only be cut off, at the right and the bottom.
++    if (platformWindow && q->isTopLevel()
++        && q->windowStates().testAnyFlags(Qt::WindowMaximized | Qt::WindowFullScreen))
++        return;
++#endif
+ 
+     // resize window if current size is outside of min and max limits
+     if (minimumSize.width() <= maximumSize.width()
+--- a/qtbase/src/widgets/kernel/qwidget.cpp
++++ b/qtbase/src/widgets/kernel/qwidget.cpp
+@@ -3971,7 +3971,15 @@
+ 
+     if (isWindow())
+         d->setConstraints_sys();
+-    if (minw > width() || minh > height()) {
++#ifdef Q_OS_ANDROID
++    // The size of a window that fills the app's Android window is Android's. It was made larger
++    // whenever its contents asked for it, and then cut off at the right and the bottom.
++    const bool given = isWindow() && isVisible()
++            && windowState().testAnyFlags(Qt::WindowMaximized | Qt::WindowFullScreen);
++#else
++    constexpr bool given = false;
++#endif
++    if (!given && (minw > width() || minh > height())) {
+         bool resized = testAttribute(Qt::WA_Resized);
+         bool maximized = isMaximized();
+         resize(qMax(minw,width()), qMax(minh,height()));
+--- a/qtbase/src/plugins/platforms/android/qandroidplatformscreen.cpp
++++ b/qtbase/src/plugins/platforms/android/qandroidplatformscreen.cpp
+@@ -285,6 +285,17 @@
+     m_availableGeometry = rect;
+     setSize(sizeForDisplayId(m_displayId));
+     resizeMaximizedWindows();
++    // Full screen windows, and those that draw behind the system bars, got the size of the app's
++    // window with its title bar (see QAndroidPlatformWindow::setVisible()).
++    const auto topLevelWindows = QGuiApplication::topLevelWindows();
++    for (QWindow *w : topLevelWindows) {
++        if (w->handle() && w->screen() == screen()
++            && (w->windowStates().testFlag(Qt::WindowFullScreen)
++                || (w->windowStates().testFlag(Qt::WindowMaximized)
++                    && w->flags().testFlag(Qt::ExpandedClientAreaHint)))) {
++            w->handle()->setGeometry(rect);
++        }
++    }
+ 
+     if (oldGeometry.width() == 0 && oldGeometry.height() == 0 && rect.width() > 0 && rect.height() > 0) {
+         QList<QWindow *> windows = QGuiApplication::allWindows();
+--- a/qtbase/src/plugins/platforms/android/qandroidplatformwindow.cpp
++++ b/qtbase/src/plugins/platforms/android/qandroidplatformwindow.cpp
+@@ -167,9 +167,13 @@
+             const Qt::WindowStates states = window()->windowStates();
+             const Qt::WindowFlags flags = window()->flags();
+             updateSystemUiVisibility(states, flags);
+-            if (states & Qt::WindowFullScreen || flags & Qt::ExpandedClientAreaHint)
+-                setGeometry(platformScreen()->geometry());
+-            else if (states & Qt::WindowMaximized)
++            // All of these fill the view that Qt has in the activity, which is what the available
++            // geometry is; when that view then grows below the system bars, they follow. The
++            // screen's geometry is that of the app's window with its title bar (DeX, desktop
++            // windows, pop-up view), and Android puts the view below that bar: windows with the
++            // screen's geometry had their lower end cut off by as much.
++            if (states & (Qt::WindowFullScreen | Qt::WindowMaximized)
++                || flags & Qt::ExpandedClientAreaHint)
+                 setGeometry(platformScreen()->availableGeometry());
+             requestActivateWindow();
+         }

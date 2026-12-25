@@ -54,8 +54,45 @@ index e8faf107..6c3f14d8 100644
              self.process = self.target.Attach(attach_info, error)
              if not error.Success():
                  self.report(self.describeError(error))
+diff --git a/share/qtcreator/templates/wizards/projects/qtwidgetsapplication/CMakeLists-Qt6.txt b/share/qtcreator/templates/wizards/projects/qtwidgetsapplication/CMakeLists-Qt6.txt
+index 1d2932cb..24565af0 100644
+--- a/share/qtcreator/templates/wizards/projects/qtwidgetsapplication/CMakeLists-Qt6.txt
++++ b/share/qtcreator/templates/wizards/projects/qtwidgetsapplication/CMakeLists-Qt6.txt
+@@ -8,6 +8,7 @@ find_package(Qt6 6.5 REQUIRED COMPONENTS Core Widgets)
+ @endif
+ 
+ qt_standard_project_setup()
++set(CMAKE_INCLUDE_CURRENT_DIR ON) # forms find the headers of the project's widgets
+ 
+ qt_add_executable(%{ProjectName}
+     WIN32 MACOSX_BUNDLE
+diff --git a/share/qtcreator/templates/wizards/projects/qtwidgetsapplication/CMakeLists.txt b/share/qtcreator/templates/wizards/projects/qtwidgetsapplication/CMakeLists.txt
+index d2ca81d4..b61cf091 100644
+--- a/share/qtcreator/templates/wizards/projects/qtwidgetsapplication/CMakeLists.txt
++++ b/share/qtcreator/templates/wizards/projects/qtwidgetsapplication/CMakeLists.txt
+@@ -5,6 +5,7 @@ project(%{ProjectName} VERSION 0.1 LANGUAGES CXX)
+ set(CMAKE_AUTOUIC ON)
+ set(CMAKE_AUTOMOC ON)
+ set(CMAKE_AUTORCC ON)
++set(CMAKE_INCLUDE_CURRENT_DIR ON) # forms find the headers of the project's widgets
+ 
+ set(CMAKE_CXX_STANDARD 17)
+ set(CMAKE_CXX_STANDARD_REQUIRED ON)
+diff --git a/share/qtcreator/templates/wizards/projects/qtwidgetsapplication/wizard.json b/share/qtcreator/templates/wizards/projects/qtwidgetsapplication/wizard.json
+index 80928edb..8f9bba8e 100644
+--- a/share/qtcreator/templates/wizards/projects/qtwidgetsapplication/wizard.json
++++ b/share/qtcreator/templates/wizards/projects/qtwidgetsapplication/wizard.json
+@@ -50,7 +50,7 @@
+                     "persistenceKey": "BuildSystemType",
+                     "data":
+                     {
+-                        "index": 1,
++                        "index": 2,
+                         "items":
+                         [
+                             {
 diff --git a/src/app/CMakeLists.txt b/src/app/CMakeLists.txt
-index c9c1b327..d878210d 100644
+index c9c1b327..bd22ca1a 100644
 --- a/src/app/CMakeLists.txt
 +++ b/src/app/CMakeLists.txt
 @@ -19,6 +19,7 @@ if(WIN32)
@@ -66,7 +103,7 @@ index c9c1b327..d878210d 100644
    DEFINES
      IDE_LIBRARY_BASENAME=\"${IDE_LIBRARY_BASE_PATH}\"
      IDE_APP_ID=\"${IDE_APP_ID}\"
-@@ -34,6 +35,21 @@ add_qtc_executable(qtcreator
+@@ -34,6 +35,22 @@ add_qtc_executable(qtcreator
    QTC_RUNNABLE
  )
  
@@ -82,14 +119,15 @@ index c9c1b327..d878210d 100644
 +extend_qtc_executable(qtcreator
 +  CONDITION ANDROID AND QUARRY_UITEST
 +  DEFINES QUARRY_UITEST
-+  SOURCES quarry_uitest.cpp
++  DEPENDS Qt::PrintSupport
++  SOURCES quarry_uitest.cpp quarry_stalls.cpp
 +)
 +
  extend_qtc_executable(qtcreator
    CONDITION APPLE
    DEPENDS ${FWFoundation}
 diff --git a/src/app/main.cpp b/src/app/main.cpp
-index 8b66cb09..673c615d 100644
+index 8b66cb09..e25e6c53 100644
 --- a/src/app/main.cpp
 +++ b/src/app/main.cpp
 @@ -2,6 +2,9 @@
@@ -165,22 +203,35 @@ index 8b66cb09..673c615d 100644
      AppInfo info;
      info.author = Constants::IDE_AUTHOR;
      info.copyright = Constants::IDE_COPYRIGHT;
-@@ -878,7 +905,9 @@ int main(int argc, char **argv)
+@@ -875,11 +902,22 @@ int main(int argc, char **argv)
+     app.setDesktopFileName(IDE_APP_ID);
+ 
+     // Hack/Workaround for QTBUG-136223:
++#ifdef Q_OS_ANDROID
++    // qt-android-fullport: this reads all of Android's root certificates, through Java: a second or
++    // more, in which nothing else happened. In another thread; the first connection waits for it.
++    QThreadPool::globalInstance()->start([] {
++        static const QCryptographicHash h(QCryptographicHash::Sha256);
++#if QT_CONFIG(ssl)
++        QSslConfiguration::defaultConfiguration();
++#endif
++    });
++#else
      // Hold QCryptographicHash to pin OpenSSL provider during TLS init
      {
          const QCryptographicHash h(QCryptographicHash::Sha256);
-+#if QT_CONFIG(ssl)
          QSslConfiguration::defaultConfiguration();
-+#endif
      }
++#endif
  
      // Make sure we honor the system's proxy settings
+     QNetworkProxyFactory::setUseSystemConfiguration(true);
 diff --git a/src/app/qtide_android.cpp b/src/app/qtide_android.cpp
 new file mode 100644
-index 00000000..1fd45e03
+index 00000000..051a322f
 --- /dev/null
 +++ b/src/app/qtide_android.cpp
-@@ -0,0 +1,1623 @@
+@@ -0,0 +1,1656 @@
 +// Copyright (C) 2026 Quarry contributors
 +// SPDX-License-Identifier: GPL-3.0-only WITH Qt-GPL-exception-1.0
 +
@@ -244,6 +295,7 @@ index 00000000..1fd45e03
 +#include <QUrl>
 +
 +#include <unistd.h>
++#include <cmath>
 +#include <memory>
 +#include <android/log.h>
 +#include <sys/socket.h>
@@ -756,23 +808,29 @@ index 00000000..1fd45e03
 +        if (!dlg || !dlg->isWindow() || m_placing)
 +            return false;
 +        if (e->type() == QEvent::Show) {
-+            // After DialogFrameFilter has added the title bar.
-+            QTimer::singleShot(0, dlg, [this, dlg] {
++            // Before it's on the screen, so that it doesn't jump there. DialogFrameFilter, which is
++            // asked first, has added the title bar.
++            QSize wanted = dlg->size();
++            if (auto fd = qobject_cast<QFileDialog *>(dlg)) {
++                wanted = wanted.expandedTo(QSize(960, 680));
++                static FileIcons icons;
++                fd->setIconProvider(&icons);
++                // The places' names were cut off.
++                if (auto split = fd->findChild<QSplitter *>())
++                    QTimer::singleShot(0, split, [split] {
++                        const int places = split->fontMetrics().averageCharWidth() * 20;
++                        split->setSizes({places, qMax(places, split->width() - places)});
++                    });
++            }
++            dlg->setProperty(kWanted, wanted);
++            place(dlg, true);
++            // Some still change their size in their own showEvent().
++            QTimer::singleShot(0, dlg, [this, dlg, wanted] {
 +                if (!dlg->isVisible())
 +                    return;
-+                QSize wanted = dlg->size();
-+                if (auto fd = qobject_cast<QFileDialog *>(dlg)) {
-+                    wanted = wanted.expandedTo(QSize(960, 680));
-+                    static FileIcons icons;
-+                    fd->setIconProvider(&icons);
-+                    // The places' names were cut off.
-+                    if (auto split = fd->findChild<QSplitter *>())
-+                        QTimer::singleShot(0, split, [split] {
-+                            const int places = split->fontMetrics().averageCharWidth() * 20;
-+                            split->setSizes({places, qMax(places, split->width() - places)});
-+                        });
-+                }
-+                dlg->setProperty(kWanted, wanted);
++                if (dlg->size() != dlg->property(kPlaced).toSize())
++                    dlg->setProperty(kWanted, dlg->size().expandedTo(
++                                                  qobject_cast<QFileDialog *>(dlg) ? wanted : QSize()));
 +                place(dlg, true);
 +            });
 +        } else if (e->type() == QEvent::Resize && dlg->isVisible()
@@ -955,7 +1013,7 @@ index 00000000..1fd45e03
 +public:
 +    TouchScrollFilter()
 +    {
-+        m_fling.setInterval(16);
++        m_fling.setTimerType(Qt::PreciseTimer);
 +        connect(&m_fling, &QTimer::timeout, this, &TouchScrollFilter::flingStep);
 +        // Lists and trees act on the press itself (select, switch page): hold it back until it
 +        // is clearly not a scroll: the finger lifts, or rests long enough for a long press.
@@ -1066,7 +1124,7 @@ index 00000000..1fd45e03
 +                return false;
 +            m_scrolling = false;
 +            if (m_clock.elapsed() < 80 && m_velocity.manhattanLength() > 0.3)
-+                m_fling.start();
++                startFling();
 +            return true;
 +        default:
 +            return false;
@@ -1148,7 +1206,7 @@ index 00000000..1fd45e03
 +            m_page = nullptr;
 +            m_pageScrolling = false;
 +            if (scrolled && m_clock.elapsed() < 80 && m_velocity.manhattanLength() > 0.3)
-+                m_fling.start();
++                startFling();
 +            return scrolled;
 +        }
 +        default:
@@ -1182,8 +1240,12 @@ index 00000000..1fd45e03
 +    // Scroll by a distance in pixels; a QPlainTextEdit scrolls vertically by lines.
 +    void scrollBy(QAbstractScrollArea *area, QPointF px)
 +    {
-+        if (QScrollBar *h = area->horizontalScrollBar())
-+            h->setValue(h->value() + qRound(px.x()));
++        if (QScrollBar *h = area->horizontalScrollBar()) {
++            m_carryX += px.x();
++            const int step = int(m_carryX);
++            m_carryX -= step;
++            h->setValue(h->value() + step);
++        }
 +        QScrollBar *v = area->verticalScrollBar();
 +        if (!v)
 +            return;
@@ -1196,14 +1258,24 @@ index 00000000..1fd45e03
 +        v->setValue(v->value() + step);
 +    }
 +
++    // A step for each frame of the screen, 120 a second on some, as long as the time since the last.
++    void startFling()
++    {
++        const QScreen *screen = QGuiApplication::primaryScreen();
++        m_fling.start(qBound(6, int(1000 / (screen ? qMax(30.0, screen->refreshRate()) : 60)), 16));
++        m_flingClock.start();
++    }
++
 +    void flingStep()
 +    {
 +        if (!m_area || m_velocity.manhattanLength() < 0.05) {
 +            m_fling.stop();
 +            return;
 +        }
-+        scrollBy(m_area, -m_velocity * 16);
-+        m_velocity *= 0.94;
++        const double ms = qBound(1.0, m_flingClock.nsecsElapsed() / 1e6, 50.0);
++        m_flingClock.start();
++        scrollBy(m_area, -m_velocity * ms);
++        m_velocity *= std::pow(0.94, ms / 16);
 +    }
 +
 +    void deliverPendingPress()
@@ -1226,7 +1298,8 @@ index 00000000..1fd45e03
 +    QPointF m_start, m_last, m_velocity;
 +    QElapsedTimer m_clock;
 +    QTimer m_fling;
-+    double m_carry = 0;
++    double m_carry = 0, m_carryX = 0;
++    QElapsedTimer m_flingClock;
 +    bool m_scrolling = false;
 +    bool m_sending = false;
 +};
@@ -1399,9 +1472,20 @@ index 00000000..1fd45e03
 +    }
 +};
 +
++// Menus, dialogs and lists had 19 pixels, which Qt makes of "14 points" when it doesn't use Android's
++// widget style: much larger than the rest of Quarry, whose sizes are fixed. Android's own menus and
++// lists have 16. Its font size setting is in Quarry's scale (wantedScale()).
++static void setupFont()
++{
++    QFont font = QApplication::font();
++    font.setPixelSize(16);
++    QApplication::setFont(font);
++}
++
 +static void setupTouchSupport()
 +{
 +    qApp->installEventFilter(new CodeInputHintsFilter);
++    qApp->installEventFilter(DialogKeeper::instance()); // asked after DialogFrameFilter
 +    qApp->installEventFilter(new DialogFrameFilter);
 +    qApp->installEventFilter(new LongPressFilter);
 +    qApp->installEventFilter(new TouchScrollFilter);
@@ -1413,7 +1497,6 @@ index 00000000..1fd45e03
 +        if (im->isVisible() && (!s_lastTap.isValid() || s_lastTap.elapsed() > 1500))
 +            QTimer::singleShot(0, im, [im] { im->hide(); });
 +    });
-+    qApp->installEventFilter(DialogKeeper::instance());
 +    setupScreenChanges();
 +    QObject::connect(QGuiApplication::inputMethod(), &QInputMethod::visibleChanged, qApp,
 +                     [] { DialogKeeper::instance()->placeAllSoon(); });
@@ -1690,6 +1773,7 @@ index 00000000..1fd45e03
 +
 +bool ensureInstalled()
 +{
++    setupFont();
 +    const QString appData = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
 +    if (QFileInfo(appData).canonicalFilePath() != QFileInfo(files()).canonicalFilePath()
 +        && !QFileInfo(files()).isDir()) {
@@ -1838,12 +1922,212 @@ index 00000000..ce21b237
 +[[noreturn]] void restart();
 +
 +} // namespace QtIde
+diff --git a/src/app/quarry_stalls.cpp b/src/app/quarry_stalls.cpp
+new file mode 100644
+index 00000000..aa9e1d8b
+--- /dev/null
++++ b/src/app/quarry_stalls.cpp
+@@ -0,0 +1,194 @@
++// Copyright (C) 2026 Quarry contributors
++// SPDX-License-Identifier: GPL-3.0-only WITH Qt-GPL-exception-1.0
++
++// Finds what makes the interface stop for a moment: only in builds with -DQUARRY_UITEST=ON, for
++// scripts/uitest.py stalls. A thread asks the interface's thread for an answer all the time. When
++// that takes longer than kLate, it samples what the interface's thread is doing until it answers.
++
++#include <QAbstractEventDispatcher>
++#include <QApplication>
++#include <QElapsedTimer>
++#include <QEvent>
++#include <QFileInfo>
++#include <QHash>
++#include <QInputEvent>
++#include <QJsonArray>
++#include <QJsonObject>
++#include <QMutex>
++#include <QThread>
++
++#include <algorithm>
++#include <atomic>
++#include <dlfcn.h>
++#include <pthread.h>
++#include <signal.h>
++#include <time.h>
++#include <ucontext.h>
++#include <unistd.h>
++
++namespace QtIde {
++
++static constexpr int kLate = 60, kEvery = 20, kDepth = 90; // ms, ms, frames
++
++static pid_t s_mainThread = 0;
++static uintptr_t s_stackLow = 0, s_stackHigh = 0;
++static uintptr_t s_frames[kDepth];
++static std::atomic_int s_depth = -1; // -1: nothing sampled yet
++
++// In the interface's thread, wherever it is: only follow the frame pointers.
++static void sample(int, siginfo_t *, void *context)
++{
++    const auto &m = static_cast<ucontext_t *>(context)->uc_mcontext;
++    int n = 0;
++    s_frames[n++] = m.pc;
++    s_frames[n++] = m.regs[30];
++    uintptr_t fp = m.regs[29];
++    while (n < kDepth && fp >= s_stackLow && fp + 16 <= s_stackHigh && (fp & 7) == 0) {
++        const auto frame = reinterpret_cast<const uintptr_t *>(fp);
++        s_frames[n++] = frame[1] & 0x0000007fffffffff;
++        if (frame[0] <= fp)
++            break;
++        fp = frame[0];
++    }
++    s_depth.store(n, std::memory_order_release);
++}
++
++static qint64 uptime() // ms, the clock of Android's input events
++{
++    timespec t;
++    clock_gettime(CLOCK_MONOTONIC, &t);
++    return qint64(t.tv_sec) * 1000 + t.tv_nsec / 1000000;
++}
++
++static QMutex s_mutex;
++static QJsonArray s_stalls;
++static QHash<QString, QList<int>> s_delays; // event type: how old it was when it was handled
++
++class Heart final : public QObject
++{
++public:
++    std::atomic_bool answered = true;
++    bool event(QEvent *e) override
++    {
++        if (e->type() == QEvent::User) {
++            answered = true;
++            return true;
++        }
++        return QObject::event(e);
++    }
++    bool eventFilter(QObject *o, QEvent *e) override
++    {
++        if (!o->isWindowType())
++            return false;
++        const char *what = nullptr;
++        switch (e->type()) {
++        case QEvent::KeyPress: what = "key"; break;
++        case QEvent::MouseButtonPress: what = "press"; break;
++        case QEvent::MouseMove: what = "move"; break;
++        case QEvent::TouchUpdate: what = "touchmove"; break;
++        case QEvent::TouchBegin: what = "touch"; break;
++        case QEvent::Wheel: what = "wheel"; break;
++        default: return false;
++        }
++        const qint64 age = uptime() - qint64(static_cast<QInputEvent *>(e)->timestamp());
++        if (age >= 0 && age < 60000) {
++            QMutexLocker lock(&s_mutex);
++            s_delays[QLatin1String(what)] << int(age);
++        }
++        return false;
++    }
++};
++
++static QString where(const QList<uintptr_t> &frames)
++{
++    QStringList out;
++    for (uintptr_t pc : frames) {
++        Dl_info i{};
++        if (!dladdr(reinterpret_cast<void *>(pc), &i) || !i.dli_fname) {
++            out << QString("? %1").arg(quint64(pc), 0, 16);
++            continue;
++        }
++        out << QString("%1+%2 %3").arg(QFileInfo(QString::fromUtf8(i.dli_fname)).fileName())
++                   .arg(quint64(pc - uintptr_t(i.dli_fbase)), 0, 16)
++                   .arg(QLatin1String(i.dli_sname ? i.dli_sname : ""));
++    }
++    return out.join('\n');
++}
++
++class Watcher final : public QThread
++{
++public:
++    explicit Watcher(Heart *heart) : m_heart(heart) {}
++    void run() override
++    {
++        for (;;) {
++            m_heart->answered = false;
++            const qint64 asked = uptime();
++            QCoreApplication::postEvent(m_heart, new QEvent(QEvent::User), Qt::HighEventPriority);
++            QList<QList<uintptr_t>> samples;
++            qint64 overslept = 0; // this thread itself: the whole device was busy, or asleep
++            while (!m_heart->answered) {
++                const qint64 before = uptime();
++                msleep(samples.isEmpty() ? 5 : kEvery);
++                overslept += std::max<qint64>(0, uptime() - before - (samples.isEmpty() ? 7 : kEvery + 3));
++                if (uptime() - asked < kLate || samples.size() > 3000)
++                    continue;
++                s_depth = -1;
++                tgkill(getpid(), s_mainThread, SIGURG);
++                for (int i = 0; i < 20 && s_depth < 0; ++i)
++                    usleep(500);
++                if (const int n = s_depth.load(std::memory_order_acquire); n > 0)
++                    samples << QList<uintptr_t>(s_frames, s_frames + n);
++            }
++            const int took = int(uptime() - asked - overslept);
++            if (took >= kLate) {
++                QJsonArray stacks;
++                const int step = std::max<int>(1, int(samples.size() / 40));
++                for (int i = 0; i < samples.size(); i += step)
++                    stacks << where(samples.at(i));
++                QMutexLocker lock(&s_mutex);
++                s_stalls << QJsonObject{{"at", asked}, {"ms", took}, {"stacks", stacks}};
++            }
++            msleep(10);
++        }
++    }
++
++private:
++    Heart *m_heart;
++};
++
++QJsonValue stalls() // since the last time
++{
++    QMutexLocker lock(&s_mutex);
++    QJsonObject delays;
++    for (auto it = s_delays.begin(); it != s_delays.end(); ++it) {
++        QList<int> &d = it.value();
++        std::sort(d.begin(), d.end());
++        delays[it.key()] = QJsonObject{{"n", d.size()}, {"median", d.at(d.size() / 2)},
++                                       {"p95", d.at(d.size() * 95 / 100)}, {"max", d.last()}};
++    }
++    s_delays.clear();
++    return QJsonObject{{"now", uptime()}, {"stalls", std::exchange(s_stalls, {})}, {"delays", delays}};
++}
++
++void startStallWatch()
++{
++    s_mainThread = gettid();
++    pthread_attr_t attr;
++    pthread_getattr_np(pthread_self(), &attr);
++    void *low = nullptr;
++    size_t size = 0;
++    pthread_attr_getstack(&attr, &low, &size);
++    pthread_attr_destroy(&attr);
++    s_stackLow = uintptr_t(low);
++    s_stackHigh = s_stackLow + size;
++    struct sigaction action{};
++    action.sa_sigaction = sample;
++    action.sa_flags = SA_SIGINFO | SA_RESTART;
++    sigaction(SIGURG, &action, nullptr);
++    auto heart = new Heart;
++    qApp->installEventFilter(heart);
++    (new Watcher(heart))->start();
++}
++
++} // namespace QtIde
 diff --git a/src/app/quarry_uitest.cpp b/src/app/quarry_uitest.cpp
 new file mode 100644
-index 00000000..6f8fe4a2
+index 00000000..7eed27d2
 --- /dev/null
 +++ b/src/app/quarry_uitest.cpp
-@@ -0,0 +1,325 @@
+@@ -0,0 +1,511 @@
 +// Copyright (C) 2026 Quarry contributors
 +// SPDX-License-Identifier: GPL-3.0-only WITH Qt-GPL-exception-1.0
 +
@@ -1860,15 +2144,26 @@ index 00000000..6f8fe4a2
 +//   touchmode on|off      as after a tap, or as after a key: Android then marks the focused view
 +//   highlight on|off      Android's own mark on the views Qt puts over text fields (off in Quarry);
 +//                         focuses the first of them anew
++//   find <text>           where list and tree items, buttons, tabs and labels with this text, and
++//                         widgets with this object name are on the screen; items are scrolled to
++//   focus                 the widget with the keyboard, and what's in it
++//   dialog <kind>         one of Qt's own dialogs: open, save, folder, color, font, message, text,
++//                         item, number, progress, print
++//   stalls                when the interface stopped, for how long and where (quarry_stalls.cpp)
 +//   close                 everything that is open on top of the main window
 +
 +#include <QAbstractButton>
 +#include <QAbstractItemView>
 +#include <QAction>
 +#include <QApplication>
++#include <QCheckBox>
++#include <QColorDialog>
 +#include <QDialog>
 +#include <QFile>
++#include <QFileDialog>
++#include <QFontDialog>
 +#include <QGroupBox>
++#include <QInputDialog>
 +#include <QHash>
 +#include <QJniEnvironment>
 +#include <QJniObject>
@@ -1880,17 +2175,26 @@ index 00000000..6f8fe4a2
 +#include <QMainWindow>
 +#include <QMenu>
 +#include <QMenuBar>
++#include <QMessageBox>
++#include <QPrintDialog>
++#include <QProgressDialog>
 +#include <QPointer>
 +#include <QRegularExpression>
 +#include <QScreen>
++#include <QScrollBar>
++#include <QTabBar>
 +#include <QTimer>
 +#include <QToolBar>
 +#include <QToolButton>
++#include <QTreeView>
 +#include <QtCore/qcoreapplication_platform.h>
 +
 +#include <functional>
 +
 +namespace QtIde {
++
++QJsonValue stalls(); // quarry_stalls.cpp
++void startStallWatch();
 +
 +static const char kDir[] = "/data/data/io.qtide/files/.qtide/uitest/";
 +
@@ -2015,6 +2319,157 @@ index 00000000..6f8fe4a2
 +    return out;
 +}
 +
++static QJsonObject placeOf(const QWidget *w, const QRect &rect, const QString &what)
++{
++    const QRect seen = rect.intersected(w->visibleRegion().boundingRect());
++    const QPoint c = w->mapToGlobal(seen.center());
++    const qreal ratio = w->devicePixelRatio(); // of Quarry's own scaling as well
++    const QPoint topLeft = w->mapToGlobal(rect.topLeft());
++    return {{"what", what}, {"class", w->metaObject()->className()}, {"name", w->objectName()},
++            {"seen", !seen.isEmpty()}, {"x", qRound(c.x() * ratio)}, {"y", qRound(c.y() * ratio)},
++            {"left", qRound(topLeft.x() * ratio)}, {"top", qRound(topLeft.y() * ratio)},
++            {"w", qRound(rect.width() * ratio)}, {"h", qRound(rect.height() * ratio)},
++            {"on", w->isEnabled()}};
++}
++
++static void collectItems(const QAbstractItemModel *m, const QModelIndex &parent, const QString &text,
++                         QList<QPersistentModelIndex> &found, int depth = 0)
++{
++    for (int row = 0; m && row < std::min(m->rowCount(parent), 3000); ++row) {
++        for (int column = 0; column < std::min(m->columnCount(parent), 12); ++column) {
++            const QModelIndex i = m->index(row, column, parent);
++            if (i.data().toString().trimmed() == text)
++                found << i;
++        }
++        const QModelIndex i = m->index(row, 0, parent);
++        if (i.isValid() && depth < 12 && m->hasChildren(i))
++            collectItems(m, i, text, found, depth + 1);
++    }
++}
++
++static bool isShown(QAbstractItemView *view, const QModelIndex &index)
++{
++    auto tree = qobject_cast<QTreeView *>(view);
++    for (QModelIndex i = index; tree && i.isValid() && i != view->rootIndex(); i = i.parent()) {
++        if (tree->isRowHidden(i.row(), i.parent()) || (i != index && !tree->isExpanded(i)))
++            return false;
++    }
++    return true;
++}
++
++// The first is scrolled to; the others are told only if they show as well.
++static void findItems(QAbstractItemView *view, const QString &text, QJsonArray &out)
++{
++    QList<QPersistentModelIndex> found;
++    collectItems(view->model(), view->rootIndex(), text, found);
++    found.removeIf([view](const QPersistentModelIndex &i) { return !i.isValid() || !isShown(view, i); });
++    if (found.isEmpty())
++        return;
++    const QModelIndex first = found.first();
++    view->scrollTo(first);
++    for (QWidget *up = view->parentWidget(); up; up = up->parentWidget()) { // lists in a list
++        auto area = qobject_cast<QAbstractScrollArea *>(up);
++        if (!area)
++            continue;
++        const QPoint at = view->viewport()->mapTo(up, view->visualRect(first).center());
++        if (at.y() < 20 || at.y() > area->viewport()->height() - 20)
++            area->verticalScrollBar()->setValue(area->verticalScrollBar()->value() + at.y()
++                                                - area->viewport()->height() / 2);
++    }
++    for (const QPersistentModelIndex &i : std::as_const(found)) {
++        if (!view->visualRect(i).isEmpty())
++            out.append(placeOf(view->viewport(), view->visualRect(i), "item"));
++    }
++}
++
++static QJsonArray find(const QString &text)
++{
++    QJsonArray out;
++    QList<QPointer<QWidget>> tops;
++    for (QWidget *top : QApplication::topLevelWidgets())
++        tops << top;
++    for (const QPointer<QWidget> &top : std::as_const(tops)) {
++        if (!top || !top->isVisible())
++            continue;
++        QList<QPointer<QWidget>> widgets{top};
++        for (QWidget *w : top->findChildren<QWidget *>())
++            widgets << w;
++        for (const QPointer<QWidget> &w : std::as_const(widgets)) { // scrolling can delete some
++            if (!w || !w->isVisible())
++                continue;
++            if (w->objectName() == text)
++                out.append(placeOf(w, w->rect(), "widget"));
++            else if (auto b = qobject_cast<QAbstractButton *>(w); b && plain(b->text()) == text)
++                out.append(placeOf(w, w->rect(), "button"));
++            else if (auto l = qobject_cast<QLabel *>(w); l && plain(l->text()) == text)
++                out.append(placeOf(w, w->rect(), "label"));
++            else if (!b && !l && !qobject_cast<QMenu *>(w)
++                     && (plain(w->property("text").toString()) == text
++                         || w->property("placeholderText").toString() == text
++                         || w->property("currentText").toString() == text))
++                out.append(placeOf(w, w->rect(), "text"));
++            if (auto tabs = qobject_cast<QTabBar *>(w)) {
++                for (int i = 0; i < tabs->count(); ++i)
++                    if (plain(tabs->tabText(i)) == text)
++                        out.append(placeOf(w, tabs->tabRect(i), "tab"));
++            }
++            if (auto menu = qobject_cast<QMenu *>(w)) {
++                for (QAction *a : menu->actions())
++                    if (plain(a->text()) == text)
++                        out.append(placeOf(w, menu->actionGeometry(a), QLatin1StringView(a->isEnabled() ? "menu" : "menu (off)")));
++            }
++            if (auto view = qobject_cast<QAbstractItemView *>(w))
++                findItems(view, text, out);
++        }
++    }
++    return out;
++}
++
++// Without waiting for it to be answered.
++static QJsonValue dialog(const QString &kind)
++{
++    QWidget *parent = mainWindow();
++    QDialog *d = nullptr;
++    if (kind == "open" || kind == "save" || kind == "folder") {
++        auto f = new QFileDialog(parent, QLatin1String(kind == "save" ? "Save As" : kind == "open" ? "Open File" : "Choose a Folder"),
++                                 "/data/data/io.qtide/files/home/projects", "C++ files (*.cpp *.h);;All files (*)");
++        f->setAcceptMode(kind == "save" ? QFileDialog::AcceptSave : QFileDialog::AcceptOpen);
++        f->setFileMode(kind == "folder" ? QFileDialog::Directory : QFileDialog::AnyFile);
++        d = f;
++    } else if (kind == "color") {
++        auto c = new QColorDialog(QColor("#E8841C"), parent);
++        c->setOption(QColorDialog::ShowAlphaChannel);
++        d = c;
++    } else if (kind == "font") {
++        d = new QFontDialog(QApplication::font(), parent);
++    } else if (kind == "message") {
++        auto m = new QMessageBox(QMessageBox::Warning, "Unsaved Changes", "The file main.cpp has unsaved changes.",
++                                 QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel, parent);
++        m->setInformativeText("Do you want to save your changes before closing the project?");
++        m->setDetailedText("main.cpp\nmainwindow.cpp");
++        m->setCheckBox(new QCheckBox("Do not ask again"));
++        d = m;
++    } else if (kind == "text" || kind == "item" || kind == "number") {
++        auto i = new QInputDialog(parent);
++        i->setLabelText("Name of the new branch, for example feature/login:");
++        if (kind == "item")
++            i->setComboBoxItems({"main", "widgets-app", "gh-pages"});
++        i->setInputMode(kind == "number" ? QInputDialog::IntInput : QInputDialog::TextInput);
++        d = i;
++    } else if (kind == "progress") {
++        auto p = new QProgressDialog("Copying 24 files…", "Cancel", 0, 100, parent);
++        p->setValue(40);
++        d = p;
++    } else if (kind == "print") {
++        d = new QPrintDialog(parent);
++    } else {
++        return "unknown";
++    }
++    d->setAttribute(Qt::WA_DeleteOnClose);
++    d->show();
++    return "ok";
++}
++
 +static int closeAll()
 +{
 +    int n = 0;
@@ -2050,6 +2505,20 @@ index 00000000..6f8fe4a2
 +        return windows();
 +    if (cmd == "close")
 +        return closeAll();
++    if (cmd == "find")
++        return find(arg);
++    if (cmd == "dialog")
++        return dialog(arg);
++    if (cmd == "focus") {
++        const QWidget *w = QApplication::focusWidget();
++        if (!w)
++            return "nothing";
++        QJsonObject o = placeOf(w, w->rect(), "focus");
++        o["text"] = w->property("text").toString().left(200);
++        return o;
++    }
++    if (cmd == "stalls")
++        return stalls();
 +    if (cmd == "log") { // e.g. "log qt.pointer*=true;qt.widgets.popup*=true", to logcat
 +        QLoggingCategory::setFilterRules(QString(arg).replace(';', '\n'));
 +        return "ok";
@@ -2148,6 +2617,7 @@ index 00000000..6f8fe4a2
 +
 +void startUiTest()
 +{
++    startStallWatch();
 +    auto timer = new QTimer(qApp);
 +    QObject::connect(timer, &QTimer::timeout, qApp, [] {
 +        QFile in(QString(kDir) + "in");
@@ -3783,6 +4253,43 @@ index 9b536c05..b0eec418 100644
      processinfo.cpp processinfo.h
      processinterface.cpp processinterface.h
      processreaper.cpp processreaper.h
+diff --git a/src/libs/utils/icon.cpp b/src/libs/utils/icon.cpp
+index 49194b26..ed9f4373 100644
+--- a/src/libs/utils/icon.cpp
++++ b/src/libs/utils/icon.cpp
+@@ -174,7 +174,7 @@ QIcon Icon::icon() const
+     if (m_style == None)
+         return QIcon(m_iconSourceList.constFirst().first.toFSPathString());
+ 
+-    const int maxDpr = qRound(qApp->devicePixelRatio());
++    const int maxDpr = qCeil(qApp->devicePixelRatio()); // 1.75 needs the icons for 2
+     if (maxDpr == m_lastDevicePixelRatio)
+         return m_lastIcon;
+ 
+@@ -208,7 +208,7 @@ QPixmap Icon::pixmap(QIcon::Mode iconMode) const
+         return QPixmap(StyleHelper::dpiSpecificImageFile(m_iconSourceList.constFirst().first.toFSPathString()));
+     } else {
+         const MasksAndColors masks =
+-                masksAndColors(m_iconSourceList, qRound(qApp->devicePixelRatio()));
++                masksAndColors(m_iconSourceList, qCeil(qApp->devicePixelRatio()));
+         const QPixmap combinedMask = Utils::combinedMask(masks, m_style);
+         return iconMode == QIcon::Disabled
+                 ? maskToColorAndAlpha(combinedMask, creatorColor(Theme::IconsDisabledColor))
+diff --git a/src/libs/utils/plaintextedit/plaintextedit.cpp b/src/libs/utils/plaintextedit/plaintextedit.cpp
+index d59c8310..3ce9eb15 100644
+--- a/src/libs/utils/plaintextedit/plaintextedit.cpp
++++ b/src/libs/utils/plaintextedit/plaintextedit.cpp
+@@ -1921,8 +1921,10 @@ void PlainTextEdit::keyPressEvent(QKeyEvent *e)
+ */
+ void PlainTextEdit::keyReleaseEvent(QKeyEvent *e)
+ {
++#ifndef Q_OS_ANDROID // a hardware key: Android would be asked with each of them
+     if (!isReadOnly())
+         d->handleSoftwareInputPanel();
++#endif
+ 
+ #ifdef QT_KEYPAD_NAVIGATION
+     if (QApplicationPrivate::keypadNavigationEnabled()) {
 diff --git a/src/libs/utils/qtcassert.cpp b/src/libs/utils/qtcassert.cpp
 index c139eb39..7edff549 100644
 --- a/src/libs/utils/qtcassert.cpp
@@ -3998,6 +4505,67 @@ index 00000000..0e4bc4fe
 +QTCREATOR_UTILS_EXPORT bool isBusy();
 +
 +} // namespace Utils::QuarryGit
+diff --git a/src/libs/utils/stylehelper.cpp b/src/libs/utils/stylehelper.cpp
+index 743ef9e3..73d7e128 100644
+--- a/src/libs/utils/stylehelper.cpp
++++ b/src/libs/utils/stylehelper.cpp
+@@ -752,6 +752,11 @@ void StyleHelper::setPanelWidgetSingleRow(QWidget *widget, bool value)
+ 
+ Qt::HighDpiScaleFactorRoundingPolicy StyleHelper::defaultHighDpiScaleFactorRoundingPolicy()
+ {
++#ifdef Q_OS_ANDROID
++    // qt-android-fullport: screens and display settings have scales in fine steps. Rounded, 1.4
++    // drew everything a third too small and 1.5 a third too large.
++    return Qt::HighDpiScaleFactorRoundingPolicy::Unset;
++#endif
+     return HostOsInfo::isMacHost() ? Qt::HighDpiScaleFactorRoundingPolicy::Unset
+                                    : Qt::HighDpiScaleFactorRoundingPolicy::Round;
+ }
+@@ -763,7 +768,7 @@ QIcon StyleHelper::getIconFromIconFont(const QString &fontName, const QList<Icon
+     QIcon icon;
+ 
+     for (const IconFontHelper &p : parameters) {
+-        const int maxDpr = qRound(qApp->devicePixelRatio());
++        const int maxDpr = qCeil(qApp->devicePixelRatio()); // 1.75 needs the icons for 2
+         for (int dpr = 1; dpr <= maxDpr; dpr++) {
+             QPixmap pixmap(p.size() * dpr);
+             pixmap.setDevicePixelRatio(dpr);
+@@ -793,7 +798,7 @@ QIcon StyleHelper::getIconFromIconFont(const QString &fontName, const QString &i
+     QIcon icon;
+     QSize size(iconSize, iconSize);
+ 
+-    const int maxDpr = qRound(qApp->devicePixelRatio());
++    const int maxDpr = qCeil(qApp->devicePixelRatio()); // 1.75 needs the icons for 2
+     for (int dpr = 1; dpr <= maxDpr; dpr++) {
+         QPixmap pixmap(size * dpr);
+         pixmap.setDevicePixelRatio(dpr);
+@@ -832,7 +837,7 @@ QIcon StyleHelper::getCursorFromIconFont(const QString &fontName, const QString
+     QIcon icon;
+     QSize size(iconSize, iconSize);
+ 
+-    const int maxDpr = qRound(qApp->devicePixelRatio());
++    const int maxDpr = qCeil(qApp->devicePixelRatio()); // 1.75 needs the icons for 2
+     for (int dpr = 1; dpr <= maxDpr; dpr++) {
+         QPixmap pixmap(size * dpr);
+         pixmap.setDevicePixelRatio(dpr);
+@@ -870,7 +875,7 @@ QString StyleHelper::dpiSpecificImageFile(const QString &fileName)
+     // See QIcon::addFile()
+     if (qApp->devicePixelRatio() > 1.0) {
+         const QString atDprfileName =
+-                imageFileWithResolution(fileName, qRound(qApp->devicePixelRatio()));
++                imageFileWithResolution(fileName, qCeil(qApp->devicePixelRatio()));
+         if (QFileInfo::exists(atDprfileName))
+             return atDprfileName;
+     }
+@@ -885,7 +890,7 @@ QString StyleHelper::imageFileWithResolution(const QString &fileName, int dpr)
+ QList<int> StyleHelper::availableImageResolutions(const QString &fileName)
+ {
+     QList<int> result;
+-    const int maxResolutions = qApp->devicePixelRatio();
++    const int maxResolutions = qCeil(qApp->devicePixelRatio());
+     for (int i = 1; i <= maxResolutions; ++i)
+         if (QFileInfo::exists(imageFileWithResolution(fileName, i)))
+             result.append(i);
 diff --git a/src/libs/utils/stylehelper.h b/src/libs/utils/stylehelper.h
 index e2b31a50..6159b358 100644
 --- a/src/libs/utils/stylehelper.h
@@ -4236,10 +4804,76 @@ index 50d69273..3cad58f3 100644
              // This hack forces it to use the correct filename for the apk file when installing
              // as a temporary fix until androiddeployqt gets the support. Since the --sign is
 diff --git a/src/plugins/android/androiddevice.cpp b/src/plugins/android/androiddevice.cpp
-index 249a97de..86858f6b 100644
+index 249a97de..6c4f89ea 100644
 --- a/src/plugins/android/androiddevice.cpp
 +++ b/src/plugins/android/androiddevice.cpp
-@@ -905,11 +905,20 @@ static void handleDevicesListChange(const QString &serialNumber)
+@@ -27,6 +27,7 @@
+ #include <QtTaskTree/QConditional>
+ #include <QtTaskTree/QSingleTaskTreeRunner>
+ 
++#include <utils/async.h>
+ #include <utils/devicefileaccess.h>
+ #include <utils/fileutils.h>
+ #include <utils/guard.h>
+@@ -46,6 +47,7 @@
+ #include <QMessageBox>
+ #include <QPushButton>
+ #include <QRegularExpression>
++#include <QSet>
+ #include <QTimer>
+ 
+ using namespace ProjectExplorer;
+@@ -874,6 +876,13 @@ void AndroidDevice::updateDeviceFileAccess()
+     DeviceState state = deviceState();
+     if (state == IDevice::DeviceReadyToUse) {
+         if (!d->m_fallbackFileAccess && !d->m_fileAccess) {
++#ifdef Q_OS_ANDROID
++            // qt-android-fullport: there's no bridge to deploy; finding that out asked the device
++            // over adb while the interface waited.
++            d->m_fallbackFileAccess = std::make_shared<AndroidFileAccess>(d->m_accessData);
++            setFileAccess(d->m_fallbackFileAccess);
++            return;
++#endif
+             d->m_fileAccess = std::make_shared<CmdBridge::FileAccess>();
+             CmdBridge::FileAccess::DeployResult initResult
+                 = d->m_fileAccess->deployAndInit(Core::ICore::libexecPath(), rootPath(), {});
+@@ -892,6 +901,35 @@ void AndroidDevice::updateDeviceFileAccess()
+     }
+ }
+ 
++#ifdef Q_OS_ANDROID
++// qt-android-fullport: what adb says about a device, read in another thread. A device that went to
++// sleep or out of reach keeps adb waiting for many seconds, and the whole interface with it.
++struct DeviceFacts
++{
++    QString avdName;
++    QString model;
++    QStringList abis;
++    int sdk = -1;
++};
++static QHash<QString, DeviceFacts> s_deviceFacts; // by serial number; interface thread only
++
++static DeviceFacts readDeviceFacts(const QString &serial)
++{
++    DeviceFacts facts;
++    if (serial.startsWith("emulator"))
++        facts.avdName = emulatorName(serial).section('\n', 0, 0).trimmed();
++    const QStringList lines = runAdbCommand(adbSelector(serial) << "shell"
++        << "getprop ro.product.model; getprop ro.product.cpu.abilist; getprop ro.build.version.sdk")
++                                  .stdOut.split('\n');
++    if (lines.size() == 3) {
++        facts.model = lines.at(0).trimmed();
++        facts.abis = lines.at(1).trimmed().split(',', Qt::SkipEmptyParts);
++        facts.sdk = lines.at(2).trimmed().toInt();
++    }
++    return facts;
++}
++#endif
++
+ static void handleDevicesListChange(const QString &serialNumber)
+ {
+     const QStringList serialBits = serialNumber.split('\t');
+@@ -905,11 +943,21 @@ static void handleDevicesListChange(const QString &serialNumber)
      // 0000001711201JEC207789 offline
      // emulator-5554 device
      QString dirtySerial = serialBits.first().trimmed();
@@ -4255,13 +4889,43 @@ index 249a97de..86858f6b 100644
 +    // qt-android-fullport: a phone with "adb tcpip 5555" shows up to an adb server on the
 +    // device itself as emulator-5554 (adb probes local port 5555 for emulators). Only a real
 +    // emulator has an AVD name; anything else is this device, connected over loopback.
-+    if (isEmulator && emulatorName(dirtySerial).trimmed().isEmpty())
++    const DeviceFacts facts = s_deviceFacts.value(dirtySerial);
++    if (isEmulator && facts.avdName.isEmpty())
 +        isEmulator = false;
 +#endif
  
      const QString &serial = dirtySerial;
      const QString stateStr = serialBits.at(1).trimmed();
-@@ -942,12 +951,15 @@ static void handleDevicesListChange(const QString &serialNumber)
+@@ -923,7 +971,11 @@ static void handleDevicesListChange(const QString &serialNumber)
+         state = IDevice::DeviceConnected;
+ 
+     if (isEmulator) {
++#ifdef Q_OS_ANDROID
++        const QString avdName = facts.avdName;
++#else
+         const QString avdName = emulatorName(serial);
++#endif
+         const Id avdId = Id(Constants::ANDROID_DEVICE_ID).withSuffix(':').withSuffix(avdName);
+         DeviceManager::setDeviceState(avdId, state);
+         if (IDevice::Ptr dev = DeviceManager::find(avdId)) {
+@@ -934,7 +986,16 @@ static void handleDevicesListChange(const QString &serialNumber)
+         updateDeviceFileAccess(avdId);
+     } else {
+         const Id id = Id(Constants::ANDROID_DEVICE_ID).withSuffix(':').withSuffix(serial);
++#ifdef Q_OS_ANDROID
++        QString displayName = facts.model.isEmpty() ? serial : facts.model;
++        const auto abis = [&facts](const QString &) { return facts.abis; };
++        const auto sdk = [&facts](const QString &) { return facts.sdk; };
++#else
+         QString displayName = AndroidConfig::getProductModel(serial);
++        const auto abis = &AndroidConfig::getAbis;
++        const auto sdk = &AndroidConfig::getSDKVersion;
++#endif
++        const bool named = displayName != serial;
+         // Check if the device is connected via WiFi. A sample serial of such devices can be
+         // like: "192.168.1.190:5555"
+         static const auto ipRegex = QRegularExpression(ipRegexStr + QStringLiteral(":(\\d{1,5})"));
+@@ -942,12 +1003,16 @@ static void handleDevicesListChange(const QString &serialNumber)
              displayName += QLatin1String(" (WiFi)");
  
          if (IDevice::Ptr dev = DeviceManager::find(id)) {
@@ -4274,16 +4938,28 @@ index 249a97de..86858f6b 100644
 +            // qt-android-fullport: a wireless device is reported "offline" first and "device" a
 +            // moment later, when its name can be read. Removing it for its new name, as this
 +            // did, left it out until some later report: Run then had no device.
-+            if (dev->displayName() != displayName) {
++            // Without an answer from it, it keeps the name it had.
++            if (dev->displayName() != displayName && named) {
 +                dev->setDisplayName(displayName);
-+                dev->setExtraData(Constants::AndroidCpuAbi, AndroidConfig::getAbis(serial));
-+                dev->setExtraData(Constants::AndroidSdk, AndroidConfig::getSDKVersion(serial));
++                dev->setExtraData(Constants::AndroidCpuAbi, abis(serial));
++                dev->setExtraData(Constants::AndroidSdk, sdk(serial));
 +            }
 +            DeviceManager::setDeviceState(id, state);
          } else {
              AndroidDevice *newDev = new AndroidDevice();
              newDev->setupId(IDevice::AutoDetected, id);
-@@ -967,6 +979,46 @@ static void handleDevicesListChange(const QString &serialNumber)
+@@ -956,8 +1021,8 @@ static void handleDevicesListChange(const QString &serialNumber)
+             newDev->setDeviceState(state);
+ 
+             newDev->updateSerialNumber(serial);
+-            newDev->setExtraData(Constants::AndroidCpuAbi, AndroidConfig::getAbis(serial));
+-            newDev->setExtraData(Constants::AndroidSdk, AndroidConfig::getSDKVersion(serial));
++            newDev->setExtraData(Constants::AndroidCpuAbi, abis(serial));
++            newDev->setExtraData(Constants::AndroidSdk, sdk(serial));
+ 
+             qCDebug(androidDeviceLog, "Registering new Android device id \"%s\".",
+                     newDev->id().toString().toUtf8().data());
+@@ -967,6 +1032,68 @@ static void handleDevicesListChange(const QString &serialNumber)
      }
  }
  
@@ -4307,9 +4983,31 @@ index 249a97de..86858f6b 100644
 +        const QStringList lines = QString::fromUtf8(buffer.mid(4, length)).split('\n', Qt::SkipEmptyParts);
 +        buffer.remove(0, 4 + length);
 +        QStringList present;
++        static QStringList s_latest; // the lines of the last list
++        static QSet<QString> s_reading;
++        s_latest = lines;
 +        for (const QString &line : lines) {
-+            present << line.section('\t', 0, 0).trimmed();
-+            handleDevicesListChange(line);
++            const QString serial = line.section('\t', 0, 0).trimmed();
++            present << serial;
++            const bool ready = line.section('\t', 1, 1).trimmed() == "device";
++            if (!ready || s_deviceFacts.contains(serial)) {
++                if (ready || s_deviceFacts.contains(serial) || !serial.startsWith("emulator"))
++                    handleDevicesListChange(line);
++                continue;
++            }
++            if (s_reading.contains(serial))
++                continue;
++            s_reading << serial;
++            Utils::asyncRun([serial] { return readDeviceFacts(serial); })
++                .then(Core::ICore::instance(), [serial](const DeviceFacts &facts) {
++                    s_reading.remove(serial);
++                    if (!facts.model.isEmpty())
++                        s_deviceFacts.insert(serial, facts);
++                    for (const QString &line : std::as_const(s_latest)) { // if it's still there
++                        if (line.section('\t', 0, 0).trimmed() == serial)
++                            handleDevicesListChange(line);
++                    }
++                });
 +        }
 +        QList<Id> gone;
 +        const QString prefix = QString(Constants::ANDROID_DEVICE_ID) + ':';
@@ -4330,7 +5028,7 @@ index 249a97de..86858f6b 100644
  static void modifyManufacturerTag(const FilePath &avdPath, TagModification modification)
  {
      if (!avdPath.exists())
-@@ -1143,9 +1195,16 @@ void AndroidDeviceManagerInstance::setupDevicesWatcher()
+@@ -1143,9 +1270,16 @@ void AndroidDeviceManagerInstance::setupDevicesWatcher()
          process.setEnvironment(AndroidConfig::toolsEnvironment());
          process.setStdErrLineCallback([](const QString &error) {
              qCDebug(androidDeviceLog) << "ADB device watcher error" << error; });
@@ -4442,10 +5140,121 @@ index e228b075..d5b12eb8 100644
          ProcessTask(onJdbSetup, onJdbDone).withTimeout(60s)
      };
 diff --git a/src/plugins/android/androidsdkmanager.cpp b/src/plugins/android/androidsdkmanager.cpp
-index b99ec96e..a6af68e6 100644
+index b99ec96e..944ecb94 100644
 --- a/src/plugins/android/androidsdkmanager.cpp
 +++ b/src/plugins/android/androidsdkmanager.cpp
-@@ -590,9 +590,35 @@ void AndroidSdkManagerPrivate::runDialogRecipe(const Storage<DialogStorage> &dia
+@@ -346,6 +346,13 @@ public:
+     const AndroidSdkPackageList &allPackages();
+ 
+     void reloadSdkPackages();
++    void usePackageListing(const QString &packageListing, bool commandSuccessful);
++#ifdef Q_OS_ANDROID
++    void listAvailablePackages();
++    bool m_wantAvailable = false;
++    std::unique_ptr<Process> m_listing;
++    QPointer<Spinner> m_spinner; // goes with its target
++#endif
+ 
+     void runDialogRecipe(const Storage<DialogStorage> &dialogStorage,
+                          const GroupItem &licenseRecipe, const GroupItem &continuationRecipe);
+@@ -506,6 +513,37 @@ static bool sdkManagerCommand(const QStringList &args, QString *output)
+     return proc.result() == ProcessResult::FinishedWithSuccess;
+ }
+ 
++#ifdef Q_OS_ANDROID
++// qt-android-fullport: what's installed, as "sdkmanager --list" writes it, from the packages' own
++// folders. sdkmanager is a Java program that asks Google's server first: 10 seconds and more, and
++// the whole interface waited for it when the first project was opened.
++static QString installedPackagesListing(const FilePath &sdk)
++{
++    QString out = "Installed packages:\n--------------------------------------\n";
++    const auto add = [&out](const FilePath &dir, const QString &id) {
++        const Result<QByteArray> properties = dir.pathAppended("source.properties").fileContents();
++        if (!properties)
++            return;
++        const auto value = [&properties](const char *key) {
++            for (const QByteArray &line : properties->split('\n'))
++                if (line.startsWith(key) && line.mid(qstrlen(key), 1) == "=")
++                    return QString::fromUtf8(line.mid(qstrlen(key) + 1).trimmed());
++            return QString();
++        };
++        const QString text = value("Pkg.Desc");
++        out += QString("%1\n    Description:        %2\n    Version:            %3\n    Installed Location: %4\n\n")
++                   .arg(id, text.isEmpty() ? id : text, value("Pkg.Revision"), dir.toFSPathString());
++    };
++    add(sdk / "platform-tools", "platform-tools");
++    add(sdk / "emulator", "emulator");
++    for (const char *kind : {"build-tools", "cmdline-tools", "ndk", "platforms", "sources", "cmake"}) {
++        for (const FilePath &dir : sdk.pathAppended(QLatin1String(kind)).dirEntries(QDir::Dirs | QDir::NoDotAndDotDot))
++            add(dir, QString("%1;%2").arg(QLatin1String(kind), dir.fileName()));
++    }
++    return out;
++}
++#endif
++
+ AndroidSdkManagerPrivate::AndroidSdkManagerPrivate(AndroidSdkManager &sdkManager)
+     : m_sdkManager(sdkManager)
+ {}
+@@ -540,10 +578,58 @@ void AndroidSdkManagerPrivate::reloadSdkPackages()
+         return;
+     }
+ 
++#ifdef Q_OS_ANDROID
++    spinner.reset();
++    m_listing.reset();
++    usePackageListing(installedPackagesListing(AndroidConfig::sdkLocation()), true);
++    if (m_wantAvailable)
++        listAvailablePackages();
++    return;
++#endif
+     QString packageListing;
+     QStringList args({"--list", "--verbose"});
+     args << AndroidConfig::sdkManagerToolArgs();
+     const bool commandSuccessful = sdkManagerCommand(args, &packageListing);
++    usePackageListing(packageListing, commandSuccessful);
++}
++
++#ifdef Q_OS_ANDROID
++// With what can be installed; the list from the folders is there until this one comes.
++void AndroidSdkManagerPrivate::listAvailablePackages()
++{
++    if (m_spinnerTarget) {
++        delete m_spinner;
++        m_spinner = new Spinner(SpinnerSize::Medium, m_spinnerTarget);
++        m_spinner->show();
++    }
++    m_listing.reset(new Process);
++    m_listing->setEnvironment(AndroidConfig::toolsEnvironment());
++    m_listing->setCommand({AndroidConfig::sdkManagerToolPath(),
++                           QStringList{"--list", "--verbose"} + AndroidConfig::sdkManagerToolArgs()
++                               + QStringList{sdkRootArg()}});
++    QObject::connect(m_listing.get(), &Process::done, &m_sdkManager, [this] {
++        delete m_spinner;
++        const QString listing = m_listing->allOutput();
++        const bool successful = m_listing->result() == ProcessResult::FinishedWithSuccess;
++        m_listing.release()->deleteLater();
++        if (successful || listing.contains("Available Packages:"))
++            usePackageListing(listing, successful);
++    });
++    m_listing->start();
++}
++
++void AndroidSdkManager::setAvailableWanted(bool wanted)
++{
++    if (m_d->m_wantAvailable == wanted)
++        return;
++    m_d->m_wantAvailable = wanted;
++    if (wanted)
++        m_d->listAvailablePackages();
++}
++#endif
++
++void AndroidSdkManagerPrivate::usePackageListing(const QString &packageListing, bool commandSuccessful)
++{
+     qDeleteAll(m_allPackages); // Must be done after the blocking command execution. See QTCREATORBUG-31920.
+     m_allPackages.clear();
+ 
+@@ -590,9 +676,35 @@ void AndroidSdkManagerPrivate::runDialogRecipe(const Storage<DialogStorage> &dia
      });
  }
  
@@ -4482,7 +5291,7 @@ index b99ec96e..a6af68e6 100644
      if (change.count() == 0)
          return;
  
-@@ -629,6 +655,10 @@ void AndroidSdkManager::runInstallationChange(const InstallationChange &change,
+@@ -629,6 +741,10 @@ void AndroidSdkManager::runInstallationChange(const InstallationChange &change,
  
  void AndroidSdkManager::runUpdate()
  {
@@ -4493,6 +5302,41 @@ index b99ec96e..a6af68e6 100644
      const Storage<DialogStorage> dialogStorage;
      m_d->runDialogRecipe(dialogStorage, licensesRecipe(dialogStorage), updateRecipe(dialogStorage));
  }
+diff --git a/src/plugins/android/androidsdkmanager.h b/src/plugins/android/androidsdkmanager.h
+index e5c3d5a4..4b768583 100644
+--- a/src/plugins/android/androidsdkmanager.h
++++ b/src/plugins/android/androidsdkmanager.h
+@@ -54,6 +54,9 @@ public:
+                                       = AndroidSdkPackage::Installed);
+     void refreshPackages();
+     void reloadPackages();
++#ifdef Q_OS_ANDROID
++    void setAvailableWanted(bool wanted); // not only the installed ones: takes a while
++#endif
+ 
+     bool packageListingSuccessful() const;
+ 
+diff --git a/src/plugins/android/androidsdkmanagerdialog.cpp b/src/plugins/android/androidsdkmanagerdialog.cpp
+index 7d5cf703..e7a64877 100644
+--- a/src/plugins/android/androidsdkmanagerdialog.cpp
++++ b/src/plugins/android/androidsdkmanagerdialog.cpp
+@@ -500,6 +500,16 @@ AndroidSdkManagerDialog::AndroidSdkManagerDialog()
+                                                        QHeaderView::Stretch);
+     packagesView->header()->setStretchLastSection(false);
+ 
++#ifdef Q_OS_ANDROID
++    // qt-android-fullport: opens at once with what's installed; the rest is listed when it's here.
++    sdkManager().setSpinnerTarget(packagesView);
++    sdkManager().setAvailableWanted(true);
++    connect(this, &QObject::destroyed, &sdkManager(), [] {
++        sdkManager().setAvailableWanted(false);
++        sdkManager().setSpinnerTarget(nullptr);
++    });
++#endif
++
+     using namespace Layouting;
+     Column {
+         Grid {
 diff --git a/src/plugins/android/androidsettingswidget.cpp b/src/plugins/android/androidsettingswidget.cpp
 index c155a422..1aff158f 100644
 --- a/src/plugins/android/androidsettingswidget.cpp
@@ -9385,8 +10229,91 @@ index 1787797b..820726fa 100644
      versiondialog.cpp
      versiondialog.h
      welcomepagehelper.cpp
+diff --git a/src/plugins/coreplugin/editormanager/editormanager.cpp b/src/plugins/coreplugin/editormanager/editormanager.cpp
+index 377827d1..f58bfded 100644
+--- a/src/plugins/coreplugin/editormanager/editormanager.cpp
++++ b/src/plugins/coreplugin/editormanager/editormanager.cpp
+@@ -2068,6 +2068,14 @@ void EditorManagerPrivate::addDocumentToRecentFiles(IDocument *document)
+ 
+ void EditorManagerPrivate::updateAutoSave()
+ {
++#ifdef Q_OS_ANDROID
++    // qt-android-fullport: Android stops apps without asking them, and what was typed since the
++    // last time is lost. Files without new changes are skipped, so it costs nothing.
++    if (systemSettings().autoSaveModifiedFiles()) {
++        d->m_autoSaveTimer->start(20 * 1000);
++        return;
++    }
++#endif
+     if (systemSettings().autoSaveModifiedFiles())
+         d->m_autoSaveTimer->start(systemSettings().autoSaveInterval() * (60 * 1000));
+     else
+@@ -2558,6 +2566,7 @@ void EditorManagerPrivate::editorAreaDestroyed(QObject *area)
+ void EditorManagerPrivate::autoSave()
+ {
+     QStringList errors;
++    bool saved = false;
+     // FIXME: the saving should be staggered
+     const QList<IDocument *> documents = DocumentModel::openedDocuments();
+     for (IDocument *document : documents) {
+@@ -2570,11 +2579,19 @@ void EditorManagerPrivate::autoSave()
+             continue;
+         if (Result<> res = document->autoSave(saveName); !res)
+             errors << res.error();
++        else
++            saved = true;
+     }
+     if (!errors.isEmpty())
+         QMessageBox::critical(ICore::dialogParent(),
+                               ::Core::Tr::tr("File Error"),
+                               errors.join(QLatin1Char('\n')));
++#ifdef Q_OS_ANDROID
++    if (!saved)
++        return;
++#else
++    Q_UNUSED(saved)
++#endif
+     emit m_instance->autoSaved();
+ }
+ 
+diff --git a/src/plugins/coreplugin/editormanager/editormanager_p.h b/src/plugins/coreplugin/editormanager/editormanager_p.h
+index c3297b9c..a71d07a0 100644
+--- a/src/plugins/coreplugin/editormanager/editormanager_p.h
++++ b/src/plugins/coreplugin/editormanager/editormanager_p.h
+@@ -132,6 +132,7 @@ public:
+     static QString placeholderText();
+ 
+     static void updateAutoSave();
++    static void autoSave();
+ 
+     static void handleFileRenamed(
+         const Utils::FilePath &originalFilePath,
+@@ -187,7 +188,6 @@ private:
+ 
+     static void gotoLastEditLocation();
+ 
+-    static void autoSave();
+     static void handleContextChange(const QList<Core::IContext *> &context);
+ 
+     static void closeAllEditorsExceptVisible();
+diff --git a/src/plugins/coreplugin/editortoolbar.cpp b/src/plugins/coreplugin/editortoolbar.cpp
+index d278e2d0..bc4b473b 100644
+--- a/src/plugins/coreplugin/editortoolbar.cpp
++++ b/src/plugins/coreplugin/editortoolbar.cpp
+@@ -141,7 +141,11 @@ EditorToolBar::EditorToolBar(QWidget *parent) :
+     d->m_editorList->setProperty(Utils::StyleHelper::C_NOT_ELIDE_ASTERISK, true);
+     d->m_editorList->setProperty(Utils::StyleHelper::C_ELIDE_MODE, Qt::ElideMiddle);
+     d->m_editorList->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
++#ifdef Q_OS_ANDROID
++    d->m_editorList->setMinimumContentsLength(12); // the form editor has many buttons beside it
++#else
+     d->m_editorList->setMinimumContentsLength(20);
++#endif
+     d->m_editorList->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+     d->m_editorList->setModel(DocumentModel::model());
+     d->m_editorList->setMaxVisibleItems(40);
 diff --git a/src/plugins/coreplugin/icore.cpp b/src/plugins/coreplugin/icore.cpp
-index ad7b2eac..67c997c4 100644
+index ad7b2eac..c54dae69 100644
 --- a/src/plugins/coreplugin/icore.cpp
 +++ b/src/plugins/coreplugin/icore.cpp
 @@ -41,6 +41,7 @@
@@ -9420,7 +10347,7 @@ index ad7b2eac..67c997c4 100644
      static const QString br = QLatin1String("<br/>");
      const auto wrapBr = [](const QString &s) { return s.isEmpty() ? QString() : br + s + br; };
      const QStringList additionalInfoLines = ICore::additionalAboutInformation();
-@@ -1338,6 +1348,22 @@ void ICorePrivate::init()
+@@ -1338,6 +1348,24 @@ void ICorePrivate::init()
  
      m_mainwindow = new MainWindow;
  
@@ -9434,8 +10361,10 @@ index ad7b2eac..67c997c4 100644
 +                         if (state != Qt::ApplicationActive
 +                             && !ExtensionSystem::PluginManager::isShuttingDown())
 +                             QTimer::singleShot(0, ICore::instance(), [] {
-+                                 if (!ExtensionSystem::PluginManager::isShuttingDown())
-+                                     ICore::saveSettings(ICore::ModeChanged);
++                                 if (ExtensionSystem::PluginManager::isShuttingDown())
++                                     return;
++                                 EditorManagerPrivate::autoSave(); // edits that aren't saved yet
++                                 ICore::saveSettings(ICore::ModeChanged);
 +                             });
 +                     });
 +#endif
@@ -9443,7 +10372,7 @@ index ad7b2eac..67c997c4 100644
      m_progressManager = new ProgressManagerPrivate;
      m_jsExpander = JsExpander::createGlobalJsExpander();
      m_vcsManager = new VcsManager;
-@@ -1430,7 +1456,10 @@ void ICorePrivate::init()
+@@ -1430,7 +1458,10 @@ void ICorePrivate::init()
          using namespace std::chrono_literals;
          m_trimTimer.setInterval(60s);
          // glibc may not actually free memory in free().
@@ -9455,7 +10384,7 @@ index ad7b2eac..67c997c4 100644
          connect(&m_trimTimer, &QTimer::timeout, this, [] { malloc_trim(0); });
  #endif
      }
-@@ -2130,7 +2159,18 @@ void ICorePrivate::registerDefaultActions()
+@@ -2130,7 +2161,18 @@ void ICorePrivate::registerDefaultActions()
      contactAction.setText(Tr::tr("Contact..."));
      contactAction.addToContainer(Constants::M_HELP, Constants::G_HELP_ABOUT);
      contactAction.setEnabled(true);
@@ -9474,7 +10403,7 @@ index ad7b2eac..67c997c4 100644
  
      // About sep
      if (!HostOsInfo::isMacHost()) { // doesn't have the "About" actions in the Help menu
-@@ -2563,8 +2603,17 @@ void ICorePrivate::changeLog()
+@@ -2563,8 +2605,17 @@ void ICorePrivate::changeLog()
  
      auto versionCombo = new QComboBox;
      versionCombo->setMinimumWidth(80);
@@ -9492,7 +10421,7 @@ index ad7b2eac..67c997c4 100644
      dialog = new LogDialog(ICore::dialogParent());
      auto showInExplorer = new QPushButton(FileUtils::msgGraphicalShellAction());
      auto textEdit = new MarkdownView();
-@@ -2667,8 +2716,14 @@ void ICorePrivate::restoreWindowState()
+@@ -2667,8 +2718,14 @@ void ICorePrivate::restoreWindowState()
      NANOTRACE_SCOPE("Core", "MainWindow::restoreWindowState");
      QtcSettings *settings = &userSettings();
      settings->beginGroup(settingsGroup);
@@ -9508,7 +10437,7 @@ index ad7b2eac..67c997c4 100644
      settings->endGroup();
  
 diff --git a/src/plugins/coreplugin/manhattanstyle.cpp b/src/plugins/coreplugin/manhattanstyle.cpp
-index bea17b0a..31090eff 100644
+index bea17b0a..f693e6bc 100644
 --- a/src/plugins/coreplugin/manhattanstyle.cpp
 +++ b/src/plugins/coreplugin/manhattanstyle.cpp
 @@ -113,6 +113,17 @@ bool lightColored(const QWidget *widget)
@@ -9529,7 +10458,27 @@ index bea17b0a..31090eff 100644
  static bool isDarkFusionStyle(const QStyle *style)
  {
      return creatorTheme()->colorScheme() == Qt::ColorScheme::Dark
-@@ -674,7 +685,8 @@ void ManhattanStyle::drawPrimitive(PrimitiveElement element, const QStyleOption
+@@ -207,6 +218,19 @@ int ManhattanStyle::pixelMetric(PixelMetric metric, const QStyleOption *option,
+     int retval = QProxyStyle::pixelMetric(metric, option, widget);
+ 
+     switch (metric) {
++#ifdef Q_OS_ANDROID
++    // As large as the text beside them, which is larger than on a desktop.
++    case PM_IndicatorWidth:
++    case PM_IndicatorHeight:
++    case PM_ExclusiveIndicatorWidth:
++    case PM_ExclusiveIndicatorHeight:
++        if (option && !isPlainStyled(widget))
++            retval = qMax(retval, option->fontMetrics.height() * 5 / 6);
++        break;
++    case PM_ToolBarExtensionExtent: // "more", when a menu bar or a toolbar doesn't fit
++        retval = 24;
++        break;
++#endif
+ #ifdef Q_OS_MACOS
+     case PM_MenuButtonIndicator:
+         if (widget && option && option->type == QStyleOption::SO_ToolButton)
+@@ -674,7 +698,8 @@ void ManhattanStyle::drawPrimitive(PrimitiveElement element, const QStyleOption
                   || element == PE_IndicatorCheckBox
                   || element == PE_IndicatorTabClose
                   || (element == PE_PanelButtonTool && (option->state & State_On)))
@@ -9902,6 +10851,63 @@ index 00000000..17e13164
 +void showQuarryContact();  // Help > Contact
 +
 +} // namespace Core::Internal
+diff --git a/src/plugins/coreplugin/session.cpp b/src/plugins/coreplugin/session.cpp
+index b75243a7..ba4bc3ce 100644
+--- a/src/plugins/coreplugin/session.cpp
++++ b/src/plugins/coreplugin/session.cpp
+@@ -406,8 +406,13 @@ static QString determineSessionToRestoreAtStartup()
+         }
+     }
+     // Handle settings only after command line arguments:
+-    if (d->m_isAutoRestoreLastSession)
++    if (d->m_isAutoRestoreLastSession) {
++#ifdef Q_OS_ANDROID
++        if (SessionManager::startupSession().isEmpty() && sessions.contains(DEFAULT_SESSION))
++            return DEFAULT_SESSION; // forgotten by an earlier version
++#endif
+         return SessionManager::startupSession();
++    }
+     return {};
+ }
+ 
+@@ -478,9 +483,16 @@ void SessionManagerPrivate::saveSettings()
+     for (auto it = d->m_lastActiveTimes.cbegin(); it != d->m_lastActiveTimes.cend(); ++it)
+         times.insert(it.key(), it.value());
+     s->setValue(LAST_ACTIVE_TIMES_KEY, times);
++#ifdef Q_OS_ANDROID
++    // qt-android-fullport: settings are saved whenever Quarry leaves the foreground, also while it
++    // is starting and has no session yet: that forgot which one to load, for good.
++    if (SessionManager::isDefaultVirgin()) {
++    } else {
++#else
+     if (SessionManager::isDefaultVirgin()) {
+         s->remove(STARTUPSESSION_KEY);
+     } else {
++#endif
+         s->setValue(STARTUPSESSION_KEY, SessionManager::activeSession());
+         s->setValue(LASTSESSION_KEY, SessionManager::activeSession());
+     }
+@@ -602,6 +614,20 @@ QString SessionManager::startupSession()
+ 
+ void SessionManager::markSessionFileDirty()
+ {
++#ifdef Q_OS_ANDROID
++    // qt-android-fullport: an app can be gone at any moment. Not only when it's left.
++    static QTimer *soon = nullptr;
++    if (!soon) {
++        soon = new QTimer(SessionManager::instance());
++        soon->setSingleShot(true);
++        soon->setInterval(3000);
++        QObject::connect(soon, &QTimer::timeout, SessionManager::instance(), [] {
++            if (!PluginManager::isShuttingDown() && !SessionManager::isLoadingSession())
++                ICore::saveSettings(ICore::ModeChanged); // recent projects too
++        });
++    }
++    soon->start();
++#endif
+     d->m_virginSession = false;
+ }
+ 
 diff --git a/src/plugins/coreplugin/versiondialog.cpp b/src/plugins/coreplugin/versiondialog.cpp
 index b7026adf..e73bdcd1 100644
 --- a/src/plugins/coreplugin/versiondialog.cpp
@@ -9943,6 +10949,52 @@ index cb1b6e25..8bbe89f7 100644
      const std::optional<quint64> totalRam = Utils::HostOsInfo::totalMemoryInstalledInBytes();
      return !totalRam || *totalRam >= minRam;
  }
+diff --git a/src/plugins/cppeditor/cppeditordocument.cpp b/src/plugins/cppeditor/cppeditordocument.cpp
+index 5709918f..4db19f4c 100644
+--- a/src/plugins/cppeditor/cppeditordocument.cpp
++++ b/src/plugins/cppeditor/cppeditordocument.cpp
+@@ -23,6 +23,9 @@
+ 
+ #include <cplusplus/ASTPath.h>
+ 
++#include <projectexplorer/buildsystem.h>
++#include <projectexplorer/project.h>
++
+ #include <projectexplorer/projectexplorer.h>
+ #include <projectexplorer/projectexplorerconstants.h>
+ #include <projectexplorer/projectmanager.h>
+@@ -50,6 +53,20 @@
+ 
+ const char NO_PROJECT_CONFIGURATION[] = "NoProject";
+ 
++// The warning came up for each file of a project that was just created or opened, and went away
++// when the project was configured.
++static bool inProjectBeingRead(const Utils::FilePath &file)
++{
++    for (const ProjectExplorer::Project *project : ProjectExplorer::ProjectManager::projects()) {
++        if (!file.isChildOf(project->projectDirectory()))
++            continue;
++        const ProjectExplorer::BuildSystem *bs = project->activeBuildSystem();
++        if (bs && (bs->isParsing() || bs->isWaitingForParse() || !bs->hasParsingData()))
++            return true;
++    }
++    return false;
++}
++
+ using namespace ProjectExplorer;
+ using namespace TextEditor;
+ using namespace Utils;
+@@ -654,7 +671,9 @@ BaseEditorDocumentProcessor *CppEditorDocument::Private::processor()
+         connect(m_processor.data(), &BaseEditorDocumentProcessor::projectPartInfoUpdated, q,
+                 [this](const ProjectPartInfo &info) {
+                     const bool hasProjectPart = !(info.hints & ProjectPartInfo::IsFallbackMatch);
+-                    q->minimizableInfoBars()->setInfoVisible(NO_PROJECT_CONFIGURATION, !hasProjectPart);
++                    q->minimizableInfoBars()->setInfoVisible(NO_PROJECT_CONFIGURATION,
++                                                             !hasProjectPart
++                                                                 && !inProjectBeingRead(q->filePath()));
+                     updateInfoBarEntryIfVisible();
+                     m_parseContextModel.update(info);
+                     const bool isAmbiguous = info.hints & ProjectPartInfo::IsAmbiguousMatch;
 diff --git a/src/plugins/debugger/debuggerplugin.cpp b/src/plugins/debugger/debuggerplugin.cpp
 index d11ba508..8551bc0f 100644
 --- a/src/plugins/debugger/debuggerplugin.cpp
@@ -9961,11 +11013,96 @@ index d11ba508..8551bc0f 100644
      m_attachToLastCoreAction.setEnabled(Utils::HostOsInfo::isLinuxHost());
  
      m_attachToRemoteServerAction.setEnabled(true);
+diff --git a/src/plugins/designer/CMakeLists.txt b/src/plugins/designer/CMakeLists.txt
+index 6e382027..3eb72a30 100644
+--- a/src/plugins/designer/CMakeLists.txt
++++ b/src/plugins/designer/CMakeLists.txt
+@@ -50,6 +50,7 @@ add_qtc_plugin(Designer
+     formtemplatewizardpage.cpp formtemplatewizardpage.h
+     formwindoweditor.cpp formwindoweditor.h
+     formwindowfile.cpp formwindowfile.h
++    projectcomponents.cpp projectcomponents.h
+     qtcreatorintegration.cpp qtcreatorintegration.h
+     qtdesignerformclasscodegenerator.cpp qtdesignerformclasscodegenerator.h
+     resourcehandler.cpp resourcehandler.h
+diff --git a/src/plugins/designer/designerplugin.cpp b/src/plugins/designer/designerplugin.cpp
+index 5797be40..3f0b3173 100644
+--- a/src/plugins/designer/designerplugin.cpp
++++ b/src/plugins/designer/designerplugin.cpp
+@@ -10,6 +10,8 @@
+ #include "qtdesignerformclasscodegenerator.h"
+ #include "settingspage.h"
+ 
++#include "projectcomponents.h"
++
+ #include <coreplugin/actionmanager/actioncontainer.h>
+ #include <coreplugin/actionmanager/actionmanager.h>
+ #include <coreplugin/actionmanager/command.h>
+@@ -28,6 +30,10 @@
+ #include <utils/mimeconstants.h>
+ #include <utils/mimeutils.h>
+ 
++#include <projectexplorer/projectexplorerconstants.h>
++
++#include <utils/utilsicons.h>
++
+ #include <QAction>
+ #include <QCoreApplication>
+ #include <QDebug>
+@@ -176,6 +182,19 @@ class DesignerPlugin final : public ExtensionSystem::IPlugin
+                                                      "FormEditor.FormSwitchSource", context);
+         cmd->setDefaultKeySequence(Tr::tr("Shift+F4"));
+         mformtools->addAction(cmd, Core::Constants::G_DEFAULT_THREE);
++
++        // Quarry: a form with its class, to use in other forms
++        auto newComponent = new QAction(Utils::Icons::PLUS_TOOLBAR.icon(), Tr::tr("New Component..."), this);
++        newComponent->setToolTip(Tr::tr("Makes a form with a class of its own, to use in other forms"));
++        cmd = ActionManager::registerAction(newComponent, "Designer.NewComponent");
++        connect(newComponent, &QAction::triggered, this, &createComponent);
++        mformtools->addAction(cmd, Core::Constants::G_DEFAULT_THREE);
++        for (const Id &menu : {Id(ProjectExplorer::Constants::M_PROJECTCONTEXT),
++                               Id(ProjectExplorer::Constants::M_SUBPROJECTCONTEXT)}) {
++            if (ActionContainer *container = ActionManager::actionContainer(menu))
++                container->addAction(cmd, ProjectExplorer::Constants::G_PROJECT_FILES);
++        }
++        ActionManager::actionContainer(Core::Constants::M_FILE)->addAction(cmd, Core::Constants::G_FILE_NEW);
+     }
+ 
+     void switchSourceForm()
+diff --git a/src/plugins/designer/editorwidget.cpp b/src/plugins/designer/editorwidget.cpp
+index 271bdadb..d6f351aa 100644
+--- a/src/plugins/designer/editorwidget.cpp
++++ b/src/plugins/designer/editorwidget.cpp
+@@ -75,6 +75,16 @@ void EditorWidget::resetToDefaultLayout()
+ 
+     for (QDockWidget *dockWidget : dockWidgetList)
+         dockWidget->show();
++#ifdef Q_OS_ANDROID
++    // qt-android-fullport: room for the values of properties and for the form itself. Actions, and
++    // signals and slots, take less of the height.
++    const int em = fontMetrics().height();
++    resizeDocks({m_designerDockWidgets[WidgetBoxSubWindow], m_designerDockWidgets[PropertyEditorSubWindow]},
++                {em * 11, em * 17}, Qt::Horizontal);
++    resizeDocks({m_designerDockWidgets[ObjectInspectorSubWindow], m_designerDockWidgets[PropertyEditorSubWindow]},
++                {em * 13, em * 27}, Qt::Vertical);
++    resizeDocks({m_designerDockWidgets[ActionEditorSubWindow]}, {em * 7}, Qt::Vertical);
++#endif
+ 
+     setTrackingEnabled(true);
+ }
 diff --git a/src/plugins/designer/formeditor.cpp b/src/plugins/designer/formeditor.cpp
-index ad97f177..6f63bb18 100644
+index ad97f177..3df2b8dc 100644
 --- a/src/plugins/designer/formeditor.cpp
 +++ b/src/plugins/designer/formeditor.cpp
-@@ -30,6 +30,7 @@
+@@ -7,6 +7,7 @@
+ #include "formeditor.h"
+ #include "formwindoweditor.h"
+ #include "formwindowfile.h"
++#include "projectcomponents.h"
+ #include "qtcreatorintegration.h"
+ #include "settingsmanager.h"
+ #include "settingspage.h"
+@@ -30,6 +31,7 @@
  #include <utils/qtcassert.h>
  #include <utils/qtcsettings.h>
  #include <utils/stringutils.h>
@@ -9973,7 +11110,7 @@ index ad97f177..6f63bb18 100644
  #include <utils/theme/theme.h>
  
  #include <aggregation/aggregate.h>
-@@ -52,6 +53,7 @@
+@@ -52,6 +54,7 @@
  #include <QDockWidget>
  #include <QElapsedTimer>
  #include <QKeySequence>
@@ -9981,7 +11118,7 @@ index ad97f177..6f63bb18 100644
  #include <QMenu>
  #include <QMessageBox>
  #include <QPainter>
-@@ -59,10 +61,19 @@
+@@ -59,10 +62,19 @@
  #include <QPrintDialog>
  #include <QPrinter>
  #include <QStyle>
@@ -10001,7 +11138,7 @@ index ad97f177..6f63bb18 100644
  #include <algorithm>
  
  static const char settingsGroupC[] = "Designer";
-@@ -165,6 +176,9 @@ public:
+@@ -165,6 +177,9 @@ public:
                             const QString &title, Id id);
  
      ActionContainer *createPreviewStyleMenu(QActionGroup *actionGroup);
@@ -10011,7 +11148,7 @@ index ad97f177..6f63bb18 100644
  
      void critical(const QString &errorMessage);
      void bindShortcut(Command *command, QAction *action);
-@@ -201,6 +215,11 @@ public:
+@@ -201,6 +216,11 @@ public:
      QAction *m_actionPreview = nullptr;
      QActionGroup *m_actionGroupPreviewInStyle = nullptr;
      QMenu *m_previewInStyleMenu = nullptr;
@@ -10023,7 +11160,15 @@ index ad97f177..6f63bb18 100644
      QAction *m_actionAboutPlugins = nullptr;
  
      Context m_contexts;
-@@ -631,6 +650,7 @@ void FormEditorData::setupActions()
+@@ -425,6 +445,7 @@ void FormEditorData::fullInit()
+         m_editorWidget);
+ 
+     setupViewActions();
++    setupProjectComponents(m_formeditor);
+ 
+     m_initStage = FullyInitialized;
+ }
+@@ -631,6 +652,7 @@ void FormEditorData::setupActions()
      ActionContainer *previewAC = createPreviewStyleMenu(m_actionGroupPreviewInStyle);
      m_previewInStyleMenu = previewAC->menu();
      mformtools->addMenu(previewAC);
@@ -10031,7 +11176,7 @@ index ad97f177..6f63bb18 100644
      setPreviewMenuEnabled(false);
  
      // Form settings
-@@ -659,6 +679,149 @@ void FormEditorData::setupActions()
+@@ -659,6 +681,150 @@ void FormEditorData::setupActions()
          });
  }
  
@@ -10133,6 +11278,7 @@ index ad97f177..6f63bb18 100644
 +        Tr::tr("Shows forms in the colors they have in dark mode, or else in light mode"));
 +    m_actionDarkForms->setCheckable(true);
 +    m_actionDarkForms->setChecked(m_formColorScheme == Qt::ColorScheme::Dark);
++    m_toolActionIds.push_back("Designer.NewComponent");
 +    m_toolActionIds.push_back("FormEditor.DarkForms");
 +    addToolAction(m_actionDarkForms, m_contexts, m_toolActionIds.back(), mformtools);
 +    connect(m_actionDarkForms, &QAction::toggled, this, [this](bool dark) {
@@ -10181,7 +11327,7 @@ index ad97f177..6f63bb18 100644
  QToolBar *FormEditorData::createEditorToolBar() const
  {
      QToolBar *editorToolBar = new QToolBar;
-@@ -715,6 +878,8 @@ void FormEditorData::setPreviewMenuEnabled(bool e)
+@@ -715,6 +881,8 @@ void FormEditorData::setPreviewMenuEnabled(bool e)
  {
      m_actionPreview->setEnabled(e);
      m_previewInStyleMenu->setEnabled(e);
@@ -10190,7 +11336,7 @@ index ad97f177..6f63bb18 100644
  }
  
  void FormEditorData::saveSettings(QtcSettings *s)
-@@ -786,7 +951,14 @@ IEditor *FormEditorData::createEditor()
+@@ -786,7 +954,14 @@ IEditor *FormEditorData::createEditor()
      m_fwm->closeAllPreviews();
      QDesignerFormWindowInterface *form = m_fwm->createFormWindow(nullptr);
      QTC_ASSERT(form, return nullptr);
@@ -10206,6 +11352,586 @@ index ad97f177..6f63bb18 100644
      connect(form, &QDesignerFormWindowInterface::toolChanged, this, [this, form](int index) {
          toolChanged(form, index);
      });
+diff --git a/src/plugins/designer/formwindowfile.cpp b/src/plugins/designer/formwindowfile.cpp
+index e4a2dcd0..fcbc8237 100644
+--- a/src/plugins/designer/formwindowfile.cpp
++++ b/src/plugins/designer/formwindowfile.cpp
+@@ -4,6 +4,7 @@
+ #include "formwindowfile.h"
+ #include "qtcreatorintegration.h"
+ #include "designerconstants.h"
++#include "projectcomponents.h"
+ #include "resourcehandler.h"
+ 
+ #include <utils/filepath.h>
+@@ -64,6 +65,7 @@ Result<> FormWindowFile::open(const FilePath &filePath, const FilePath &realFile
+     str.setData(contentsBA);
+     str.open(QIODevice::ReadOnly);
+     QString errorString;
++    updateProjectComponents(filePath.absoluteFilePath());
+     if (!form->setContents(&str, &errorString))
+         return ResultError(errorString);
+     form->setDirty(filePath != realFilePath);
+@@ -100,6 +102,7 @@ Result<> FormWindowFile::saveImpl(const FilePath &filePath, SaveOption option)
+     m_formWindow->setDirty(false);
+     setFilePath(filePath);
+     updateIsModified();
++    checkComponentIncludes(this, contents());
+ 
+     return ResultOk;
+ }
+diff --git a/src/plugins/designer/projectcomponents.cpp b/src/plugins/designer/projectcomponents.cpp
+new file mode 100644
+index 00000000..087cebb5
+--- /dev/null
++++ b/src/plugins/designer/projectcomponents.cpp
+@@ -0,0 +1,511 @@
++// Copyright (C) 2026 Quarry contributors
++// SPDX-License-Identifier: GPL-3.0-only WITH Qt-GPL-exception-1.0
++
++#include "projectcomponents.h"
++
++#include "designertr.h"
++#include "cpp/formclasswizardparameters.h"
++#include "formwindowfile.h"
++#include "qtdesignerformclasscodegenerator.h"
++
++#include <coreplugin/documentmanager.h>
++#include <coreplugin/editormanager/documentmodel.h>
++#include <coreplugin/editormanager/editormanager.h>
++#include <coreplugin/editormanager/ieditor.h>
++#include <coreplugin/idocument.h>
++
++#include <coreplugin/icore.h>
++
++#include <cppeditor/cpptoolsreuse.h>
++
++#include <projectexplorer/project.h>
++#include <projectexplorer/projectexplorer.h>
++#include <projectexplorer/projectmanager.h>
++#include <projectexplorer/projectnodes.h>
++#include <projectexplorer/projecttree.h>
++
++#include <utils/infobar.h>
++
++#include <QDesignerFormEditorInterface>
++#include <QDesignerWidgetBoxInterface>
++
++#include <QComboBox>
++#include <QDateTime>
++#include <QDialog>
++#include <QDialogButtonBox>
++#include <QFormLayout>
++#include <QHash>
++#include <QLabel>
++#include <QLineEdit>
++#include <QMessageBox>
++#include <QPointer>
++#include <QPushButton>
++#include <QRegularExpression>
++#include <QTimer>
++#include <QVBoxLayout>
++#include <QVariantMap>
++#include <QXmlStreamReader>
++
++#include <functional>
++
++using namespace Core;
++using namespace ProjectExplorer;
++using namespace Utils;
++
++namespace Designer::Internal {
++
++// Known to componentwidget_p.h and widgetboxtreewidget.cpp in Qt Designer.
++const char kFormsProperty[] = "_q_componentForms";
++const char kCategoryProperty[] = "_q_componentsCategory";
++
++static QPointer<QDesignerFormEditorInterface> s_core;
++
++struct Component
++{
++    QString className;
++    QString baseClass;
++    FilePath form;
++    QSize size;
++};
++
++// What the first lines of a form say. Kept until the file changes: this is asked often.
++static Component readForm(const FilePath &file)
++{
++    static QHash<FilePath, QPair<QDateTime, Component>> s_known;
++    const QDateTime modified = file.lastModified();
++    if (const auto it = s_known.constFind(file); it != s_known.cend() && it->first == modified)
++        return it->second;
++    Component c;
++    c.form = file;
++    if (const Result<QByteArray> text = file.fileContents(256 * 1024)) {
++        QXmlStreamReader xml(*text);
++        bool inWidget = false;
++        while (!xml.atEnd()) {
++            if (xml.readNext() != QXmlStreamReader::StartElement)
++                continue;
++            if (xml.name() == u"class" && !inWidget) {
++                c.className = xml.readElementText();
++            } else if (xml.name() == u"widget") {
++                if (inWidget)
++                    break; // the first one inside
++                inWidget = true;
++                c.baseClass = xml.attributes().value("class").toString();
++            } else if (inWidget && xml.name() == u"layout") {
++                break;
++            } else if (inWidget && xml.name() == u"width" && c.size.width() < 0) {
++                c.size.setWidth(xml.readElementText().toInt());
++            } else if (inWidget && xml.name() == u"height" && c.size.height() < 0) {
++                c.size.setHeight(xml.readElementText().toInt());
++                break;
++            }
++        }
++    }
++    s_known.insert(file, {modified, c});
++    return c;
++}
++
++// The header with the form's class, by the names Qt Creator and people give them.
++static FilePath headerFor(const Component &c, const FilePaths &headers)
++{
++    const QString plainName = c.className.section("::", -1);
++    const QRegularExpression declaration("\\bclass\\s+(\\w+\\s+)*" + QRegularExpression::escape(plainName)
++                                         + "\\b\\s*(final\\s*)?[:{]");
++    for (const FilePath &header : headers) {
++        const QString base = header.completeBaseName();
++        if (base.compare(c.form.completeBaseName(), Qt::CaseInsensitive) != 0
++            && base.compare(plainName, Qt::CaseInsensitive) != 0)
++            continue;
++        const Result<QByteArray> text = header.fileContents(256 * 1024);
++        if (text && declaration.match(QString::fromUtf8(*text)).hasMatch())
++            return header;
++    }
++    return {};
++}
++
++// The folder of the project file that builds this: headers are included from there.
++static FilePath buildFileDir(const FilePath &file, const FilePath &top)
++{
++    for (FilePath dir = file.parentDir(); dir.isChildOf(top) || dir == top; dir = dir.parentDir()) {
++        if (dir.pathAppended("CMakeLists.txt").exists() || !dir.dirEntries({{"*.pro"}, QDir::Files}).isEmpty())
++            return dir;
++    }
++    return top;
++}
++
++static QString widgetXml(const Component &c, const QString &include)
++{
++    QString name = c.className.section("::", -1);
++    name[0] = name.at(0).toLower();
++    const QSize size = c.size.isValid() ? c.size : QSize(200, 120);
++    return QString("<ui language=\"c++\"><widget class=\"%1\" name=\"%2\"><property name=\"geometry\"><rect>"
++                   "<x>0</x><y>0</y><width>%3</width><height>%4</height></rect></property></widget>"
++                   "<customwidgets><customwidget><class>%1</class><extends>%5</extends>"
++                   "<header>%6</header></customwidget></customwidgets></ui>")
++        .arg(c.className, name).arg(size.width()).arg(size.height()).arg(c.baseClass, include);
++}
++
++void updateProjectComponents(const FilePath &form)
++{
++    if (!s_core)
++        return;
++    const Project *project = ProjectManager::projectForFile(form);
++    QVariantMap forms = s_core->property(kFormsProperty).toMap(); // other projects' forms may be open
++    QDesignerWidgetBoxInterface::Category category(s_core->property(kCategoryProperty).toString());
++    qint64 stamp = 0;
++    // While the project is still being read, and without one: the forms beside this one.
++    FilePaths all = project ? project->files(Project::SourceFiles) : FilePaths();
++    if (all.isEmpty() && !form.isEmpty())
++        all = form.parentDir().dirEntries({{"*.ui", "*.h", "*.hpp", "*.hh", "*.hxx"}, QDir::Files});
++    if (!all.isEmpty()) {
++        FilePaths uis, headers;
++        for (const FilePath &file : all) {
++            const QString suffix = file.suffix();
++            if (suffix == "ui")
++                uis << file;
++            else if (suffix.startsWith('h'))
++                headers << file;
++        }
++        const FilePath top = project ? project->projectDirectory() : form.parentDir();
++        QList<QPair<QString, QString>> found;
++        for (const FilePath &ui : std::as_const(uis)) {
++            const Component c = readForm(ui);
++            if (c.className.isEmpty() || (c.baseClass != "QWidget" && c.baseClass != "QFrame"))
++                continue; // windows and dialogs aren't parts
++            const FilePath header = headerFor(c, headers);
++            if (header.isEmpty())
++                continue;
++            forms.insert(c.className, ui.toFSPathString());
++            stamp += ui.lastModified().toMSecsSinceEpoch();
++            if (ui != form)
++                found.append({c.className, widgetXml(c, header.relativePathFromDir(buildFileDir(header, top)))});
++        }
++        std::sort(found.begin(), found.end());
++        for (const auto &[name, xml] : std::as_const(found))
++            category.addWidget({name, xml, "widgets/widget.png", QDesignerWidgetBoxInterface::Widget::Default});
++    }
++    forms.insert(QString(), stamp); // so that a changed file counts as a change
++    s_core->setProperty(kFormsProperty, forms);
++
++    QDesignerWidgetBoxInterface *box = s_core->widgetBox();
++    if (!box)
++        return;
++    int index = -1;
++    for (int i = 0; i < box->categoryCount() && index < 0; ++i) {
++        if (box->category(i).name() == category.name())
++            index = i;
++    }
++    if (index >= 0) {
++        const auto same = [](const QDesignerWidgetBoxInterface::Category &a,
++                             const QDesignerWidgetBoxInterface::Category &b) {
++            if (a.widgetCount() != b.widgetCount())
++                return false;
++            for (int i = 0; i < a.widgetCount(); ++i)
++                if (a.widget(i).name() != b.widget(i).name() || a.widget(i).domXml() != b.widget(i).domXml())
++                    return false;
++            return true;
++        };
++        if (same(box->category(index), category))
++            return;
++        box->removeCategory(index);
++    }
++    if (category.widgetCount() > 0)
++        box->addCategory(category);
++}
++
++static bool isIdentifier(const QString &name)
++{
++    static const QRegularExpression identifier("^[A-Za-z_][A-Za-z0-9_]*$");
++    return identifier.match(name).hasMatch();
++}
++
++void createComponent()
++{
++    // Beside the form being edited, or in the project selected in the tree.
++    const FilePath current = EditorManager::currentDocument() ? EditorManager::currentDocument()->filePath()
++                                                              : FilePath();
++    Node *node = ProjectTree::nodeForFile(current);
++    if (!node)
++        node = ProjectTree::currentNode();
++    Project *project = node ? ProjectTree::projectForNode(node) : ProjectManager::startupProject();
++    if (!project || !project->rootProjectNode()) {
++        QMessageBox::information(ICore::dialogParent(), Tr::tr("New Component"),
++                                 project ? Tr::tr("%1 is still being read. Try again in a moment.")
++                                               .arg(project->displayName())
++                                         : Tr::tr("Open the project first that the component is for."));
++        return;
++    }
++    if (!node)
++        node = project->rootProjectNode();
++    FilePath dir = project->files(Project::SourceFiles).contains(current) ? current.parentDir()
++                                                                          : node->filePath();
++    if (!dir.isDir())
++        dir = dir.parentDir();
++    if (dir != project->projectDirectory() && !dir.isChildOf(project->projectDirectory()))
++        dir = project->projectDirectory();
++
++    QDialog dialog(ICore::dialogParent());
++    dialog.setWindowTitle(Tr::tr("New Component"));
++    auto text = new QLabel(Tr::tr("A form of its own with a class behind it. Once made, it's in the widget box "
++                                  "under My Components, to drag into other forms."));
++    text->setWordWrap(true);
++    auto name = new QLineEdit;
++    name->setPlaceholderText(Tr::tr("For example: StatCard"));
++    auto layout = new QComboBox;
++    layout->addItem(Tr::tr("From top to bottom"), "QVBoxLayout");
++    layout->addItem(Tr::tr("Side by side"), "QHBoxLayout");
++    layout->addItem(Tr::tr("In a grid"), "QGridLayout");
++    layout->addItem(Tr::tr("Freely, without a layout"), "");
++    auto kind = new QComboBox;
++    kind->addItem(Tr::tr("Widget, to use in other forms"), "QWidget");
++    kind->addItem(Tr::tr("Frame, with a border"), "QFrame");
++    kind->addItem(Tr::tr("Dialog"), "QDialog");
++    auto files = new QLabel;
++    files->setWordWrap(true);
++    auto buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
++    buttons->button(QDialogButtonBox::Ok)->setText(Tr::tr("Create"));
++    auto form = new QFormLayout;
++    form->addRow(Tr::tr("Class name:"), name);
++    form->addRow(Tr::tr("Kind:"), kind);
++    form->addRow(Tr::tr("Its parts:"), layout);
++    auto rows = new QVBoxLayout(&dialog);
++    rows->addWidget(text);
++    rows->addLayout(form);
++    rows->addWidget(files);
++    rows->addStretch();
++    rows->addWidget(buttons);
++    const QString headerSuffix = CppEditor::preferredCxxHeaderSuffix(project);
++    const QString sourceSuffix = CppEditor::preferredCxxSourceSuffix(project);
++    const auto paths = [&] {
++        const QString base = name->text().toLower();
++        return FilePaths{dir.pathAppended(base + '.' + headerSuffix), dir.pathAppended(base + '.' + sourceSuffix),
++                         dir.pathAppended(base + ".ui")};
++    };
++    const auto check = [&] {
++        QString problem;
++        QStringList names;
++        const FilePaths wanted = paths();
++        for (const FilePath &file : wanted) {
++            names << file.fileName();
++            if (problem.isEmpty() && file.exists() && !name->text().isEmpty())
++                problem = Tr::tr("%1 exists already.").arg(file.fileName());
++        }
++        if (!name->text().isEmpty() && !isIdentifier(name->text()))
++            problem = Tr::tr("Only letters, digits and _, and no digit first.");
++        const bool ok = problem.isEmpty() && !name->text().isEmpty();
++        files->setText(!problem.isEmpty() ? problem : ok ? Tr::tr("Makes %1.").arg(names.join(", ")) : QString());
++        buttons->button(QDialogButtonBox::Ok)->setEnabled(ok);
++    };
++    QObject::connect(name, &QLineEdit::textChanged, &dialog, check);
++    QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
++    QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
++    check();
++    name->setFocus();
++    dialog.resize(480, dialog.sizeHint().height());
++    if (dialog.exec() != QDialog::Accepted)
++        return;
++
++    const QString base = kind->currentData().toString(), layoutClass = layout->currentData().toString();
++    const FilePaths wanted = paths();
++    FormClassWizardParameters parameters;
++    parameters.className = name->text();
++    parameters.headerFile = wanted.at(0).fileName();
++    parameters.sourceFile = wanted.at(1).fileName();
++    parameters.uiFile = wanted.at(2).fileName();
++    parameters.path = dir;
++    QString inside;
++    if (!layoutClass.isEmpty()) {
++        QString layoutName = layoutClass.mid(1);
++        layoutName = layoutName.startsWith("VBox") ? QString("verticalLayout")
++                     : layoutName.startsWith("HBox") ? QString("horizontalLayout") : QString("gridLayout");
++        inside = QString("  <layout class=\"%1\" name=\"%2\"/>\n").arg(layoutClass, layoutName);
++    }
++    parameters.uiTemplate = QString("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<ui version=\"4.0\">\n <class>%1</class>\n"
++                                    " <widget class=\"%2\" name=\"%1\">\n  <property name=\"geometry\">\n   <rect>\n"
++                                    "    <x>0</x>\n    <y>0</y>\n    <width>400</width>\n    <height>300</height>\n   </rect>\n"
++                                    "  </property>\n  <property name=\"windowTitle\">\n   <string>%1</string>\n  </property>\n"
++                                    "%3 </widget>\n <resources/>\n <connections/>\n</ui>\n")
++                                .arg(parameters.className, base, inside);
++    QString header, source;
++    if (!QtDesignerFormClassCodeGenerator::generateCpp(parameters, &header, &source))
++        return;
++    const QStringList contents{header, source, parameters.uiTemplate};
++    for (int i = 0; i < 3; ++i) {
++        if (const Result<qint64> written = wanted.at(i).writeFileContents(contents.at(i).toUtf8()); !written) {
++            QMessageBox::warning(ICore::dialogParent(), Tr::tr("New Component"), written.error());
++            return;
++        }
++    }
++    FolderNode *target = node->asFolderNode() ? node->asFolderNode() : node->parentFolderNode();
++    while (target && !target->supportsAction(AddNewFile, target))
++        target = target->parentFolderNode();
++    if (!target) { // CMake's targets are below the project: the largest one is the application
++        int most = -1;
++        project->rootProjectNode()->forEachProjectNode([&target, &most](const ProjectNode *node) {
++            auto candidate = const_cast<ProjectNode *>(node);
++            int files = 0;
++            if (candidate->supportsAction(AddNewFile, candidate))
++                candidate->forEachNode([&files](FileNode *) { ++files; });
++            if (files > most && files > 0) {
++                most = files;
++                target = candidate;
++            }
++        });
++    }
++    FilePaths notAdded;
++    if (!target || !target->addFiles(wanted, &notAdded)) {
++        QMessageBox::warning(ICore::dialogParent(), Tr::tr("New Component"),
++                             Tr::tr("The files are made, but couldn't be added to the project file. Add them there "
++                                    "yourself:\n%1").arg(notAdded.toUserOutput("\n")));
++    }
++    EditorManager::openEditor(wanted.at(2));
++}
++
++// Double-clicked in a form.
++class OpenComponent final : public QObject
++{
++    using QObject::QObject;
++    bool eventFilter(QObject *core, QEvent *event) override
++    {
++        if (event->type() == QEvent::DynamicPropertyChange
++            && static_cast<QDynamicPropertyChangeEvent *>(event)->propertyName() == "_q_openComponent") {
++            const QString name = core->property("_q_openComponent").toString();
++            const QString form = core->property(kFormsProperty).toMap().value(name).toString();
++            if (!name.isEmpty() && !form.isEmpty()) {
++                QTimer::singleShot(0, this, [form] {
++                    EditorManager::openEditor(FilePath::fromString(form));
++                });
++            }
++        }
++        return false;
++    }
++};
++
++void setupProjectComponents(QDesignerFormEditorInterface *core)
++{
++    s_core = core;
++    core->installEventFilter(new OpenComponent(core));
++    core->setProperty(kCategoryProperty, Tr::tr("My Components"));
++    static QTimer timer;
++    timer.setSingleShot(true);
++    timer.setInterval(250);
++    QObject::connect(&timer, &QTimer::timeout, core, [] {
++        if (const auto form = qobject_cast<FormWindowFile *>(EditorManager::currentDocument()))
++            updateProjectComponents(form->filePath());
++    });
++    const auto soon = [] { timer.start(); };
++    QObject::connect(EditorManager::instance(), &EditorManager::currentEditorChanged, core, soon);
++    QObject::connect(EditorManager::instance(), &EditorManager::saved, core, soon);
++    QObject::connect(ProjectExplorerPlugin::instance(), &ProjectExplorerPlugin::fileListChanged, core, soon);
++}
++
++static void changeFile(const FilePath &file, const std::function<void(QString &)> &change)
++{
++    const Result<QByteArray> before = file.fileContents();
++    if (!before)
++        return;
++    QString text = QString::fromUtf8(*before);
++    change(text);
++    FileChangeBlocker blocker(file);
++    (void) file.writeFileContents(text.toUtf8());
++    if (IDocument *open = DocumentModel::documentForFilePath(file))
++        (void) open->reload(IDocument::FlagReload, IDocument::TypeContents);
++}
++
++static void offer(IDocument *document, Id id, const QString &text, const std::function<void()> &doIt)
++{
++    if (!document->infoBar()->canInfoBeAdded(id))
++        return;
++    InfoBarEntry info(id, text, InfoBarEntry::GlobalSuppression::Disabled);
++    info.addCustomButton(Tr::tr("Add It"), [document = QPointer(document), id, doIt] {
++        if (document)
++            document->infoBar()->removeInfo(id);
++        doIt();
++    });
++    document->infoBar()->addInfo(info);
++}
++
++// SVG icons show in the form editor, but in the application only if it links to Qt Svg.
++static void checkSvgIcons(IDocument *document, const QByteArray &contents, const FilePath &dir, const FilePath &top)
++{
++    const Id id("Designer.SvgIcons");
++    if (!contents.contains(".svg</"))
++        return;
++    FilePaths files{dir.pathAppended("CMakeLists.txt"), top.pathAppended("CMakeLists.txt")};
++    files += dir.dirEntries({{"*.pro", "*.pri"}, QDir::Files});
++    static const QRegularExpression has("\\bsvg\\b", QRegularExpression::CaseInsensitiveOption);
++    static const QRegularExpression target("(?:qt_add_executable|qt6_add_executable|add_executable)\\s*\\(\\s*([^\\s)]+)");
++    FilePath toChange;
++    for (const FilePath &file : std::as_const(files)) {
++        const Result<QByteArray> read = file.fileContents();
++        QString text = read ? QString::fromUtf8(*read) : QString();
++        text.remove(QRegularExpression("[\\w./-]+\\.svg")); // the icons themselves
++        if (text.contains(has)) {
++            document->infoBar()->removeInfo(id);
++            return;
++        }
++        if (toChange.isEmpty() && (file.suffix() == "pro" || text.contains(target)))
++            toChange = file;
++    }
++    if (toChange.isEmpty())
++        return;
++    offer(document, id, Tr::tr("This form has SVG icons. The application shows them only if it uses the Qt Svg module."),
++          [toChange] {
++              changeFile(toChange, [&toChange](QString &text) {
++                  if (!text.endsWith('\n'))
++                      text += '\n';
++                  text += toChange.suffix() == "pro"
++                              ? QString("\nQT += svg # for the forms' icons\n")
++                              : QString("\nfind_package(Qt6 REQUIRED COMPONENTS Svg) # for the forms' icons\n"
++                                        "target_link_libraries(%1 %2Qt6::Svg)\n")
++                                    // with or without a keyword, as the project does: CMake wants one way
++                                    .arg(target.match(text).captured(1),
++                                         text.contains(QRegularExpression("target_link_libraries\\s*\\([^)]*\\b"
++                                                                          "(PRIVATE|PUBLIC)\\b"))
++                                             ? QString("PRIVATE ") : QString());
++              });
++          });
++}
++
++// CMake's AUTOUIC puts the code made from a form in the build folder, where a header beside the
++// form isn't found, unless CMakeLists.txt says so. (qmake always does.)
++void checkComponentIncludes(IDocument *document, const QByteArray &contents)
++{
++    const Id id("Designer.ComponentIncludes");
++    const FilePath form = document->filePath();
++    const Project *project = ProjectManager::projectForFile(form);
++    if (!project || !s_core)
++        return;
++    checkSvgIcons(document, contents, buildFileDir(form, project->projectDirectory()), project->projectDirectory());
++    if (!contents.contains("<customwidget>"))
++        return;
++    const QVariantMap forms = s_core->property(kFormsProperty).toMap();
++    const QByteArray used = contents.mid(contents.indexOf("<customwidget>"));
++    const bool uses = std::any_of(forms.keyBegin(), forms.keyEnd(), [&used](const QString &name) {
++        return !name.isEmpty() && used.contains(QString("<class>%1</class>").arg(name).toUtf8());
++    });
++    const FilePath cmake = buildFileDir(form, project->projectDirectory()).pathAppended("CMakeLists.txt");
++    const FilePath topCMake = project->projectDirectory().pathAppended("CMakeLists.txt");
++    if (!uses || !cmake.exists())
++        return;
++    static const QRegularExpression has("CMAKE_INCLUDE_CURRENT_DIR|include_directories");
++    for (const FilePath &file : {cmake, topCMake}) {
++        const Result<QByteArray> text = file.fileContents();
++        if (text && QString::fromUtf8(*text).contains(has)) {
++            document->infoBar()->removeInfo(id);
++            return;
++        }
++    }
++    offer(document, id, Tr::tr("This form uses other forms of the project. The compiler finds their headers once "
++                               "CMakeLists.txt has CMAKE_INCLUDE_CURRENT_DIR."), [cmake] {
++        changeFile(cmake, [](QString &text) {
++            static const QRegularExpression project("^\\s*project\\s*\\([^)]*\\)[^\\n]*\\n",
++                                                    QRegularExpression::MultilineOption
++                                                        | QRegularExpression::CaseInsensitiveOption);
++            const auto match = project.match(text);
++            text.insert(match.hasMatch() ? match.capturedEnd() : 0,
++                        "\nset(CMAKE_INCLUDE_CURRENT_DIR ON) # forms find the headers of the project's widgets\n");
++        });
++    });
++}
++
++} // namespace Designer::Internal
+diff --git a/src/plugins/designer/projectcomponents.h b/src/plugins/designer/projectcomponents.h
+new file mode 100644
+index 00000000..1e3d5893
+--- /dev/null
++++ b/src/plugins/designer/projectcomponents.h
+@@ -0,0 +1,29 @@
++// Copyright (C) 2026 Quarry contributors
++// SPDX-License-Identifier: GPL-3.0-only WITH Qt-GPL-exception-1.0
++#pragma once
++
++#include <utils/filepath.h>
++
++QT_BEGIN_NAMESPACE
++class QDesignerFormEditorInterface;
++QT_END_NAMESPACE
++
++namespace Core { class IDocument; }
++
++namespace Designer::Internal {
++
++// Quarry: the project's own forms as widgets for its other forms. They're in the widget box, under
++// My Components, and look like what they are in the forms they're used in (componentwidget_p.h in
++// Qt Designer).
++void setupProjectComponents(QDesignerFormEditorInterface *core);
++
++// Asks for a name, makes the form and its class, and adds them to the project.
++void createComponent();
++
++// Before a form is loaded, so that the components in it are known.
++void updateProjectComponents(const Utils::FilePath &form);
++
++// After a form was saved: whether the compiler will find the headers of the components in it.
++void checkComponentIncludes(Core::IDocument *document, const QByteArray &contents);
++
++} // namespace Designer::Internal
 diff --git a/src/plugins/git/CMakeLists.txt b/src/plugins/git/CMakeLists.txt
 index 742843b4..4688cdcd 100644
 --- a/src/plugins/git/CMakeLists.txt
@@ -12558,6 +14284,42 @@ index 4ec942ac..4145d4c4 100644
      // If it's a relative path, we are done.
      if (buildDir.isRelativePath() && !buildDir.path().startsWith('%'))
          return buildDir;
+diff --git a/src/plugins/projectexplorer/gcctoolchain.cpp b/src/plugins/projectexplorer/gcctoolchain.cpp
+index 3980824b..9875056e 100644
+--- a/src/plugins/projectexplorer/gcctoolchain.cpp
++++ b/src/plugins/projectexplorer/gcctoolchain.cpp
+@@ -521,8 +521,10 @@ QString GccToolchain::version() const
+ 
+ FilePath GccToolchain::installDir() const
+ {
+-    if (m_installDir.isEmpty())
++#ifndef Q_OS_ANDROID // Clang doesn't tell, and starting it to ask made the interface wait
++    if (m_installDir.isEmpty() && !std::exchange(m_installDirAsked, true))
+         m_installDir = detectInstallDir();
++#endif
+     return m_installDir;
+ }
+ 
+@@ -1016,6 +1018,7 @@ void GccToolchain::resetToolchain(const FilePath &path)
+     m_supportedAbis = detectedAbis.supportedAbis;
+     m_originalTargetTriple = detectedAbis.originalTargetTriple;
+     m_installDir.clear();
++    m_installDirAsked = false;
+ 
+     if (m_supportedAbis.isEmpty())
+         setTargetAbiNoSignal(Abi());
+diff --git a/src/plugins/projectexplorer/gcctoolchain.h b/src/plugins/projectexplorer/gcctoolchain.h
+index 9e5938d5..f8086a40 100644
+--- a/src/plugins/projectexplorer/gcctoolchain.h
++++ b/src/plugins/projectexplorer/gcctoolchain.h
+@@ -143,6 +143,7 @@ private:
+     mutable HeaderPaths m_headerPaths;
+     mutable QString m_version;
+     mutable Utils::FilePath m_installDir;
++    mutable bool m_installDirAsked = false;
+ 
+     friend class Internal::GccToolchainConfigWidget;
+     friend class Internal::GccToolchainFactory;
 diff --git a/src/plugins/projectexplorer/kitmanager.cpp b/src/plugins/projectexplorer/kitmanager.cpp
 index 7a0cdfb2..d435d58a 100644
 --- a/src/plugins/projectexplorer/kitmanager.cpp

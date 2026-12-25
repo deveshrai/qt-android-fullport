@@ -1,0 +1,18 @@
+Android: optimize Qt for speed instead of size
+
+Qt builds itself with -Oz on Android, whatever is asked for.
+
+--- a/qtbase/cmake/QtCompilerOptimization.cmake
++++ b/qtbase/cmake/QtCompilerOptimization.cmake
+@@ -124,8 +124,9 @@
+         set(QT_CFLAGS_OPTIMIZE "-O2")
+         set(QT_CFLAGS_OPTIMIZE_FULL "-O3")
+     else()
+-        set(QT_CFLAGS_OPTIMIZE "-Oz")
+-        set(QT_CFLAGS_OPTIMIZE_FULL "-Oz")
++        # Quarry: speed, not size.
++        set(QT_CFLAGS_OPTIMIZE "-O2")
++        set(QT_CFLAGS_OPTIMIZE_FULL "-O3")
+     endif()
+ endif()
+ 

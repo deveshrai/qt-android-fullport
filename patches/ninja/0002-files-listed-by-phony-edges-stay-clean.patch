@@ -1,0 +1,65 @@
+A file listed by a phony edge is clean when it hasn't changed
+
+CMake (3.28 to 4.x) lists the headers made from forms (ui_*.h) in a phony edge that depends on the
+stamp of its AUTOMOC and AUTOUIC step. The stamp is renewed when any source file has changed, so
+every source file with a form was compiled again after a change in one of them: 50 instead of 1 in
+a project of 47 forms. On a tablet that's the difference between seconds and minutes.
+
+--- a/src/build.cc
++++ b/src/build.cc
+@@ -18,6 +18,7 @@
+ #include <errno.h>
+ #include <stdint.h>
+ #include <stdio.h>
++#include <sys/stat.h>
+ #include <stdlib.h>
+ 
+ #include <functional>
+@@ -744,7 +745,8 @@
+         }
+ 
+         if (edge->is_phony()) {
+-          if (!plan_.EdgeFinished(edge, Plan::kEdgeSucceeded, err)) {
++          if (!CleanUnchangedPhonyOutputs(edge, err) ||
++              !plan_.EdgeFinished(edge, Plan::kEdgeSucceeded, err)) {
+             Cleanup();
+             status_->BuildFinished();
+             return ExitFailure;
+@@ -820,6 +822,27 @@
+   return ExitSuccess;
+ }
+ 
++// Quarry: a phony edge can list files another command writes. CMake does so with the headers made
++// from forms (ui_*.h): they depend, by a phony edge, on the stamp of the step that looks for files
++// to run moc and uic on, which is renewed when any source file has changed. Everything that includes
++// such a header was then compiled again. If the file is still the one that was there, it's clean.
++bool Builder::CleanUnchangedPhonyOutputs(Edge* edge, string* err) {
++  if (config_.dry_run)
++    return true;
++  for (Node* output : edge->outputs_) {
++    struct stat st;
++    if (!output->dirty() || !output->exists() ||
++        stat(output->path().c_str(), &st) != 0 || !S_ISREG(st.st_mode))
++      continue;  // a name, or that of a folder
++    const TimeStamp before = output->mtime();
++    if (!output->Stat(disk_interface_, err))
++      return false;
++    if (output->mtime() == before && !plan_.CleanNode(&scan_, output, err))
++      return false;
++  }
++  return true;
++}
++
+ bool Builder::StartEdge(Edge* edge, string* err) {
+   METRIC_RECORD("StartEdge");
+   if (edge->is_phony())
+--- a/src/build.h
++++ b/src/build.h
+@@ -221,6 +221,7 @@
+   ExitStatus Build(std::string* err);
+ 
+   bool StartEdge(Edge* edge, std::string* err);
++  bool CleanUnchangedPhonyOutputs(Edge* edge, std::string* err);
+ 
+   /// Update status ninja logs following a command termination.
+   /// @return false if the build can not proceed further due to a fatal error.

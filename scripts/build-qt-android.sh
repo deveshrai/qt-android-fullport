@@ -16,10 +16,14 @@ BLD="$ROOT/build/qt-android"
 OUT="$ROOT/dist/qt/$QT_VER/android_arm64_v8a"
 MODULES="qtbase,qttasktree,qtshadertools,qtdeclarative,qtsvg,qttools,qt5compat,qtimageformats,qtmultimedia"
 
-# Apply our Qt patches (idempotent).
+# Apply our Qt patches, each once: the sources keep a list of those they have. (Trying them in
+# reverse to find out doesn't work, as later ones change the same lines again.)
+APPLIED="$SRC/.quarry-patches"
+touch "$APPLIED"
 for p in "$ROOT"/patches/qtbase/*.patch; do
-  if patch -d "$SRC" -p1 -R -s -f --dry-run < "$p" >/dev/null 2>&1; then continue; fi
+  grep -qxF "$(basename "$p")" "$APPLIED" && continue
   patch -d "$SRC" -p1 -N -s < "$p"
+  basename "$p" >> "$APPLIED"
 done
 
 mkdir -p "$BLD" && cd "$BLD"
@@ -29,8 +33,8 @@ mkdir -p "$BLD" && cd "$BLD"
   -android-ndk "$NDK" -android-sdk "$SDK" \
   -android-abis arm64-v8a \
   -qt-host-path "$HOST_QT" \
-  -submodules "$MODULES" \
-  -release -optimize-size -no-warnings-are-errors \
+  -submodules "$MODULES" -skip qtquick3d,qtquicktimeline,qtactiveqt \
+  -release -no-warnings-are-errors \
   -openssl-runtime \
   -nomake tests -nomake examples \
   -- -DOPENSSL_ROOT_DIR="$ROOT/dist/openssl" -DOPENSSL_INCLUDE_DIR="$ROOT/dist/openssl/include" \

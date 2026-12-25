@@ -1,0 +1,464 @@
+Designer: forms of the project as widgets in other forms
+
+A class Designer doesn't know, a promoted widget, was shown as an empty base class. The integration
+now tells which form belongs to which class, and Designer shows that form: in the form it's used in,
+in previews, and while it's dragged. Double-clicking it opens its form. The integration's category
+in the widget box comes first and isn't written to the user's file.
+
+--- /dev/null
++++ b/qttools/src/designer/src/lib/shared/componentwidget_p.h
+@@ -0,0 +1,193 @@
++// Copyright (C) 2026 Quarry contributors
++// SPDX-License-Identifier: LicenseRef-Qt-Commercial OR GPL-3.0-only WITH Qt-GPL-exception-1.0
++
++//
++//  W A R N I N G
++//  -------------
++//
++// This file is not part of the Qt API.  It exists for the convenience
++// of Qt Designer.  This header
++// file may change from version to version without notice, or even be removed.
++//
++// We mean it.
++//
++
++#ifndef COMPONENTWIDGET_P_H
++#define COMPONENTWIDGET_P_H
++
++// Quarry: a form of the project used as a widget in another form ("StatCard", made from
++// statcard.ui). Designer shows a class it doesn't know as its empty base class. The integration
++// tells where the forms of the project's classes are, in the core's property "_q_componentForms"
++// (a QVariantMap: class name -> .ui file), and these are then shown as what they are.
++
++#include "qdesigner_formbuilder_p.h"
++#include "widgetfactory_p.h"
++
++#include <QtDesigner/abstractformeditor.h>
++
++#include <QtWidgets/qframe.h>
++#include <QtWidgets/qlayout.h>
++#include <QtWidgets/qwidget.h>
++
++#include <QtCore/qcoreevent.h>
++#include <QtCore/qdatetime.h>
++#include <QtCore/qfile.h>
++#include <QtCore/qfileinfo.h>
++#include <QtCore/qlist.h>
++#include <QtCore/qpointer.h>
++#include <QtCore/qvariant.h>
++
++QT_BEGIN_NAMESPACE
++
++namespace qdesigner_internal {
++
++static constexpr char componentFormsPropertyC[] = "_q_componentForms";
++
++inline QString componentForm(const QDesignerFormEditorInterface *core, const QString &className)
++{
++    return core->property(componentFormsPropertyC).toMap().value(className).toString();
++}
++
++// The integration opens the component's own form when this property changes.
++inline void openComponentForm(QDesignerFormEditorInterface *core, const QString &className)
++{
++    core->setProperty("_q_openComponent", QVariant());
++    core->setProperty("_q_openComponent", className);
++}
++
++// Loads the form into the widget, and again when the file changes.
++class ComponentContent : public QObject
++{
++public:
++    ComponentContent(QDesignerFormEditorInterface *core, const QString &className, QWidget *widget,
++                     bool inForm)
++        : QObject(widget), m_core(core), m_className(className), m_widget(widget), m_inForm(inForm)
++    {
++        core->installEventFilter(this); // for changes of the property
++        load();
++    }
++
++    QSize sizeHint() const
++    {
++        return content && content->layout()
++            ? content->sizeHint().expandedTo(content->minimumSize()).boundedTo(content->maximumSize())
++            : QSize();
++    }
++    QSize minimumSizeHint() const
++    {
++        return content && content->layout()
++            ? content->minimumSizeHint().expandedTo(content->minimumSize()) : QSize();
++    }
++
++    bool eventFilter(QObject *, QEvent *event) override
++    {
++        if (event->type() == QEvent::DynamicPropertyChange
++            && static_cast<QDynamicPropertyChangeEvent *>(event)->propertyName() == componentFormsPropertyC) {
++            const QString file = componentForm(m_core, m_className);
++            if (file != m_file || QFileInfo(file).lastModified() != m_time) {
++                load();
++                m_widget->updateGeometry();
++            }
++        }
++        return false;
++    }
++
++    QPointer<QWidget> content;
++
++private:
++    void load()
++    {
++        static QStringList loading; // a form that contains itself would never end
++        delete content;
++        m_file = componentForm(m_core, m_className);
++        m_time = QFileInfo(m_file).lastModified();
++        QFile file(m_file);
++        if (loading.contains(m_file) || !file.open(QIODevice::ReadOnly))
++            return;
++        loading.append(m_file);
++        auto factory = qobject_cast<WidgetFactory *>(m_core->widgetFactory());
++        // As in a preview: without the grid and the frames around layouts of forms being edited.
++        QDesignerFormWindowInterface *formWindow = factory ? factory->currentFormWindow(nullptr) : nullptr;
++        NewFormWidgetFormBuilder builder(m_core);
++        builder.setWorkingDirectory(QFileInfo(m_file).absoluteDir());
++        content = builder.load(&file, nullptr);
++        if (factory)
++            factory->currentFormWindow(formWindow);
++        loading.removeLast();
++        if (!content)
++            return;
++        content->setParent(m_widget);
++        if (m_inForm) { // the form editor selects and moves the component, not its parts
++            content->setAttribute(Qt::WA_TransparentForMouseEvents);
++            const auto parts = content->findChildren<QWidget *>();
++            for (QWidget *part : parts)
++                part->setFocusPolicy(Qt::NoFocus);
++        }
++        content->setGeometry(m_widget->rect());
++        content->show();
++    }
++
++    QDesignerFormEditorInterface *m_core;
++    const QString m_className;
++    QWidget *m_widget;
++    const bool m_inForm;
++    QString m_file;
++    QDateTime m_time;
++};
++
++// Without Q_OBJECT: to Designer it is its base class, promoted.
++template <class Base>
++class ComponentWidget : public Base
++{
++public:
++    ComponentWidget(QDesignerFormEditorInterface *core, const QString &className, QWidget *parent,
++                    bool inForm)
++        : Base(parent), m_content(new ComponentContent(core, className, this, inForm))
++    {}
++
++    QSize sizeHint() const override
++    {
++        const QSize size = m_content->sizeHint();
++        return size.isValid() ? size : Base::sizeHint();
++    }
++    QSize minimumSizeHint() const override
++    {
++        const QSize size = m_content->minimumSizeHint();
++        return size.isValid() ? size : Base::minimumSizeHint();
++    }
++
++protected:
++    void resizeEvent(QResizeEvent *event) override
++    {
++        Base::resizeEvent(event);
++        if (m_content->content)
++            m_content->content->setGeometry(this->rect());
++    }
++    bool event(QEvent *event) override
++    {
++        if (event->type() == QEvent::LayoutRequest) // the content wants another size
++            this->updateGeometry();
++        return Base::event(event);
++    }
++
++private:
++    ComponentContent *m_content;
++};
++
++inline QWidget *createComponentWidget(QDesignerFormEditorInterface *core, const QString &className,
++                                      const QString &baseClass, QWidget *parent, bool inForm)
++{
++    if (componentForm(core, className).isEmpty())
++        return nullptr;
++    if (baseClass == u"QWidget")
++        return new ComponentWidget<QWidget>(core, className, parent, inForm);
++    if (baseClass == u"QFrame")
++        return new ComponentWidget<QFrame>(core, className, parent, inForm);
++    return nullptr;
++}
++
++} // namespace qdesigner_internal
++
++QT_END_NAMESPACE
++
++#endif // COMPONENTWIDGET_P_H
+--- a/qttools/src/designer/src/lib/shared/widgetfactory.cpp
++++ b/qttools/src/designer/src/lib/shared/widgetfactory.cpp
+@@ -3,6 +3,7 @@
+ // Qt-Security score:significant reason:default
+ 
+ #include "widgetfactory_p.h"
++#include "componentwidget_p.h"
+ #include "widgetdatabase_p.h"
+ #include "metadatabase_p.h"
+ #include "qlayout_widget_p.h"
+@@ -411,6 +412,13 @@
+         if (baseClass.isEmpty()) {
+             // Currently happens in the case of Q3-Support widgets
+             baseClass = fallBackBaseClass;
++        }
++        if (QWidget *component = createComponentWidget(core(), widgetName, baseClass, parentWidget, fw != nullptr)) {
++            item->setContainer(false); // its parts are in a form of their own
++            if (fw) // not the parts of components: their names are free in the form
++                promoteWidget(core(), component, widgetName);
++            w = component;
++            break;
+         }
+         if (QWidget *promotedWidget = createWidget(baseClass, parentWidget)) {
+             promoteWidget(core(), promotedWidget, widgetName);
+--- a/qttools/src/designer/src/lib/shared/qdesigner_taskmenu.cpp
++++ b/qttools/src/designer/src/lib/shared/qdesigner_taskmenu.cpp
+@@ -3,6 +3,7 @@
+ // Qt-Security score:significant reason:default
+ 
+ #include "qdesigner_taskmenu_p.h"
++#include "componentwidget_p.h"
+ #include "qdesigner_command_p.h"
+ #include "qdesigner_command2_p.h"
+ #include "richtexteditor_p.h"
+@@ -465,6 +466,15 @@
+ 
+             actions.append(d->m_separator);
+         }
++    }
++    // Quarry: a form of the project used as a widget
++    QDesignerFormEditorInterface *core = formWindow->core();
++    const QString className = WidgetFactory::classNameOf(core, d->m_widget);
++    if (!isMainContainer && !componentForm(core, className).isEmpty()) {
++        auto open = new QAction(tr("Open %1's Form").arg(className), d->m_widget);
++        connect(open, &QAction::triggered, core, [core, className] { openComponentForm(core, className); });
++        actions.append(open);
++        actions.append(d->m_separator);
+     }
+     actions.append(d->m_changeObjectNameAction);
+     d->m_morphMenu->populate(d->m_widget, formWindow, actions);
+--- a/qttools/src/designer/src/components/widgetbox/widgetboxtreewidget.cpp
++++ b/qttools/src/designer/src/components/widgetbox/widgetboxtreewidget.cpp
+@@ -210,6 +210,13 @@
+     }
+ }
+ 
++// Quarry: the category of the project's own forms, which its integration keeps up to date: on top,
++// and not written to the file.
++static bool isComponentsCategory(const QDesignerFormEditorInterface *core, const QString &name)
++{
++    return !name.isEmpty() && core->property("_q_componentsCategory").toString() == name;
++}
++
+ int WidgetBoxTreeWidget::ensureScratchpad()
+ {
+     const int existingIndex = indexOfScratchpad();
+@@ -534,6 +541,8 @@
+     writer.writeStartElement(widgetbox);
+ 
+     for (const Category &cat : cat_list) {
++        if (isComponentsCategory(m_core, cat.name()))
++            continue;
+         writer.writeStartElement(category);
+         writer.writeAttribute(name, cat.name());
+         if (cat.type() == Category::Scratchpad)
+@@ -702,7 +711,9 @@
+             setTopLevelRole(NORMAL_ITEM, cat_item);
+             // insert before scratchpad
+             const int scratchPadIndex = indexOfScratchpad();
+-            if (scratchPadIndex == -1) {
++            if (isComponentsCategory(m_core, cat.name())) {
++                insertTopLevelItem(0, cat_item);
++            } else if (scratchPadIndex == -1) {
+                 addTopLevelItem(cat_item);
+             } else {
+                 insertTopLevelItem(scratchPadIndex, cat_item);
+--- a/qttools/src/designer/src/components/formeditor/formwindow.cpp
++++ b/qttools/src/designer/src/components/formeditor/formwindow.cpp
+@@ -14,6 +14,7 @@
+ #include "widgetfactory_p.h"
+ 
+ // shared
++#include <componentwidget_p.h>
+ #include <metadatabase_p.h>
+ #include <qdesigner_tabwidget_p.h>
+ #include <qdesigner_toolbox_p.h>
+@@ -2021,8 +2022,14 @@
+ 
+     // Might be out of sync due cycling of the parent selection
+     // In that case, do nothing
+-    if (isWidgetSelected(managedWidget))
+-        emit activated(managedWidget);
++    if (isWidgetSelected(managedWidget)) {
++        // Quarry: a form of the project used as a widget
++        const QString className = WidgetFactory::classNameOf(core(), managedWidget);
++        if (managedWidget != mainContainer() && !componentForm(core(), className).isEmpty())
++            openComponentForm(core(), className);
++        else
++            emit activated(managedWidget);
++    }
+ 
+     m_mouseState = MouseDoubleClicked;
+     return true;
+--- a/qttools/src/designer/src/components/propertyeditor/pixmapeditor.cpp
++++ b/qttools/src/designer/src/components/propertyeditor/pixmapeditor.cpp
+@@ -242,10 +242,12 @@
+ 
+ void PixmapEditor::defaultActionActivated()
+ {
++#ifndef Q_OS_ANDROID // which has no icon theme: the project's own resources
+     if (m_iconThemeModeEnabled) {
+         themeEnumActionActivated();
+         return;
+     }
++#endif
+     // Default to resource
+     const PropertySheetPixmapValue::PixmapSource ps = m_path.isEmpty()
+             ? PropertySheetPixmapValue::ResourcePixmap
+--- a/qttools/src/designer/src/lib/shared/qlayout_widget.cpp
++++ b/qttools/src/designer/src/lib/shared/qlayout_widget.cpp
+@@ -1347,7 +1347,11 @@
+         const int fromLeftRight = qMin(fromRight, fromLeft );
+         const int fromBottomTop = qMin(fromBottom, fromTop);
+ 
+-        const Qt::Orientation indicatorOrientation =  fromLeftRight < fromBottomTop ? Qt::Vertical :  Qt::Horizontal;
++        // A row or a column has only one: beside a narrow item of a column (or below a flat one
++        // of a row) the other edge is nearer, and the place shown before was kept.
++        Qt::Orientation indicatorOrientation = fromLeftRight < fromBottomTop ? Qt::Vertical : Qt::Horizontal;
++        if (!supportsIndicatorOrientation(indicatorOrientation))
++            indicatorOrientation = indicatorOrientation == Qt::Vertical ? Qt::Horizontal : Qt::Vertical;
+ 
+         if (supportsIndicatorOrientation(indicatorOrientation)) {
+             const QRect r(layout()->geometry().topLeft(), layout()->parentWidget()->size());
+@@ -1546,7 +1550,7 @@
+     void insertColumn(int /*column*/) override {}
+ 
+     int findItemAt(int /*at_row*/, int /*at_column*/) const override {    return -1; }
+-    using QLayoutSupport::findItemAt;
++    int findItemAt(const QPoint &pos) const override;
+ 
+ private:
+     void setCurrentCellFromIndicatorOnEmptyCell(int index) override;
+@@ -1593,6 +1597,28 @@
+ {
+     qDebug() << "QBoxLayoutSupport::setCurrentCellFromIndicatorOnEmptyCell(): Warning: found a fake spacer inside a vbox layout at " << index;
+     setCurrentCell({0, 0});
++}
++
++// The item nearest along the row or column, not the one whose center is nearest.
++int QBoxLayoutSupport::findItemAt(const QPoint &pos) const
++{
++    const QLayout *lt = layout();
++    int best = -1;
++    int bestIndex = -1;
++    for (int index = 0, count = lt ? lt->count() : 0; index < count; ++index) {
++        QLayoutItem *item = lt->itemAt(index);
++        if (item->widget() && !item->widget()->isVisible())
++            continue; // being dragged
++        const QRect g = item->geometry();
++        const int dist = m_orientation == Qt::Horizontal
++                ? qMax(0, qMax(g.left() - pos.x(), pos.x() - g.right()))
++                : qMax(0, qMax(g.top() - pos.y(), pos.y() - g.bottom()));
++        if (best == -1 || dist < best) {
++            best = dist;
++            bestIndex = index;
++        }
++    }
++    return bestIndex;
+ }
+ 
+ void QBoxLayoutSupport::insertWidget(QWidget *widget, const std::pair<int, int> &cell)
+--- a/qttools/src/shared/qtpropertybrowser/qttreepropertybrowser.cpp
++++ b/qttools/src/shared/qtpropertybrowser/qttreepropertybrowser.cpp
+@@ -6,6 +6,7 @@
+ #include "qtpropertybrowserutils_p.h"
+ 
+ #include <QtWidgets/qapplication.h>
++#include <QtWidgets/qcheckbox.h>
+ #include <QtWidgets/qboxlayout.h>
+ #include <QtWidgets/qheaderview.h>
+ #include <QtWidgets/qstyle.h>
+@@ -182,6 +183,15 @@
+                 && (header()->logicalIndexAt(event->position().toPoint().x()) == 1)
+                 && ((item->flags() & (Qt::ItemIsEditable | Qt::ItemIsEnabled)) == (Qt::ItemIsEditable | Qt::ItemIsEnabled))) {
+             editItem(item, 1);
++            // A click on a check box changes it, not only the second one after the row is selected.
++            const QPoint pos = event->position().toPoint();
++            if (auto box = qobject_cast<QCheckBox *>(viewport()->childAt(pos))) {
++                QStyleOptionButton option;
++                option.initFrom(box);
++                const QRect indicator = box->style()->subElementRect(QStyle::SE_CheckBoxIndicator, &option, box);
++                if (indicator.adjusted(-6, -6, 6, 6).contains(box->mapFrom(viewport(), pos)))
++                    box->click();
++            }
+         } else if (!m_editorPrivate->hasValue(item) && m_editorPrivate->markPropertiesWithoutValue() && !rootIsDecorated()) {
+             if (event->position().toPoint().x() + header()->offset() < 20)
+                 item->setExpanded(!item->isExpanded());
+--- a/qttools/src/designer/src/components/objectinspector/objectinspector.cpp
++++ b/qttools/src/designer/src/components/objectinspector/objectinspector.cpp
+@@ -42,6 +42,10 @@
+ #include <QtCore/qpointer.h>
+ #include <QtCore/qsortfilterproxymodel.h>
+ 
++#include <QtGui/qshortcut.h>
++
++#include <algorithm>
++
+ QT_BEGIN_NAMESPACE
+ 
+ namespace {
+@@ -221,11 +225,13 @@
+     m_filterLineEdit->setClearButtonEnabled(true);
+     connect(m_filterLineEdit, &QLineEdit::textChanged,
+             m_filterModel, &QSortFilterProxyModel::setFilterFixedString);
+-    // Filtering text collapses nodes, expand on clear.
++    // Filtering text collapses nodes, what was found included.
+     connect(m_filterLineEdit, &QLineEdit::textChanged,
+-            m_core, [this] (const QString &text) {
+-                if (text.isEmpty())
+-                    this->m_treeView->expandAll();
++            m_core, [this] { m_treeView->expandAll(); });
++    // The key worked only while the form had the focus.
++    connect(new QShortcut(QKeySequence::Delete, m_treeView, nullptr, nullptr, Qt::WidgetShortcut),
++            &QShortcut::activated, m_core, [this] {
++                m_core->formWindowManager()->action(QDesignerFormWindowManagerInterface::DeleteAction)->trigger();
+             });
+     m_filterModel->setSourceModel(m_model);
+     m_filterModel->setFilterCaseSensitivity(Qt::CaseInsensitive);
+@@ -623,6 +629,22 @@
+         if (currentSelectedIndexes.isEmpty()) // Do not allow a null-selection, reset to main container
+             m_formWindow->clearSelection(!m_withinClearSelection);
+         return;
++    }
++
++    // Widgets the filter hides have no row that could be deselected: they stayed selected in the
++    // form, and commands and the property editor went on with them.
++    if (!m_filterLineEdit->text().isEmpty()) {
++        QObjectList hidden;
++        const QDesignerFormWindowCursorInterface *cursor = m_formWindow->cursor();
++        for (int i = 0, count = cursor->selectedWidgetCount(); i < count; ++i) {
++            QWidget *widget = cursor->selectedWidget(i);
++            const QModelIndexList indexes = indexesOf(widget);
++            if (std::none_of(indexes.cbegin(), indexes.cend(),
++                             [](const QModelIndex &index) { return index.isValid(); })) {
++                hidden.append(widget);
++            }
++        }
++        deselectedManagedWidgetCount += selectInCursor(m_formWindow, hidden, false);
+     }
+ 
+     const int selectManagedWidgetCount = selectInCursor(m_formWindow, newlySelected, true);

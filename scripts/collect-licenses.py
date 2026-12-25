@@ -288,6 +288,8 @@ def toolchain(c, spdx):
             body = "\n\n".join(f"======== {n} ========\n\n{t}" for t, n in legal.items())
             texts.append(c.text(body, "openjdk-17-legal"))
             note = "The Classpath exception keeps the GPL away from programs that only run on it or link to it."
+        elif name == "ninja":
+            note = "Built from its source with the changes in patches/ninja."
         elif name == "termux-exec":
             texts += texts_for(c, "Apache-2.0", spdx)
         if not texts:  # the package has no notice of its own

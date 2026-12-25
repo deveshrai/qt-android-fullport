@@ -9,7 +9,7 @@
  
  #include "androidjnimain.h"
  #include "qandroideventdispatcher.h"
-@@ -65,7 +67,18 @@
+@@ -65,7 +67,17 @@
          static constexpr char funcName[] = "QAndroidPlatformOpenGLWindow::eglSurface()";
          QtAndroidPrivate::AndroidDeadlockProtector protector(funcName);
          if (!protector.acquire()) {
@@ -25,7 +25,6 @@
 +                if (w && w->isVisible())
 +                    QWindowSystemInterface::handleExposeEvent(w, QRect(QPoint(0, 0), w->geometry().size()));
 +            });
-+            return m_eglSurface;
+             return m_eglSurface;
          }
  
-         createSurface();

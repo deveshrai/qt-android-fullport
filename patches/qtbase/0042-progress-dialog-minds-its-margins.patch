@@ -1,0 +1,67 @@
+QProgressDialog: keep to the contents margins
+
+It places its children itself, over the whole dialog. With contents margins (Quarry draws the title
+bars of dialogs there) the text was behind the title bar. The size hint counts the margins too.
+
+--- a/qtbase/src/widgets/dialogs/qprogressdialog.cpp
++++ b/qtbase/src/widgets/dialogs/qprogressdialog.cpp
+@@ -93,14 +93,15 @@
+ void QProgressDialogPrivate::layout()
+ {
+     Q_Q(QProgressDialog);
++    const QRect room = q->contentsRect(); // less than the dialog if it has contents margins
+     int sp = q->style()->pixelMetric(QStyle::PM_LayoutVerticalSpacing, nullptr, q);
+     int mb = q->style()->pixelMetric(QStyle::PM_LayoutBottomMargin, nullptr, q);
+-    int ml = qMin(q->width() / 10, q->style()->pixelMetric(QStyle::PM_LayoutLeftMargin, nullptr, q));
+-    int mr = qMin(q->width() / 10, q->style()->pixelMetric(QStyle::PM_LayoutRightMargin, nullptr, q));
++    int ml = qMin(room.width() / 10, q->style()->pixelMetric(QStyle::PM_LayoutLeftMargin, nullptr, q));
++    int mr = qMin(room.width() / 10, q->style()->pixelMetric(QStyle::PM_LayoutRightMargin, nullptr, q));
+     const bool centered =
+         bool(q->style()->styleHint(QStyle::SH_ProgressDialog_CenterCancelButton, nullptr, q));
+ 
+-    int additionalSpacing = 0;
++    int additionalSpacing = room.top();
+     QSize cs = cancel ? cancel->sizeHint() : QSize(0,0);
+     QSize bh = bar->sizeHint();
+     int cspc;
+@@ -110,9 +111,9 @@
+     // dialog can be made very small if the user demands it so.
+     for (int attempt=5; attempt--;) {
+         cspc = cancel ? cs.height() + sp : 0;
+-        lh = qMax(0, q->height() - mb - bh.height() - sp - cspc);
++        lh = qMax(0, room.height() - mb - bh.height() - sp - cspc);
+ 
+-        if (lh < q->height()/4) {
++        if (lh < room.height()/4) {
+             // Getting cramped
+             sp /= 2;
+             mb /= 2;
+@@ -127,14 +128,14 @@
+ 
+     if (cancel) {
+         cancel->setGeometry(
+-            centered ? q->width()/2 - cs.width()/2 : q->width() - mr - cs.width(),
+-            q->height() - mb - cs.height(),
++            room.left() + (centered ? room.width()/2 - cs.width()/2 : room.width() - mr - cs.width()),
++            room.top() + room.height() - mb - cs.height(),
+             cs.width(), cs.height());
+     }
+ 
+     if (label)
+-        label->setGeometry(ml, additionalSpacing, q->width() - ml - mr, lh);
+-    bar->setGeometry(ml, lh + sp + additionalSpacing, q->width() - ml - mr, bh.height());
++        label->setGeometry(room.left() + ml, additionalSpacing, room.width() - ml - mr, lh);
++    bar->setGeometry(room.left() + ml, lh + sp + additionalSpacing, room.width() - ml - mr, bh.height());
+ }
+ 
+ void QProgressDialogPrivate::retranslateStrings()
+@@ -681,7 +682,8 @@
+     int height = marginBottom * 2 + barSize.height() + labelSize.height() + spacing;
+     if (d->cancel)
+         height += d->cancel->sizeHint().height() + spacing;
+-    return QSize(qMax(200, labelSize.width() + marginLeft + marginRight), height);
++    return QSize(qMax(200, labelSize.width() + marginLeft + marginRight), height)
++            .grownBy(contentsMargins());
+ }
+ 
+ /*!\reimp

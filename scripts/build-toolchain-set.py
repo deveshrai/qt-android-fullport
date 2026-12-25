@@ -196,6 +196,35 @@ def rebuild_spawn(usr):
                     "-Wl,--enable-new-dtags", "-s"], check=True)
 
 
+def rebuild_ninja(usr):
+    """Ninja with patches/ninja, from the source that sources.lock names for Termux's package."""
+    with open(os.path.join(ROOT, "toolchain-set", "sources.lock")) as f:
+        source = json.load(f)["ninja"]["source"][0]
+    archive = os.path.join(ROOT, "dist", "downloads", "ninja-" + os.path.basename(source["url"]))
+    if not os.path.exists(archive):
+        fetch(source["url"], archive)
+    with open(archive, "rb") as f:
+        if hashlib.sha256(f.read()).hexdigest() != source["sha256"]:
+            os.remove(archive)
+            sys.exit("sha256 mismatch: ninja's source")
+    work = os.path.join(ROOT, "build", "ninja-android")
+    shutil.rmtree(work, ignore_errors=True)
+    os.makedirs(work)
+    subprocess.run(["tar", "xzf", archive, "--strip-components=1", "-C", work], check=True)
+    for patch in sorted(glob.glob(os.path.join(ROOT, "patches", "ninja", "*.patch"))):
+        with open(patch) as f:
+            text = f.read().replace("@TERMUX_PREFIX@", PREFIX)
+        subprocess.run(["patch", "-p1", "-s"], input=text, text=True, cwd=work, check=True)
+    # As in its configure.py: everything but the tests and what's for Windows.
+    skip = re.compile(r"(_test|_perftest|^test|win32|^browse|^getopt|minidump|^msvc|hash_collision_bench|\.in\.cc$)")
+    sources = [s for s in sorted(glob.glob(f"{work}/src/*.cc")) if not skip.search(os.path.basename(s))]
+    cxx = glob.glob(f"{NDK}/toolchains/llvm/prebuilt/*/bin/aarch64-linux-android28-clang++")[0]
+    subprocess.run([cxx, "-std=c++17", "-O2", "-DNDEBUG", "-DUSE_PPOLL=1", "-fno-exceptions", "-fno-rtti",
+                    f"-I{ROOT}/termux/libandroid-spawn", *sources, "-o", os.path.join(usr, "bin", "ninja"),
+                    "-static-libstdc++", f"-L{usr}/lib", "-landroid-spawn", f"-Wl,-z,max-page-size={PAGE}",
+                    f"-Wl,-rpath,{PREFIX}/lib", "-Wl,--enable-new-dtags", "-s"], check=True)
+
+
 def unaligned(usr):
     """The programs and libraries that wouldn't load on a device with 16 KB pages."""
     bad = []
@@ -273,6 +302,7 @@ def main():
     st = relocate(os.path.join(OUT, "usr"), pairs)
     log("rewrote", st)
     rebuild_spawn(os.path.join(OUT, "usr"))
+    rebuild_ninja(os.path.join(OUT, "usr"))
     if bad := unaligned(os.path.join(OUT, "usr")):
         sys.exit("not aligned for 16 KB pages: " + ", ".join(bad))
 

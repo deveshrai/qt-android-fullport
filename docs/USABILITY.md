@@ -449,3 +449,26 @@ On the emulator (Android 17), against a local Git server, by touch and with a ke
   push), clones without history, submodules, and being killed right after the changes were set aside.
 - ✅ A public repository on GitHub: cloned, set back by one commit, changed, pulled.
 - 🔧 Not checked: conflicts of a rebase or cherry-pick begun by hand, a private repository on GitHub, SSH, repositories on an SD card or in Documents, a real device.
+
+## Steadier and quicker, with an app of 47 forms (0.2.a6, 2026-12-25)
+
+An expense tracker was made in Quarry the way one would by hand (it isn't in this repository): 47 forms put together with a mouse from the widget box, most of them used
+as widgets in others, code behind each, one class for the business logic. What got in the way was fixed.
+On the emulator (Android 17):
+
+- ✅ *New Component...*, *My Components*, components inside components, renaming, property values, sizes, icons
+  from the project's resources, grids, scroll areas with pages. All forms compared with their plan.
+- ✅ The app built, run and used: expenses added, reports, budgets, settings; phone and tablet size, upright
+  and lying.
+- ✅ Changing one source file and running: 170 s before, 18 s now.
+- ✅ Every dialog of Qt (files, colors, fonts, messages, input, progress, printing) at the display scales
+  1.0, 1.33, 1.5, 1.75 and 2.0, and at phone size: nothing cut off.
+- ✅ Quarry killed while in front, while starting, and updated while a project was open: the project, the
+  files and unsaved text come back.
+- ✅ Quarry started in small windows with a title bar (Android 15): the right size every time.
+- ✅ Windows of apps that draw behind the system bars, with DeX's title bar imitated: nothing cut off.
+- ✅ All 21 samples in Qt Widgets and three in Qt Quick, built on the device with the new Qt and ninja, and
+  started.
+- ✅ The published 0.2.a5 with an open project, updated to this version on Android 16 with 16 KB pages: the
+  project is open again, builds and runs.
+- 🔧 Not checked: a real device, DeX itself, touch with 120 Hz. Debugging wasn't tried again.

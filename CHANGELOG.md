@@ -1,5 +1,63 @@
 # Quarry's changes
 
+## 0.2.a6
+
+**Much faster: change, run, look**
+- After a change in one file, only that file is compiled again. In projects with forms *every* file with
+  a form was: CMake makes it so on computers too, where it's less noticed. For an app with 47 forms,
+  from tapping *Run* to seeing it took 170 seconds, and now takes 18 (on an emulator).
+
+**No more freezes**
+- Creating or opening the first project no longer stops everything for ten seconds and more. Quarry
+  asked Google's SDK manager which platform is installed, and that asks a server first. The SDK
+  Manager dialog opens at once as well, and lists what can be installed when that has arrived.
+- A device that sleeps or is out of reach no longer keeps Quarry waiting.
+- Starting is quicker, and so is opening projects.
+- Qt is compiled for speed. Its default for Android is the smallest size.
+
+**Windows: DeX, pop-up view, split screen**
+- Apps you make are no longer cut off at the bottom by as much as the window's title bar is high. It
+  happened to windows that draw behind the system bars (`Qt::ExpandedClientAreaHint`), and to full
+  screen ones.
+- Quarry itself is no longer cut off at the right when it starts in a small window.
+- Long menus scroll. They used to get a second column that was cut off, *Save* included.
+- Menus that don't fit the menu bar are behind a » at its end.
+
+**Nothing gets lost**
+- What you type is backed up every 20 seconds, and when you leave Quarry. It was every 5 minutes. If
+  Android stops Quarry, the text is back the next time.
+- The open project and files come back after that too, also when Quarry was stopped while it was in
+  front, or was left while it was starting.
+
+**Forms made of forms**
+- *New Component...* (in *File*, a project's menu, and the form editor's toolbar) asks for a name and
+  makes a form with its class, in one step.
+- Your project's own forms are in the widget box, under *My Components*. Drag them into other forms,
+  where they look like what they are. Double-click one to open its form.
+- If a form needs something in `CMakeLists.txt`, to find those classes or to show SVG icons, Quarry
+  says so and adds it for you.
+- The *...* beside an icon opens your project's graphics.
+- What you drop beside or below a narrow widget goes there. It could end up above it.
+- One click on a property's check box changes it. It took two.
+- In the Object Inspector, the filter shows what it finds instead of the closed branches it's in, and an
+  object you click there is the one that's edited. Before, it could be the one selected earlier.
+  *Delete* works there too.
+- More room for the form and for the values of properties.
+
+**Easier to see and to hit**
+- Quarry has the size you set in Android's display settings. It rounded the scale, so at 1.4 it was
+  almost a third too small, and at 1.5 a third too large.
+- File, color, font and other dialogs, menus and lists have the same text size as the rest of Quarry.
+  Theirs was a fifth larger, which made dialogs crowded.
+- Progress dialogs show what they're doing. The text was behind the title bar.
+- Check boxes, radio buttons, arrows, scroll bars and margins have their full size, in Quarry and in
+  your Widgets apps. They were a quarter smaller than intended.
+- Icons are no longer half their size at some display scales.
+- Dialogs open in their place instead of jumping there.
+- Lists coast smoothly on screens with 90 or 120 pictures a second.
+- The on-screen keyboard no longer shows for a moment while you type on a real one.
+- New projects use CMake for Qt 6 unless you choose otherwise.
+
 ## 0.2.a5
 
 **Pull the latest version**

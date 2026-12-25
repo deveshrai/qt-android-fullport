@@ -7,6 +7,9 @@
                                             record what opens, photograph it, close it again
     scripts/uitest.py all-buttons OUT [REGEX]  the same for the tool buttons on screen
 
+    scripts/uitest.py stalls [MS]           when the interface stopped for at least MS (default 60)
+                                            since the last time, and what it was doing
+
 UITEST_TAP="x y" taps there before each item, to give the editor its focus back.
 
 Needs a test build: QUARRY_UITEST=ON scripts/build-qtcreator-android.sh, then
@@ -110,12 +113,102 @@ SKIP = re.compile(r"^File>(Exit|Restart|Recent|Sessions|Close)|Show Menu Bar|Fak
 SKIP_BUTTONS = re.compile(r"^(Run|Build Project|Start Debugging|Export)")  # tested through the menus
 
 
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+_libs, _names = {}, {}
+
+
+def library(name):
+    """The library with its symbols, as built on this computer."""
+    if not _libs:
+        for top in ("dist/qt/6.12.0/android_arm64_v8a", "build/qtc-android"):
+            for d, _, files in os.walk(f"{ROOT}/{top}"):
+                for f in files:
+                    if f.endswith(".so") and f not in _libs and "android-build" not in d:
+                        _libs[f] = os.path.join(d, f)
+    return _libs.get(name)
+
+
+def symbolize(frames):
+    """Fill _names for these "lib+offset symbol" frames."""
+    tool = subprocess.run(f"ls -d {os.path.expanduser('~/Library/Android/sdk/ndk')}/*/toolchains/llvm/prebuilt/*/bin/llvm-symbolizer",
+                          shell=True, capture_output=True, text=True).stdout.split("\n")[0]
+    by_lib = {}
+    for f in set(frames) - _names.keys():
+        at, _, sym = f.partition(" ")
+        _names[f] = sym or at
+        lib, _, off = at.rpartition("+")
+        if library(lib):
+            by_lib.setdefault(lib, []).append((f, off))
+    for lib, todo in by_lib.items():
+        # A return address is the instruction after the call.
+        out = subprocess.run([tool, "--obj=" + library(lib), "--no-inlines"],
+                             input="\n".join(hex(int(o, 16) - 1) for _, o in todo), capture_output=True, text=True).stdout
+        for (f, _), part in zip(todo, out.split("\n\n")):
+            sym = re.sub(r"\(.*", "", part.split("\n")[0])
+            if sym and not sym.startswith("??"):
+                _names[f] = sym
+    mangled = [f for f, n in _names.items() if n.startswith("_Z")]
+    if mangled:
+        out = subprocess.run(["c++filt", "-p"], input="\n".join(_names[f] for f in mangled), capture_output=True, text=True).stdout.splitlines()
+        _names.update(zip(mangled, out))
+
+
+# Frames that say nothing: how Qt passes events on.
+DULL = re.compile(r"QMetaObject|doActivate|QObject::event$|notify|sendEvent|sendSpontaneousEvent|QEventLoop|processEvents|"
+                  r"sendPostedEvents|QWidget::event$|QApplicationPrivate|QtPrivate::|std::|__start_thread|__pthread_start|"
+                  r"QCoreApplication|QWindowSystemInterface|QGuiApplicationPrivate|QUnixEventDispatcher|QAndroid.*Dispatcher|startMainMethod|^main$|"
+                  r"^QAbstractScrollArea|^QFrame::event|__epoll|clock_nanosleep|^syscall$|^poll$|__ppoll|^ppoll$")
+
+
+def stalls(least=60):
+    r = ask("stalls", 60) or {}
+    symbolize([f for s in r.get("stalls", []) if s["ms"] >= least for st in s["stacks"] for f in st.split("\n")])
+    for s in r.get("stalls", []):
+        if s["ms"] < least:
+            continue
+        ago = (r["now"] - s["at"]) / 1000
+        print(f"== {s['ms']} ms, {ago:.1f} s ago")
+        seen = {}
+        for st in s["stacks"]:
+            names = [_names[f] for f in st.split("\n")]
+            short = [n for n in names if not DULL.search(n)]
+            key = "\n".join("     " + n[:110] for n in (short[:int(os.environ.get('DEPTH', 16))] or names[:8]))
+            seen[key] = seen.get(key, 0) + 1
+        for key, n in sorted(seen.items(), key=lambda x: -x[1])[:int(os.environ.get("STACKS", 3))]:
+            print(f"  {n} of {len(s['stacks'])}:\n{key}")
+    print("input:", "  ".join(f"{k}: {v['n']} median {v['median']} p95 {v['p95']} max {v['max']} ms" for k, v in r.get("delays", {}).items()))
+    return r
+
+
+def why(least=60, top=12):
+    """The same by function: in what share of a stall's samples each took part."""
+    r = ask("stalls", 60) or {}
+    symbolize([f for s in r.get("stalls", []) if s["ms"] >= least for st in s["stacks"] for f in st.split("\n")])
+    for s in r.get("stalls", []):
+        if s["ms"] < least:
+            continue
+        count = {}
+        for st in s["stacks"]:
+            for n in {_names[f] for f in st.split("\n")}:
+                if not DULL.search(n) and not re.match(r"lib(art|c)\.so\+|[0-9a-f]+$|\?", n):
+                    count[n] = count.get(n, 0) + 1
+        java = sum("libart.so" in st for st in s["stacks"][0:]) if s["stacks"] else 0
+        print(f"== {s['ms']} ms, {(r['now'] - s['at']) / 1000:.1f} s ago, {len(s['stacks'])} samples")
+        for n, c in sorted(count.items(), key=lambda x: -x[1])[:top]:
+            print(f"   {100 * c // len(s['stacks']):3}% {n[:130]}")
+    print("input:", "  ".join(f"{k}: {v['n']} median {v['median']} p95 {v['p95']} max {v['max']} ms" for k, v in r.get("delays", {}).items()))
+
+
 def main():
     what = sys.argv[1] if len(sys.argv) > 1 else "help"
     if what == "menus":
         for m in ask("menus", 60) or []:
             print(("  " if m["enabled"] else "- ") + m["path"] + ("  >" if m["menu"] else "")
                   + (f"  [{m['shortcut']}]" if m["shortcut"] else "") + ("  (on)" if m["checked"] else ""))
+    elif what == "stalls":
+        stalls(int(sys.argv[2]) if len(sys.argv) > 2 else 60)
+    elif what == "why":
+        why(int(sys.argv[2]) if len(sys.argv) > 2 else 60, int(sys.argv[3]) if len(sys.argv) > 3 else 12)
     elif what == "cmd":
         print(json.dumps(ask(sys.argv[2], 60), indent=1, ensure_ascii=False))
     elif what == "all-menus":
