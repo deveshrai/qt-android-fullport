@@ -261,4 +261,33 @@ And traps in Qt Widgets that `kit.cpp` gets around:
 
 ## What was checked
 
-@@CHECKED@@
+**On the Mac**
+- Each of the 21 Widgets samples was opened, configured and built in Qt Creator 20.0.2, once with its
+  `CMakeLists.txt` and once with its `.pro`, and its main form was opened in Designer.
+- All 35 samples were also built from the command line, 56 builds in all, without a compiler warning.
+- Each pair was photographed with the same content, and compared.
+
+**In Quarry, on an emulated tablet with Android 17**
+- Each of the 21 was opened, configured, built and started through Quarry's own menus, with CMake and
+  with qmake: 42 builds.
+- The 14 twins were tried by touch, at the size of a tablet and of a phone: scrolling, sliders, dialogs, 3D
+  views, the screen keyboard, Back.
+- *Pop Stencil* downloaded its model and cut out a subject. *Assistant* downloaded its smallest model and
+  answered with the calculator's help. *Stock Dashboard*, *Track Explorer* and *Weather* loaded live data.
+- The four Qt Quick versions that got new 3D or graph code were turned by finger as well.
+
+**Between the versions**
+- *Nozzle Designer* writes the same STL and CSV files from both, and the same STEP file but for its date.
+
+**Not checked**
+- A real tablet or phone. So how smoothly the 3D views turn there isn't known.
+- The system's file pickers, a real MQTT broker, *Nutrition*'s barcode lookup, and the *Assistant* with Ollama or a
+  server.
+
+Two things to know when you try them:
+
+- *Assistant*'s smallest model sometimes garbles a number when it repeats it. The calculator's own
+  result, in the green box above the answer, is right.
+- On this Mac's emulator, with its fast graphics, Qt Quick apps show icons and emoji as black boxes. With
+  software graphics the same apps are right. It's the emulator: the Widgets versions don't have it.
+

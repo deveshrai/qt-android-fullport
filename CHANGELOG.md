@@ -9,7 +9,8 @@
   The Qt Quick versions stay.
 - Every Widgets sample has a `CMakeLists.txt` and a `.pro` side by side. Open either.
 - They have the files Qt Creator's own templates make: `main.cpp`, and `mainwindow.h`, `.cpp` and
-  `.ui`. The five twins from 0.2.a3 were changed to that as well.
+  `.ui`. The five twins from 0.2.a3 were changed to that as well, and so were *Manual Samples*,
+  *Notes Vault*, *Stock Viewer* and *Time and Invoices*, whose windows were built in code.
 - Every sample has its own icon and name on the device.
 - [How the two versions compare](docs/WIDGETS-TWINS.md), app by app.
 
@@ -37,6 +38,7 @@
   say that the device didn't support the architecture.
 - *Stock Dashboard* and *Stock Viewer* always show the sector and industry. Some of Yahoo's answers lack
   the names they looked for.
+- *Notes Vault*: going back from a note to the list doesn't bring up the screen keyboard.
 - *Photo Organizer* says "1 copy", not "1 copies".
 - *Track Explorer* (Qt Quick) no longer shows the list of activities twice when you unfold the device with the
   list open. Both versions keep imported activities if the device loses power right after.
