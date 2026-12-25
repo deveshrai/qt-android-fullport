@@ -10319,6 +10319,24 @@ index 7a0cdfb2..d435d58a 100644
  
          // Now make the "best" temporary kits permanent. The logic is as follows:
          //     - If the user has requested a kit for a given binary and one or more kits
+diff --git a/src/plugins/projectexplorer/projectexplorer.cpp b/src/plugins/projectexplorer/projectexplorer.cpp
+index 1689468e..f118290d 100644
+--- a/src/plugins/projectexplorer/projectexplorer.cpp
++++ b/src/plugins/projectexplorer/projectexplorer.cpp
+@@ -2878,6 +2878,13 @@ void ProjectExplorerPluginPrivate::buildQueueFinished(bool success)
+ {
+     updateActions();
+ 
++    // qt-android-fullport: Run pressed during a build queues the deployment behind it. That build's
++    // end isn't the time to run: the app isn't installed yet, or it's the version before.
++    if (success && m_delayedRunConfiguration
++        && BuildManager::isBuilding(m_delayedRunConfiguration->project())) {
++        return;
++    }
++
+     bool ignoreErrors = true;
+     if (!m_delayedRunConfiguration.isNull() && success && BuildManager::getErrorTaskCount() > 0) {
+         ignoreErrors = QMessageBox::question(ICore::dialogParent(),
 diff --git a/src/plugins/projectexplorer/projecttreewidget.cpp b/src/plugins/projectexplorer/projecttreewidget.cpp
 index 1cfc5f41..79988911 100644
 --- a/src/plugins/projectexplorer/projecttreewidget.cpp
