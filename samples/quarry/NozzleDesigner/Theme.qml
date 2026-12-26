@@ -1,6 +1,7 @@
 // The app's colours and sizes, in one place.
 pragma Singleton
 import QtQuick
+import NozzleDesigner
 
 QtObject {
     readonly property color bg: "#0a101b"
@@ -14,5 +15,6 @@ QtObject {
     readonly property color accentInk: "#05203a"
     readonly property color slider: "#38bdf8"
     readonly property color warn: "#fbbf24"
+    readonly property string mono: Designer.monoFont
     property real em: 16
 }

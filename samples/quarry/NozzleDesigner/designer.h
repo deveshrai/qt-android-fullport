@@ -21,6 +21,7 @@ class Designer : public QObject
     Q_PROPERTY(SceneView *view READ view WRITE setView NOTIFY viewChanged)
     Q_PROPERTY(QStringList propellants READ propellants CONSTANT)
     Q_PROPERTY(QStringList materials READ materials CONSTANT)
+    Q_PROPERTY(QString monoFont READ monoFont CONSTANT) // the system's, for numbers
     // Inputs.
     Q_PROPERTY(int propellant MEMBER m_propellant NOTIFY inputsChanged)
     Q_PROPERTY(double pc MEMBER m_pc NOTIFY inputsChanged)
@@ -54,6 +55,7 @@ public:
     void setView(SceneView *v);
     QStringList propellants() const;
     QStringList materials() const;
+    QString monoFont() const;
     QString summary() const { return m_summary; }
     QString propellantInfo() const { return m_propellantInfo; }
     QVariantList performance() const { return m_performance; }
@@ -78,6 +80,7 @@ private:
     void update();
     void show3d();
     Solid::Mesh clusterMesh(int segments, int points) const;
+    std::vector<std::pair<double, double>> engines() const; // where each one goes, (y, z), mm
     QByteArray csv() const;
 
     QPointer<SceneView> m_view;

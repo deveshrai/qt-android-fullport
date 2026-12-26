@@ -14639,7 +14639,7 @@ index 1ee6d1bb..de84a474 100644
          return 12;
      if (Utils::HostOsInfo::isAnyUnixHost())
 diff --git a/src/plugins/texteditor/codeassist/codeassistant.cpp b/src/plugins/texteditor/codeassist/codeassistant.cpp
-index a057c62c..b813f42c 100644
+index a057c62c..3b92a108 100644
 --- a/src/plugins/texteditor/codeassist/codeassistant.cpp
 +++ b/src/plugins/texteditor/codeassist/codeassistant.cpp
 @@ -20,6 +20,7 @@
@@ -14681,19 +14681,26 @@ index a057c62c..b813f42c 100644
      m_proposalWidget->showProposal(prefix);
      m_suggestionBlocker = m_editorWidget->blockSuggestions();
  }
-@@ -496,6 +514,10 @@ bool CodeAssistantPrivate::eventFilter(QObject *o, QEvent *e)
+@@ -496,6 +514,17 @@ bool CodeAssistantPrivate::eventFilter(QObject *o, QEvent *e)
  {
      Q_UNUSED(o)
  
-+    // qt-android-fullport: Escape is also for a list that is about to be asked for.
-+    if (e->type() == QEvent::KeyPress && static_cast<QKeyEvent *>(e)->key() == Qt::Key_Escape)
++    // qt-android-fullport: Escape is also for a list that is about to come, and for one that has just
++    // opened: on Android its window gets the keys a moment later. Only the ShortcutOverride is sure to
++    // come here, Escape being the shortcut for going back to the editor. Function hints see to it
++    // themselves.
++    if ((e->type() == QEvent::ShortcutOverride || e->type() == QEvent::KeyPress)
++        && static_cast<QKeyEvent *>(e)->key() == Qt::Key_Escape) {
 +        stopAutomaticProposalTimer();
++        if (isWaitingForProposal() || (isDisplayingProposal() && m_assistKind != FunctionHint))
++            destroyContext();
++    }
 +
      if (isWaitingForProposal()) {
          QEvent::Type type = e->type();
          if (type == QEvent::FocusOut) {
 diff --git a/src/plugins/texteditor/codeassist/genericproposalwidget.cpp b/src/plugins/texteditor/codeassist/genericproposalwidget.cpp
-index 850687be..2ca9213b 100644
+index 850687be..ee5d547e 100644
 --- a/src/plugins/texteditor/codeassist/genericproposalwidget.cpp
 +++ b/src/plugins/texteditor/codeassist/genericproposalwidget.cpp
 @@ -210,7 +210,12 @@ QSize GenericProposalListView::calculateSize() const
@@ -14710,6 +14717,47 @@ index 850687be..2ca9213b 100644
  
      QSize shint;
      for (int i = 0; i < visibleItems; ++i) {
+@@ -255,6 +260,7 @@ public:
+     QTimer m_infoTimer;
+     CodeAssistant *m_assistant = nullptr;
+     bool m_autoWidth = true;
++    bool m_aborted = false;
+ 
+     void handleActivation(const QModelIndex &modelIndex);
+     void maybeShowInfoTip();
+@@ -421,7 +427,14 @@ void GenericProposalWidget::showProposal(const QString &prefix)
+         d->m_model->removeDuplicates();
+     if (!updateAndCheck(prefix))
+         return;
++    // qt-android-fullport: before show() too. On Android that takes a while, and keys arrive during it.
++    // Without a focus widget in here they were lost.
++    d->m_completionListView->setFocus();
+     show();
++    if (d->m_aborted) { // by one of those keys
++        hide();
++        return;
++    }
+     d->m_completionListView->setFocus();
+ }
+ 
+@@ -445,6 +458,7 @@ void GenericProposalWidget::notifyActivation(int index)
+ 
+ void GenericProposalWidget::abort()
+ {
++    d->m_aborted = true;
+     deleteLater();
+     if (isVisible())
+         close();
+@@ -562,6 +576,9 @@ bool GenericProposalWidget::eventFilter(QObject *o, QEvent *e)
+     } else if (e->type() == QEvent::ShortcutOverride) {
+         auto ke = static_cast<QKeyEvent *>(e);
+         switch (ke->key()) {
++        case Qt::Key_Escape: // qt-android-fullport: or it's the shortcut for going to the editor
++            e->accept();
++            return true;
+         case Qt::Key_N:
+         case Qt::Key_P:
+         case Qt::Key_BracketLeft:
 diff --git a/src/plugins/texteditor/fontsettings.cpp b/src/plugins/texteditor/fontsettings.cpp
 index 35fe4eca..ac418b59 100644
 --- a/src/plugins/texteditor/fontsettings.cpp

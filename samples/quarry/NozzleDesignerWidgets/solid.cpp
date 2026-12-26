@@ -4,6 +4,7 @@
 #include <QDateTime>
 #include <QIODevice>
 
+#include <algorithm>
 #include <cmath>
 
 namespace Solid {
@@ -84,7 +85,7 @@ std::array<double, 3> normal(std::array<double, 3> a, std::array<double, 3> b, s
 
 QByteArray stl(const Mesh &m, const QString &name)
 {
-    QByteArray b = QStringLiteral("Nozzle Designer (Qt): %1").arg(name).toUtf8().left(80);
+    QByteArray b = QStringLiteral("Nozzle Designer: %1").arg(name).toUtf8().left(80);
     b.append(80 - b.size(), ' ');
     QDataStream s(&b, QIODevice::Append);
     s.setByteOrder(QDataStream::LittleEndian);
@@ -98,8 +99,17 @@ QByteArray stl(const Mesh &m, const QString &name)
     return b;
 }
 
-QByteArray step(const Mesh &m, const QString &name)
+// The solid with its true surfaces (cylinder, cones, and surfaces of revolution for the
+// arcs and the bell), not triangles: CAD programs get faces they can measure, fillet and
+// cut. Each engine is a solid of its own.
+//
+// The wall's section is walked once round, clockwise in (x, r): the outside from chamber
+// to exit, the exit's rim, the inside back to the chamber, the chamber's rim. Turning a
+// piece of it about the axis makes a face; the solid is then always on the same side.
+QByteArray step(const Nozzle::Design &d, const std::vector<std::pair<double, double>> &engines, const QString &name)
 {
+    using Nozzle::Curve;
+    using P = std::pair<double, double>;
     QByteArray out;
     int n = 0;
     auto id = [&](const QByteArray &e) {
@@ -108,44 +118,108 @@ QByteArray step(const Mesh &m, const QString &name)
         return n;
     };
     auto ref = [](int i) { return '#' + QByteArray::number(i); };
+    auto num = [](double v) { return QByteArray::number(std::abs(v) < 5e-10 ? 0.0 : v, 'f', 9); };
+    auto point = [&](double x, double y, double z) { return id("CARTESIAN_POINT('',(" + num(x) + "," + num(y) + "," + num(z) + "))"); };
+    auto dir = [&](double x, double y, double z) { return id("DIRECTION('',(" + num(x) + "," + num(y) + "," + num(z) + "))"); };
     const QByteArray nm = name.toUtf8().replace('\'', ' ');
     const int ctx = id("APPLICATION_CONTEXT('automotive design')");
     id("APPLICATION_PROTOCOL_DEFINITION('international standard','automotive_design',2000," + ref(ctx) + ")");
     const int pctx = id("PRODUCT_CONTEXT(''," + ref(ctx) + ",'mechanical')");
     const int product = id("PRODUCT('" + nm + "','" + nm + "','',(" + ref(pctx) + "))");
-    const int pdf = id("PRODUCT_DEFINITION_FORMATION(''," + QByteArray("''") + "," + ref(product) + ")");
+    const int pdf = id("PRODUCT_DEFINITION_FORMATION('',''," + ref(product) + ")");
     const int pdctx = id("PRODUCT_DEFINITION_CONTEXT('part definition'," + ref(ctx) + ",'design')");
     const int pd = id("PRODUCT_DEFINITION('design',''," + ref(pdf) + "," + ref(pdctx) + ")");
-    const int pds = id("PRODUCT_DEFINITION_SHAPE(''," + QByteArray("''") + "," + ref(pd) + ")");
+    const int pds = id("PRODUCT_DEFINITION_SHAPE('',''," + ref(pd) + ")");
     const int mm = id("(LENGTH_UNIT() NAMED_UNIT(*) SI_UNIT(.MILLI.,.METRE.))");
-    const int rad = id("(NAMED_UNIT(*) PLANE_ANGLE_UNIT() SI_UNIT($,.RADIAN.))");
+    const int radian = id("(NAMED_UNIT(*) PLANE_ANGLE_UNIT() SI_UNIT($,.RADIAN.))");
     const int sr = id("(NAMED_UNIT(*) SI_UNIT($,.STERADIAN.) SOLID_ANGLE_UNIT())");
-    const int unc = id("UNCERTAINTY_MEASURE_WITH_UNIT(LENGTH_MEASURE(1.E-03)," + ref(mm) + ",'distance_accuracy_value','')");
+    const int unc = id("UNCERTAINTY_MEASURE_WITH_UNIT(LENGTH_MEASURE(1.E-05)," + ref(mm) + ",'distance_accuracy_value','')");
     const int gctx = id("(GEOMETRIC_REPRESENTATION_CONTEXT(3) GLOBAL_UNCERTAINTY_ASSIGNED_CONTEXT((" + ref(unc)
-                        + ")) GLOBAL_UNIT_ASSIGNED_CONTEXT((" + ref(mm) + "," + ref(rad) + "," + ref(sr) + ")) REPRESENTATION_CONTEXT('',''))");
-    std::vector<int> pts;
-    pts.reserve(m.v.size());
-    for (const auto &p : m.v)
-        pts.push_back(id("CARTESIAN_POINT('',(" + QByteArray::number(p[0], 'f', 4) + "," + QByteArray::number(p[1], 'f', 4) + ","
-                         + QByteArray::number(p[2], 'f', 4) + "))"));
-    QByteArray list;
-    for (const auto &t : m.t) {
-        const int lp = id("POLY_LOOP('',(" + ref(pts[t[0]]) + "," + ref(pts[t[1]]) + "," + ref(pts[t[2]]) + "))");
-        const int bnd = id("FACE_OUTER_BOUND(''," + ref(lp) + ",.T.)");
-        const int face = id("FACE('',(" + ref(bnd) + "))");
-        list += (list.isEmpty() ? "" : ",") + ref(face);
+                        + ")) GLOBAL_UNIT_ASSIGNED_CONTEXT((" + ref(mm) + "," + ref(radian) + "," + ref(sr) + ")) REPRESENTATION_CONTEXT('',''))");
+    const int xdir = dir(1, 0, 0), back = dir(-1, 0, 0), ydir = dir(0, 1, 0), zdir = dir(0, 0, 1), down = dir(0, 0, -1);
+
+    // The section's curves in millimetres, outside then inside, in the order they're walked.
+    std::vector<Curve> outside = d.curves, inside = d.curves;
+    for (auto *side : {&outside, &inside})
+        for (Curve &c : *side)
+            for (P &p : c.pts) p = {p.first * 1000, (p.second + (side == &outside ? d.wall : 0)) * 1000};
+    std::reverse(inside.begin(), inside.end());
+    for (Curve &c : inside) std::reverse(c.pts.begin(), c.pts.end());
+
+    QByteArray solids;
+    for (const auto &[ey, ez] : engines) {
+        const double oy = ey, oz = ez;
+        auto axisAt = [&](double x, int along) { return id("AXIS2_PLACEMENT_3D(''," + ref(point(x, oy, oz)) + "," + ref(along) + "," + ref(ydir) + ")"); };
+        // Where a curve starts or ends: a corner, and the circle it makes.
+        struct Ring { P at; int vertex, edge; };
+        auto ring = [&](P at) {
+            const int v = id("VERTEX_POINT(''," + ref(point(at.first, oy + at.second, oz)) + ")");
+            const int c = id("CIRCLE(''," + ref(axisAt(at.first, xdir)) + "," + num(at.second) + ")");
+            return Ring{at, v, id("EDGE_CURVE(''," + ref(v) + "," + ref(v) + "," + ref(c) + ",.T.)")};
+        };
+        auto oriented = [&](int edge, bool along) { return ref(id("ORIENTED_EDGE('',*,*," + ref(edge) + (along ? ",.T.)" : ",.F.)"))); };
+        QByteArray faces;
+        auto face = [&](const QByteArray &bounds, int surface, bool same) {
+            faces += (faces.isEmpty() ? "" : ",") + ref(id("ADVANCED_FACE('',(" + bounds + ")," + ref(surface) + (same ? ",.T.)" : ",.F.)")));
+        };
+        auto side = [&](const std::vector<Curve> &curves) {
+            Ring a = ring(curves.front().pts.front());
+            const Ring first = a;
+            for (const Curve &c : curves) {
+                const Ring b = ring(c.pts.back());
+                const P p = c.pts.front(), q = c.pts.back();
+                const double dx = q.first - p.first, dr = q.second - p.second, l = std::hypot(dx, dr);
+                int curve = 0, surface = 0;
+                bool same = true;
+                if (c.kind == Curve::Line) {
+                    curve = id("LINE(''," + ref(point(p.first, oy + p.second, oz)) + "," + ref(id("VECTOR(''," + ref(dir(dx / l, dr / l, 0)) + ",1.)")) + ")");
+                    // Its normal points away from the axis: out of the metal outside, into it inside.
+                    same = dx > 0;
+                    if (std::abs(dr) < 1e-9 * l)
+                        surface = id("CYLINDRICAL_SURFACE(''," + ref(axisAt(p.first, xdir)) + "," + num(p.second) + ")");
+                    else // a cone's axis points to where it's wider
+                        surface = id("CONICAL_SURFACE(''," + ref(axisAt(p.first, dx * dr > 0 ? xdir : back)) + "," + num(p.second) + ","
+                                     + num(std::atan(std::abs(dr / dx))) + ")");
+                } else {
+                    if (c.kind == Curve::Arc) {
+                        const P m = c.pts[1];
+                        const double u = p.first - m.first, w = p.second - m.second, r = std::hypot(u, w);
+                        const bool ccw = u * (q.second - m.second) - w * (q.first - m.first) > 0;
+                        curve = id("CIRCLE(''," + ref(id("AXIS2_PLACEMENT_3D(''," + ref(point(m.first, oy + m.second, oz)) + "," + ref(ccw ? zdir : down) + ","
+                                                          + ref(dir(u / r, w / r, 0)) + ")")) + "," + num(r) + ")");
+                    } else {
+                        QByteArray poles;
+                        for (const P &k : c.pts) poles += (poles.isEmpty() ? "" : ",") + ref(point(k.first, oy + k.second, oz));
+                        curve = id("B_SPLINE_CURVE_WITH_KNOTS('',2,(" + poles + "),.UNSPECIFIED.,.F.,.F.,(3,3),(0.,1.),.UNSPECIFIED.)");
+                    }
+                    const int axis = id("AXIS1_PLACEMENT(''," + ref(point(0, oy, oz)) + "," + ref(xdir) + ")");
+                    surface = id("SURFACE_OF_REVOLUTION(''," + ref(curve) + "," + ref(axis) + ")");
+                }
+                const int seam = id("EDGE_CURVE(''," + ref(a.vertex) + "," + ref(b.vertex) + "," + ref(curve) + ",.T.)");
+                const QByteArray loop = oriented(a.edge, true) + "," + oriented(seam, true) + "," + oriented(b.edge, false) + "," + oriented(seam, false);
+                face(ref(id("FACE_OUTER_BOUND(''," + ref(id("EDGE_LOOP('',(" + loop + "))")) + ",.T.)")), surface, same);
+                a = b;
+            }
+            return std::pair{first, a};
+        };
+        const auto [chamberOut, exitOut] = side(outside);
+        const auto [exitIn, chamberIn] = side(inside);
+        auto rim = [&](const Ring &outer, const Ring &inner, bool exit) {
+            const int o = id("FACE_OUTER_BOUND(''," + ref(id("EDGE_LOOP('',(" + oriented(outer.edge, exit) + "))")) + ",.T.)");
+            const int i = id("FACE_BOUND(''," + ref(id("EDGE_LOOP('',(" + oriented(inner.edge, !exit) + "))")) + ",.T.)");
+            face(ref(o) + "," + ref(i), id("PLANE(''," + ref(axisAt(outer.at.first, exit ? xdir : back)) + ")"), true);
+        };
+        rim(exitOut, exitIn, true);
+        rim(chamberOut, chamberIn, false);
+        const int shell = id("CLOSED_SHELL('',(" + faces + "))");
+        solids += "," + ref(id("MANIFOLD_SOLID_BREP('" + nm + "'," + ref(shell) + ")"));
     }
-    const int shell = id("CLOSED_SHELL('',(" + list + "))");
-    const int brep = id("FACETED_BREP('" + nm + "'," + ref(shell) + ")");
-    const int origin = id("CARTESIAN_POINT('',(0.,0.,0.))");
-    const int zdir = id("DIRECTION('',(0.,0.,1.))");
-    const int xdir = id("DIRECTION('',(1.,0.,0.))");
-    const int axis = id("AXIS2_PLACEMENT_3D(''," + ref(origin) + "," + ref(zdir) + "," + ref(xdir) + ")");
-    const int rep = id("FACETED_BREP_SHAPE_REPRESENTATION('" + nm + "',(" + ref(axis) + "," + ref(brep) + ")," + ref(gctx) + ")");
+    const int origin = id("AXIS2_PLACEMENT_3D(''," + ref(point(0, 0, 0)) + "," + ref(zdir) + "," + ref(xdir) + ")");
+    const int rep = id("ADVANCED_BREP_SHAPE_REPRESENTATION('" + nm + "',(" + ref(origin) + solids + ")," + ref(gctx) + ")");
     id("SHAPE_DEFINITION_REPRESENTATION(" + ref(pds) + "," + ref(rep) + ")");
-    return "ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION(('Nozzle Designer (Qt)'),'2;1');\nFILE_NAME('" + nm + ".step','"
+    return "ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION(('Nozzle Designer'),'2;1');\nFILE_NAME('" + nm + ".step','"
            + QDateTime::currentDateTime().toString(QStringLiteral("yyyy-MM-ddTHH:mm:ss")).toLatin1()
-           + "',(''),(''),'Nozzle Designer (Qt)','','');\nFILE_SCHEMA(('AUTOMOTIVE_DESIGN'));\nENDSEC;\nDATA;\n" + out
+           + "',(''),(''),'Nozzle Designer','','');\nFILE_SCHEMA(('AUTOMOTIVE_DESIGN'));\nENDSEC;\nDATA;\n" + out
            + "ENDSEC;\nEND-ISO-10303-21;\n";
 }
 

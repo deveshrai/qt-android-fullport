@@ -140,6 +140,11 @@ ApplicationWindow {
     // ---- Wide ----
     RowLayout {
         anchors.fill: parent
+        // Clear of a phone's status bar, camera and gesture bar.
+        anchors.topMargin: parent.SafeArea.margins.top
+        anchors.bottomMargin: parent.SafeArea.margins.bottom
+        anchors.leftMargin: parent.SafeArea.margins.left
+        anchors.rightMargin: parent.SafeArea.margins.right
         visible: window.wide
         spacing: 0
         Rectangle {
@@ -200,6 +205,11 @@ ApplicationWindow {
     // ---- Phone ----
     ColumnLayout {
         anchors.fill: parent
+        // Clear of a phone's status bar, camera and gesture bar.
+        anchors.topMargin: parent.SafeArea.margins.top
+        anchors.bottomMargin: parent.SafeArea.margins.bottom
+        anchors.leftMargin: parent.SafeArea.margins.left
+        anchors.rightMargin: parent.SafeArea.margins.right
         visible: !window.wide
         spacing: 0
         Rectangle {
@@ -253,7 +263,7 @@ ApplicationWindow {
             Scroller {
                 ExportButtons { Layout.fillWidth: true }
                 Text { Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.muted; font.pixelSize: 0.85 * window.em
-                       text: qsTr("STL (binary, watertight) and STEP (AP214, faceted) are in millimetres; a cluster exports as one model. The CSV has the contour with Mach, p/pc and T/Tc along it.") }
+                       text: qsTr("STL (binary, watertight) and STEP (AP214, true curved surfaces) are in millimetres; a cluster exports as one file. The CSV has the contour with Mach, p/pc and T/Tc along it.") }
             }
         }
     }

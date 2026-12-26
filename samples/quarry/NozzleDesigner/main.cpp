@@ -9,6 +9,7 @@
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
 #include <QQuickStyle>
+#include <QStyleHints>
 
 int main(int argc, char *argv[])
 {
@@ -16,6 +17,8 @@ int main(int argc, char *argv[])
     QGuiApplication::setApplicationName(QStringLiteral("Nozzle Designer"));
     QGuiApplication::setOrganizationName(QStringLiteral("Quarry"));
     QQuickStyle::setStyle(QStringLiteral("Basic"));
+    // The app is dark whatever the system is: so are the title bar, and Android's status bar.
+    app.styleHints()->setColorScheme(Qt::ColorScheme::Dark);
 
     QCommandLineParser args;
     args.addHelpOption();

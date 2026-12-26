@@ -11,8 +11,9 @@ class ProfileView : public QQuickPaintedItem
     QML_ELEMENT
     Q_PROPERTY(qreal em MEMBER m_em NOTIFY emChanged)
 public:
-    explicit ProfileView(QQuickItem *parent = nullptr);
+    using QQuickPaintedItem::QQuickPaintedItem;
     void paint(QPainter *p) override;
+    void componentComplete() override;
 signals:
     void emChanged();
 private:
@@ -25,8 +26,9 @@ class FlowView : public QQuickPaintedItem
     QML_ELEMENT
     Q_PROPERTY(qreal em MEMBER m_em NOTIFY emChanged)
 public:
-    explicit FlowView(QQuickItem *parent = nullptr);
+    using QQuickPaintedItem::QQuickPaintedItem;
     void paint(QPainter *p) override;
+    void componentComplete() override;
 signals:
     void emChanged();
 private:

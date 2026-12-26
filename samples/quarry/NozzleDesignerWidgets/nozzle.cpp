@@ -29,10 +29,19 @@ const std::vector<Material> Materials = {
 
 double ambient(double km)
 {
-    const double h = std::max(km, 0.0);
-    if (h <= 11) return 101325.0 * std::pow(1 - 0.0065 * h * 1000 / 288.15, 5.25588);
-    if (h <= 20) return 22632.1 * std::exp(-(h - 11) * 1000 / 6341.62);
-    return 5474.89 * std::exp(-(h - 20) * 1000 / 7000);
+    // The 1976 standard's layers: base height (geopotential, m), temperature (K), its
+    // change per metre, and pressure (Pa).
+    static const double L[7][4] = {{0, 288.15, -0.0065, 101325}, {11000, 216.65, 0, 22632.1}, {20000, 216.65, 0.001, 5474.89},
+                                   {32000, 228.65, 0.0028, 868.019}, {47000, 270.65, 0, 110.906}, {51000, 270.65, -0.0028, 66.9389},
+                                   {71000, 214.65, -0.002, 3.95642}};
+    const double z = std::max(km, 0.0) * 1000;
+    const double h = 6356766 * z / (6356766 + z); // geometric to geopotential
+    const double k = 0.0341632;                   // g0 M / R, K/m
+    int i = 6;
+    while (i > 0 && h < L[i][0]) --i;
+    const double dh = h - L[i][0];
+    return L[i][2] == 0 ? L[i][3] * std::exp(-k * dh / L[i][1])
+                        : L[i][3] * std::pow(L[i][1] / (L[i][1] + L[i][2] * dh), k / L[i][2]);
 }
 
 double areaRatio(double m, double g)
@@ -66,15 +75,21 @@ double thrustCoefficient(double g, double pePc, double paPc, double eps)
     return std::sqrt(a) + (pePc - paPc) * eps;
 }
 
-std::vector<std::pair<double, double>> makeContour(double rt, double rc, double re, double eps, double lstar, bool bell)
+void makeContour(Design &d, double lstar, bool bell)
 {
-    std::vector<std::pair<double, double>> pts;
-    const double conv = rad(30);
+    const double rt = d.rt, rc = d.rc, re = d.re;
+    auto &pts = d.contour;
+    auto &curves = d.curves;
+    pts.clear();
+    curves.clear();
     // The converging section: a fillet off the chamber wall (radius rc/2), a 30° cone, and
     // an arc of 1.5 Rt into the throat, worked out backwards from the throat at x = 0.
+    // A chamber hardly wider than the throat has no room for the cone: the fillet and the
+    // arc then meet at the angle, less than 30°, at which they touch.
     const double r1 = 1.5 * rt;
-    const double ax = -r1 * std::sin(conv), ar = rt + r1 * (1 - std::cos(conv));
     const double rf = 0.5 * rc;
+    const double conv = std::min(rad(30), std::acos(1 - (rc - rt) / (rf + r1)));
+    const double ax = -r1 * std::sin(conv), ar = rt + r1 * (1 - std::cos(conv));
     const double coneTop = rc - rf * (1 - std::cos(conv));
     const double coneLen = std::max(coneTop - ar, 0.0) / std::tan(conv);
     const double cylEnd = ax - coneLen - rf * std::sin(conv);
@@ -89,7 +104,13 @@ std::vector<std::pair<double, double>> makeContour(double rt, double rc, double 
         const double a = conv * k / 8;
         pts.push_back({cylEnd + rf * std::sin(a), rc - rf * (1 - std::cos(a))});
     }
-    pts.push_back({ax, ar});
+    curves.push_back({Curve::Line, {{x0, rc}, {cylEnd, rc}}});
+    curves.push_back({Curve::Arc, {{cylEnd, rc}, {cylEnd, rc - rf}, {ax - coneLen, coneTop}}});
+    if (coneLen > 1e-6 * rt) {
+        pts.push_back({ax, ar});
+        curves.push_back({Curve::Line, {{ax - coneLen, coneTop}, {ax, ar}}});
+    }
+    curves.push_back({Curve::Arc, {{coneLen > 1e-6 * rt ? ax : ax - coneLen, coneLen > 1e-6 * rt ? ar : coneTop}, {0, rt + r1}, {0, rt}}});
     for (int k = 1; k <= 12; ++k) {
         const double a = conv * (1 - k / 12.0);
         pts.push_back({-r1 * std::sin(a), rt + r1 * (1 - std::cos(a))});
@@ -99,7 +120,7 @@ std::vector<std::pair<double, double>> makeContour(double rt, double rc, double 
     const double r2 = 0.382 * rt;
     double tn = rad(15), te = rad(15);
     if (bell) {
-        const auto [n, e] = raoAngles(eps);
+        const auto [n, e] = raoAngles(d.eps);
         tn = rad(n);
         te = rad(e);
     }
@@ -108,24 +129,28 @@ std::vector<std::pair<double, double>> makeContour(double rt, double rc, double 
         pts.push_back({r2 * std::sin(a), rt + r2 * (1 - std::cos(a))});
     }
     const double nx = r2 * std::sin(tn), ny = rt + r2 * (1 - std::cos(tn));
+    curves.push_back({Curve::Arc, {{0, rt}, {0, rt + r2}, {nx, ny}}});
     const double coneLength = (re - rt + r2 * (1 / std::cos(rad(15)) - 1)) / std::tan(rad(15));
     if (bell) {
         const double ex = 0.8 * coneLength;
         const double m1 = std::tan(tn), m2 = std::tan(te);
         const double qx = (re - ny + m1 * nx - m2 * ex) / (m1 - m2), qy = ny + m1 * (qx - nx);
+        curves.push_back({Curve::Bell, {{nx, ny}, {qx, qy}, {ex, re}}});
         for (int k = 1; k <= 60; ++k) {
             const double t = k / 60.0, u = 1 - t;
             pts.push_back({u * u * nx + 2 * u * t * qx + t * t * ex, u * u * ny + 2 * u * t * qy + t * t * re});
         }
     } else {
         const double ex = nx + (re - ny) / std::tan(tn);
+        curves.push_back({Curve::Line, {{nx, ny}, {ex, re}}});
         for (int k = 1; k <= 20; ++k) {
             const double t = k / 20.0;
             pts.push_back({nx + t * (ex - nx), ny + t * (re - ny)});
         }
     }
     for (auto &p : pts) p.first -= x0; // from the chamber's start
-    return pts;
+    for (auto &c : curves)
+        for (auto &p : c.pts) p.first -= x0;
 }
 
 } // namespace
@@ -174,7 +199,7 @@ Design design(const Inputs &i)
     d.rt = std::sqrt(at / Pi);
     d.re = d.rt * std::sqrt(d.eps);
     d.rc = d.rt * std::sqrt(std::max(i.contraction, 1.2));
-    d.contour = makeContour(d.rt, d.rc, d.re, d.eps, i.lstar, i.bell);
+    makeContour(d, i.lstar, i.bell);
     d.xThroat = std::min_element(d.contour.begin(), d.contour.end(), [](auto &a, auto &b) { return a.second < b.second; })->first;
     d.length = d.contour.back().first;
     // Wall: thin-walled hoop stress at the chamber, with the safety factor; at least 1 mm.

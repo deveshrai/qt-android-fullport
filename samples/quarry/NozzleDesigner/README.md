@@ -17,11 +17,11 @@ flow, and export it for CAD or a 3D printer.
 - **Views**: the profile to scale (QQuickPaintedItem); the nozzle or cluster in 3D, drawn
   by the GPU (the same QQuickRhiItem view as Point Cloud Studio); the flow, coloured by
   Mach number, with Mach, p/pc and T/Tc along the nozzle.
-- **Export**: STL (binary, watertight), STEP (AP214 faceted B-rep, in millimetres) and the
-  contour with its flow as CSV.
+- **Export**: STL (binary, watertight), STEP (AP214, in millimetres: a solid with
+  true curved surfaces for each engine) and the contour with its flow as CSV.
 
-The numbers match the original's to the last digit shown (50.0 kN, Isp 291.0 s, CF 1.588,
-throat 75.7 mm…). Ideal-rocket theory: isentropic, one-dimensional flow of a calorically
+At sea level the numbers match the original's to the last digit shown (50.0 kN, Isp 291.0 s,
+CF 1.588, throat 75.7 mm…); above 20 km the air's pressure is more exact here. Ideal-rocket theory: isentropic, one-dimensional flow of a calorically
 perfect gas frozen at the chamber's composition; real engines come in a few percent lower.
 
 On a phone the view sits on top with Profile / 3D / Flow above it, and Design, Results and
@@ -29,6 +29,9 @@ Export are tabs below; wider, the inputs go in a sidebar, and wider still the re
 their own column.
 
     --view 0|1|2   --cluster N   --altitude KM   --export DIR (writes STL, STEP, CSV; quits)
+
+The app on its own, for Mac and Android:
+[Rocket Nozzle Designer](https://github.com/deveshrai/Rocket-Nozzle-Designer-v1).
 
 There is a Qt Widgets version of the same app: [NozzleDesignerWidgets](../NozzleDesignerWidgets).
 

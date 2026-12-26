@@ -4,6 +4,7 @@
 
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QLocale>
 
 #include <cmath>
@@ -105,9 +106,8 @@ void Designer::update()
         m_geometry << reading(tr("Bell angles θn / θe"), QStringLiteral("%1 / %2").arg(n, 0, 'f', 1).arg(e, 0, 'f', 1), QStringLiteral("°"));
     }
     const int count = std::clamp(m_inputs.cluster, 1, 9);
-    const double pitch = 2 * (d.re + d.wall) * 1000 + m_inputs.gap;
     double envelope = 0;
-    for (const auto &[y, z] : Solid::cluster(count, pitch)) envelope = std::max(envelope, std::hypot(y, z));
+    for (const auto &[y, z] : engines()) envelope = std::max(envelope, std::hypot(y, z));
     envelope = envelope * 2 + 2 * (d.re + d.wall) * 1000;
     m_structure = {
         reading(tr("Material"), QString::fromUtf8(d.material.name).section(QLatin1Char(' '), 0, 0)),
@@ -132,6 +132,11 @@ void Designer::update()
     show3d();
 }
 
+std::vector<std::pair<double, double>> Designer::engines() const
+{
+    return Solid::cluster(std::clamp(m_inputs.cluster, 1, 9), 2 * (m_design.re + m_design.wall) * 1000 + m_inputs.gap);
+}
+
 Solid::Mesh Designer::clusterMesh(int segments, int points) const
 {
     // Fewer contour points for the preview: every n-th, keeping the ends.
@@ -141,9 +146,8 @@ Solid::Mesh Designer::clusterMesh(int segments, int points) const
     for (size_t i = 0; i < c.size(); i += step) pts.push_back(c[i]);
     if (pts.back() != c.back()) pts.push_back(c.back());
     const Solid::Mesh one = Solid::revolve(pts, m_design.wall, segments);
-    const double pitch = 2 * (m_design.re + m_design.wall) * 1000 + m_inputs.gap;
     Solid::Mesh all;
-    for (const auto &[y, z] : Solid::cluster(std::clamp(m_inputs.cluster, 1, 9), pitch)) all.append(one, {0, y, z});
+    for (const auto &[y, z] : engines()) all.append(one, {0, y, z});
     return all;
 }
 
@@ -212,14 +216,15 @@ void Designer::save(const QString &kind, const QUrl &file)
     if (file.isEmpty()) return;
     const QString stem = suggestedName({}).chopped(1);
     const QByteArray bytes = kind == QLatin1String("stl") ? Solid::stl(clusterMesh(96, 400), stem)
-                             : kind == QLatin1String("step") ? Solid::step(clusterMesh(96, 400), stem)
+                             : kind == QLatin1String("step") ? Solid::step(m_design, engines(), stem)
                                                              : csv();
     QFile f(file.isLocalFile() ? file.toLocalFile() : file.toString());
     if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate) || f.write(bytes) != bytes.size()) {
         emit toast(tr("Couldn't save it: %1").arg(f.errorString()));
         return;
     }
-    emit toast(tr("Saved %1").arg(QUrl::fromPercentEncoding(file.fileName().toUtf8()).section(QLatin1Char('/'), -1).section(QLatin1Char(':'), -1)));
+    f.close();
+    emit toast(tr("Saved %1").arg(QFileInfo(f.fileName()).fileName())); // on Android, the name behind the content URI
 }
 
 bool Designer::exportTo(const QString &folder)

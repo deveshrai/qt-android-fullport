@@ -4,15 +4,18 @@
 
 #include <QPainter>
 #include <QPainterPath>
+#include <QQmlEngine>
 
 #include <algorithm>
 
 namespace {
 
+// Painted again whenever the design changes. Asked of the engine, which makes the Designer
+// if nothing has used it yet.
 void follow(QQuickPaintedItem *item)
 {
     item->setAntialiasing(true);
-    if (Designer *d = Designer::instance())
+    if (auto *d = qmlEngine(item)->singletonInstance<Designer *>("NozzleDesigner", "Designer"))
         QObject::connect(d, &Designer::designChanged, item, [item] { item->update(); });
 }
 
@@ -31,7 +34,11 @@ QColor machColour(double m, double max)
     return QColor(239, 68, 68);
 }
 
-ProfileView::ProfileView(QQuickItem *parent) : QQuickPaintedItem(parent) { follow(this); }
+void ProfileView::componentComplete()
+{
+    QQuickPaintedItem::componentComplete();
+    follow(this);
+}
 
 void ProfileView::paint(QPainter *p)
 {
@@ -75,7 +82,11 @@ void ProfileView::paint(QPainter *p)
     p->drawPath(bottom);
 }
 
-FlowView::FlowView(QQuickItem *parent) : QQuickPaintedItem(parent) { follow(this); }
+void FlowView::componentComplete()
+{
+    QQuickPaintedItem::componentComplete();
+    follow(this);
+}
 
 void FlowView::paint(QPainter *p)
 {

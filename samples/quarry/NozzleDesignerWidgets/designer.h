@@ -58,6 +58,7 @@ private:
     void update();
     void show3d();
     Solid::Mesh clusterMesh(int segments, int points) const;
+    std::vector<std::pair<double, double>> engines() const; // where each one goes, (y, z), mm
     QByteArray csv() const;
 
     QPointer<SceneWidget> m_view;

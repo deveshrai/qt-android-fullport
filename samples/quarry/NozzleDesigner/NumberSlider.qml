@@ -17,7 +17,7 @@ ColumnLayout {
     RowLayout {
         Layout.fillWidth: true
         spacing: 0.5 * Theme.em
-        Text { Layout.fillWidth: true; text: setting.label; color: Theme.ink; elide: Text.ElideRight }
+        Text { Layout.fillWidth: true; text: setting.label; color: Theme.ink; wrapMode: Text.Wrap }
         Rectangle {
             implicitWidth: 4.2 * Theme.em
             implicitHeight: 1.9 * Theme.em
@@ -25,7 +25,7 @@ ColumnLayout {
             color: "#0b1322"
             border.color: Theme.line
             Text { anchors.right: parent.right; anchors.rightMargin: 0.5 * Theme.em; anchors.verticalCenter: parent.verticalCenter
-                   text: setting.value.toFixed(setting.decimals); color: Theme.ink; font.family: "monospace" }
+                   text: setting.value.toFixed(setting.decimals); color: Theme.ink; font.family: Theme.mono }
         }
         Text { visible: setting.unit.length > 0; text: setting.unit; color: Theme.muted; font.pixelSize: 0.85 * Theme.em }
     }

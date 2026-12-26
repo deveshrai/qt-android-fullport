@@ -1,9 +1,24 @@
 # Quarry's changes
 
-## Next
+## 0.2.a7
 
+**Editor**
 - A list of completions that comes late no longer takes the keyboard away from where you've gone in the
-  meantime, such as *Go to Line* or a search field. *Escape* also cancels one that is about to come.
+  meantime, such as *Go to Line* or a search field.
+- *Escape* cancels a list that is about to come or is just opening. It opened all the same.
+
+**The Nozzle Designer samples, Qt Quick and Widgets**
+- STEP files open in CAD programs as solids with true curved surfaces, one for each engine. They opened
+  empty in those built on Open CASCADE, such as FreeCAD, and are now a few kilobytes instead of five
+  megabytes.
+- The Qt Quick one's Profile and Flow drawings follow the sliders. They stayed as they were until the
+  window changed size. On phones its header keeps clear of the status bar and the camera.
+- The air's pressure above 20 km is the US Standard Atmosphere's. It was up to about 18% off, so the
+  best expansion for high altitudes differs a little.
+- The chamber's wall no longer has a small step at contraction ratios below 1.7.
+- After an export, the message has the file's name. It could be a number.
+- There's an app of its own too, for Mac and Android:
+  [Rocket Nozzle Designer](https://github.com/deveshrai/Rocket-Nozzle-Designer-v1).
 
 ## 0.2.a6
 

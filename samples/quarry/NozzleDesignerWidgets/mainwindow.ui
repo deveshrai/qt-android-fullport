@@ -711,7 +711,7 @@
                 <item>
                  <widget class="QLabel" name="exportText">
                   <property name="text">
-                   <string>STL (binary, watertight) and STEP (AP214, faceted) are in millimeters; a cluster exports as one model. The CSV has the contour with Mach, p/pc and T/Tc along it.</string>
+                   <string>STL (binary, watertight) and STEP (AP214, true curved surfaces) are in millimeters; a cluster exports as one file. The CSV has the contour with Mach, p/pc and T/Tc along it.</string>
                   </property>
                   <property name="wordWrap">
                    <bool>true</bool>

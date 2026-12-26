@@ -14,7 +14,7 @@ Section {
             Layout.fillWidth: true
             spacing: 0.4 * Theme.em
             Text { Layout.fillWidth: true; text: modelData.label; color: Theme.muted; elide: Text.ElideRight }
-            Text { text: modelData.value; color: modelData.warn ? Theme.warn : Theme.ink; font.family: "monospace"; font.weight: Font.Bold }
+            Text { text: modelData.value; color: modelData.warn ? Theme.warn : Theme.ink; font.family: Theme.mono; font.weight: Font.Bold }
             Text { visible: modelData.unit.length > 0; text: modelData.unit; color: Theme.faint; font.pixelSize: 0.8 * Theme.em }
         }
     }
